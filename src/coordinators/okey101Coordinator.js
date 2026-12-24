@@ -3,6 +3,36 @@ const okey101Engine = require('../engines/okey101.js');
 const dataManager = require('../dataManager');
 const { handleTableGameEndXP } = require('../utils/levelSystem');
 const { activeGames } = require('./gameState');
+const rules = require('../config/gameRules').okey101;
+const { isMatchOver, getChampions, getPotWinners } = require('../utils/okey101Match');
+const { payPot } = require('../utils/potPayout');
+
+function isBotSeat(game, pid) {
+    const profile = game.playerProfiles?.[pid];
+    return !pid || pid.startsWith('bot_') || !!profile?.isBot || !!profile?.name?.includes('🤖');
+}
+
+function notifyTable(game, io, message) {
+    [...game.players, ...(game.spectators || [])].forEach(sid => io.to(sid).emit('systemMessage', message));
+}
+
+// Son el bittiğinde şampiyonu duyurur ve potu öder (maç başına bir kez)
+function settleOkey101Match(game, io, players) {
+    if (!isMatchOver(game) || game.matchSettled) return;
+    game.matchSettled = true;
+
+    const nameOf = pid => players[pid]?.name || game.playerProfiles?.[pid]?.name || 'Oyuncu';
+    const champions = getChampions(game);
+    notifyTable(game, io, `🏆 101 OKEY MAÇI TAMAMLANDI! ${rules.totalRounds} El sonucunda ŞAMPİYON: ${champions.pids.map(nameOf).join(' & ')} (Toplam ${champions.score} Ceza)!`);
+
+    if (!(game.pot > 0)) return;
+    const total = game.pot;
+    const paid = payPot(game, getPotWinners(game, pid => isBotSeat(game, pid)), io, players);
+    const reason = champions.pids.every(pid => isBotSeat(game, pid)) ? ' (şampiyon bot olduğu için en az cezalı gerçek oyuncuya)' : '';
+    notifyTable(game, io, paid.length > 0
+        ? `💰 ${total} TL'lik pot ödendi${reason}: ${paid.map(p => `${p.name} +${p.amount} TL`).join(', ')}. Yeni maç potsuz devam eder.`
+        : `🤖 Şampiyon bot olduğu için ${total} TL'lik pot kimseye ödenmedi.`);
+}
 
 const okey101AfkTimers = {};
 
@@ -80,6 +110,7 @@ function sendOkey101Update(game, io, players) {
             myRevealedGostergeTileId: myRevealedGostergeTileId,
             disconnectedPlayers: game.disconnectedPlayers || {},
             roundNumber: game.roundNumber || 1,
+            totalRounds: rules.totalRounds,
             mode: game.mode || 'esli',
             yazboz: game.yazboz || null,
             partnerId: partnerPid,
@@ -113,6 +144,7 @@ function sendOkey101Update(game, io, players) {
                 revealedGosterge: game.revealedGosterge || {},
                 disconnectedPlayers: game.disconnectedPlayers || {},
                 roundNumber: game.roundNumber || 1,
+                totalRounds: rules.totalRounds,
                 mode: game.mode || 'esli',
                 yazboz: game.yazboz || null,
                 isSpectator: true,
@@ -126,15 +158,13 @@ function sendOkey101Update(game, io, players) {
 
     if (game.gameOver) {
         checkOkey101RoundEnd(game, io, players);
+        settleOkey101Match(game, io, players);
         if (game.winner && !game.winnerRecorded) {
             game.winnerRecorded = true;
             let wName = game.playerProfiles?.[game.winner]?.name;
 
             // Çok Oyunculu Anti-Bot Kuralı: Masada en az 2 gerçek oyuncu olmalıdır!
-            const isBotPlayer = (pid) => {
-                let pName = game.playerProfiles?.[pid]?.name;
-                return !pid || pid.startsWith('bot_') || (pName && (pName.startsWith('🤖') || pName.includes('🤖'))) || game.playerProfiles?.[pid]?.isBot;
-            };
+            const isBotPlayer = (pid) => isBotSeat(game, pid);
             const humanPids = game.players.filter(pid => !isBotPlayer(pid));
 
             game.players.forEach(pid => {
@@ -156,8 +186,8 @@ function sendOkey101Update(game, io, players) {
                 if (isHuman) {
                     dataManager.persistentData.leaderboard.okey101[wName] = (dataManager.persistentData.leaderboard.okey101[wName] || 0) + 1;
                 }
-                let winPrize = 25;
-                if (game.pot && game.pot > 0) {
+                let winPrize = rules.handPrize;
+                if (rules.potWinner === 'first_hand' && game.pot > 0) {
                     winPrize += game.pot;
                     let potMsg = `💰 TEBRİKLER! ${wName} 101 Okey masasındaki ${game.pot} TL'lik potu kazandı!`;
                     game.players.forEach(pid => io.to(pid).emit('systemMessage', potMsg));
@@ -165,7 +195,9 @@ function sendOkey101Update(game, io, players) {
                     game.pot = 0;
                 }
                 if (isHuman && dataManager.persistentData.users[wName]) {
-                    dataManager.persistentData.users[wName].money = (dataManager.persistentData.users[wName].money || 100) + winPrize;
+                    const curM = Number.isFinite(Number(dataManager.persistentData.users[wName].money)) ? Number(dataManager.persistentData.users[wName].money) : 0;
+                    dataManager.persistentData.users[wName].money = curM + winPrize;
+                    if (players && players[game.winner]) players[game.winner].money = dataManager.persistentData.users[wName].money;
                     io.to(game.winner).emit('moneyUpdate', dataManager.persistentData.users[wName].money);
                 }
             }
@@ -185,7 +217,7 @@ function startOkey101AfkTimer(game, io, players) {
     }
 
     let currentPid = game.players[game.turnIndex];
-    let isBot = (game.playerProfiles && game.playerProfiles[currentPid]?.isBot) || (typeof currentPid === 'string' && currentPid.startsWith('bot_'));
+    let isBot = (game.playerProfiles && game.playerProfiles[currentPid]?.isBot) || (typeof currentPid === 'string' && currentPid.startsWith('bot_')) || !!(game.disconnectedPlayers && game.disconnectedPlayers[currentPid]);
     let delay = isBot ? 1400 : 40000;
 
     okey101AfkTimers[gid] = setTimeout(() => {
@@ -214,37 +246,12 @@ function startNextOkey101Round(oldGame, io, players) {
     let scores = oldGame.scores;
     let yazboz = oldGame.yazboz;
 
-    // 11 El tamamlandığında maç biter ve yeni oyun başlar
-    if (oldGame.roundNumber >= 11) {
+    // Son el tamamlandığında maç biter ve yeni oyun başlar
+    if ((oldGame.roundNumber || 1) >= rules.totalRounds) {
+        settleOkey101Match(oldGame, io, players);
         nextRoundNum = 1;
         scores = null;
         yazboz = null;
-
-        let champName = "Oyuncu";
-        let minScore = 999999;
-        if (oldGame.mode === 'esli' && oldGame.yazboz) {
-            let t1 = (oldGame.yazboz.team1 && oldGame.yazboz.team1.totalScore !== undefined) ? oldGame.yazboz.team1.totalScore : 0;
-            let t2 = (oldGame.yazboz.team2 && oldGame.yazboz.team2.totalScore !== undefined) ? oldGame.yazboz.team2.totalScore : 0;
-            if (t1 <= t2) {
-                champName = "1. Grup (Oyuncu 1 & 3)";
-                minScore = t1;
-            } else {
-                champName = "2. Grup (Oyuncu 2 & 4)";
-                minScore = t2;
-            }
-        } else if (oldGame.scores) {
-            for (let pid in oldGame.scores) {
-                let sc = oldGame.scores[pid];
-                if (sc < minScore) {
-                    minScore = sc;
-                    champName = oldGame.playerProfiles?.[pid]?.name || players[pid]?.name || "Oyuncu";
-                }
-            }
-        }
-
-        let champMsg = `🏆 101 OKEY MAÇI TAMAMLANDI! 11 El sonucunda ŞAMPİYON: ${champName} (Toplam ${minScore} Ceza)! Yeni maç başlıyor...`;
-        oldGame.players.forEach(pid => io.to(pid).emit('systemMessage', champMsg));
-        if (oldGame.spectators) oldGame.spectators.forEach(sid => io.to(sid).emit('systemMessage', champMsg));
     }
 
     let nextGame = okey101Engine.startOkey101Game(

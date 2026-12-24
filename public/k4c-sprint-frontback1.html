@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K4C Koşu — Ön &amp; Arka: Derinlik Tonlaması/Ölçeği + Arka Ayakkabı Tabanı</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at top, #271b15 0%, #110b08 80%);
+            color: #f5ede6;
+            min-height: 100vh;
+            padding: 16px 20px 28px;
+        }
+        .header { text-align: center; margin-bottom: 14px; }
+        .header h1 { font-size: 20px; font-weight: 800; }
+        .header h1 span { color: #f59e0b; }
+        .header p { font-size: 12.5px; color: #b9a89b; margin-top: 4px; max-width: 840px; margin-inline: auto; line-height: 1.5; }
+        .controls {
+            max-width: 1180px; margin: 0 auto 14px;
+            background: rgba(32, 22, 17, 0.9); border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 14px; padding: 11px 14px;
+            display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: center;
+        }
+        .ctrl-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .ctrl-label { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #b9a89b; margin-right: 2px; }
+        button {
+            background: #33241c; color: #f5ede6; border: 1px solid #5a4134; border-radius: 8px;
+            padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+        }
+        button:hover { background: #4a3328; border-color: #8a6450; }
+        button.active { background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #fde68a; color: #fff; box-shadow: 0 0 12px rgba(245, 158, 11, 0.35); }
+        button.dir-btn.active { background: linear-gradient(135deg, #f2e3cf, #d9b894); border-color: #fff4e6; color: #2a1d17; }
+        .phase-wrap { display: inline-flex; align-items: center; gap: 8px; background: #221712; border: 1px solid #5a4134; border-radius: 8px; padding: 4px 10px; font-size: 11.5px; }
+        .phase-wrap input[type="range"] { width: 170px; accent-color: #f59e0b; cursor: pointer; }
+        .phase-val { font-variant-numeric: tabular-nums; font-weight: 800; color: #fde68a; min-width: 36px; text-align: right; }
+        .compare-grid { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        @media (max-width: 900px) { .compare-grid { grid-template-columns: 1fr; } }
+        .card { background: #1c1410; border-radius: 16px; border: 1px solid rgba(185, 168, 155, 0.24); overflow: hidden; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45); }
+        .card.before { border-color: rgba(56, 189, 248, 0.45); }
+        .card.after { border-color: rgba(245, 158, 11, 0.7); box-shadow: 0 16px 36px rgba(245, 158, 11, 0.14); }
+        .card-head { padding: 11px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(185, 168, 155, 0.14); gap: 8px; flex-wrap: wrap; }
+        .card.before .card-head { background: rgba(56, 189, 248, 0.12); }
+        .card.after .card-head { background: rgba(245, 158, 11, 0.15); }
+        .card-title { font-size: 14.5px; font-weight: 800; }
+        .badge { font-size: 10.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+        .before .badge { background: rgba(56, 189, 248, 0.2); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.45); }
+        .after .badge { background: rgba(245, 158, 11, 0.22); color: #fef3c7; border: 1px solid rgba(245, 158, 11, 0.55); }
+        .canvas-wrap { position: relative; background: #e9dcc6; }
+        canvas { display: block; width: 100%; height: 350px; }
+        .hud { position: absolute; left: 12px; bottom: 10px; background: rgba(20, 14, 11, 0.88); color: #f5ede6; font-size: 11.5px; font-weight: 700; padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); font-variant-numeric: tabular-nums; }
+        .hud .ok { color: #4ade80; }
+        .hud .hl { color: #fde68a; }
+        .track-card { max-width: 1180px; margin: 16px auto 0; }
+        #cvTrack { height: 185px; }
+        .notes { max-width: 1180px; margin: 14px auto 0; font-size: 12px; color: #e2d5ca; line-height: 1.7; background: rgba(32, 22, 17, 0.88); border: 1px solid rgba(245, 158, 11, 0.28); border-radius: 14px; padding: 12px 16px; }
+        .notes b { color: #fde68a; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>K4C Koşu — <span>Ön &amp; Arka: Derinlik Ölçeği/Tonlaması + Arka Ayakkabı Tabanı</span></h1>
+        <p>Solda referans aldığımız sakin <b>Adım 1</b>, sağda <b>Madde 1 + 2</b> (gövdeyi sallamadan ve kolları dağıtmadan sadece perspektif derinlik ölçeği/tonlaması ve arkadan koşarken ayakkabı tabanı görünümü).</p>
+    </div>
+
+    <div class="controls">
+        <div class="ctrl-group">
+            <span class="ctrl-label">Mod</span>
+            <button id="btnSprint" class="active" onclick="setGait(true)">Koş</button>
+            <button id="btnWalk" onclick="setGait(false)">Yürü</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Görünüş</span>
+            <button class="dir-btn active" data-dir="up" onclick="setDir('up')">↑ Arkadan (Taban + Derinlik)</button>
+            <button class="dir-btn" data-dir="down" onclick="setDir('down')">↓ Önden (Derinlik)</button>
+            <button class="dir-btn" data-dir="down-right" onclick="setDir('down-right')">↘</button>
+            <button class="dir-btn" data-dir="right" onclick="setDir('right')">→</button>
+            <button class="dir-btn" data-dir="up-right" onclick="setDir('up-right')">↗</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Hız</span>
+            <button id="sp100" class="active" onclick="setSpeed(1.0)">1.0x Normal</button>
+            <button id="sp035" onclick="setSpeed(0.35)">0.35x Ağır</button>
+            <button id="sp015" onclick="setSpeed(0.15)">0.15x Çok Ağır</button>
+            <button id="spPause" onclick="togglePause()">Duraklat</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Faz</span>
+            <div class="phase-wrap">
+                <input id="rngPhase" type="range" min="0" max="360" step="1" value="0" oninput="scrubPhase(this.value)" />
+                <span class="phase-val" id="valPhase">0°</span>
+            </div>
+            <button onclick="jumpPhase(80)">80° Sol Adım</button>
+            <button onclick="jumpPhase(260)">260° Sağ Adım</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Görünüm</span>
+            <button id="btnOutfit" class="active" onclick="toggleOutfit()">Kıyafet: AÇIK</button>
+            <button id="btnShoe" onclick="cycleShoe()">Ayakkabı: Sneaker</button>
+            <button id="btnGender" onclick="toggleGender()">Erkek</button>
+        </div>
+    </div>
+
+    <div class="compare-grid">
+        <div class="card before">
+            <div class="card-head">
+                <div class="card-title">ÖNCESİ — Adım 1 (Referans)</div>
+                <span class="badge">sprintStep = 1</span>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="cvBefore" width="560" height="350"></canvas>
+                <div class="hud" id="hudBefore">-</div>
+            </div>
+        </div>
+        <div class="card after">
+            <div class="card-head">
+                <div class="card-title">SONRASI — Madde 1 + 2 (Derinlik + Arka Taban)</div>
+                <span class="badge">sprintStep = 2</span>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="cvAfter" width="560" height="350"></canvas>
+                <div class="hud" id="hudAfter">-</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card after track-card">
+        <div class="card-head">
+            <div class="card-title">1x GERÇEK OYUN ÖLÇEĞİ — ÖNDEN VE ARKADAN AYNI ANDA</div>
+            <span class="badge">1:1 KARŞILAŞTIRMA</span>
+        </div>
+        <div class="canvas-wrap">
+            <canvas id="cvTrack" width="1180" height="185"></canvas>
+        </div>
+    </div>
+
+    <div class="notes">
+        <b>Neye Bakmalısın?</b>
+        ① <b>Arkadan (<code>↑</code>) Kollar (hem Koş hem Yürü modunda bak):</b> Solda kollar öne salınırken <code>-0.82 px</code> içe (karna doğru) katlanıp ön kol <code>1.0 px</code>'e eziliyordu; sağda kollar gerçek hayattaki gibi <b>gövdenin yanında, dış hatta paralel</b> salınıyor (arkaya giderken hafif dışa/yukarı açılıp aydınlanıyor, öne giderken yana paralel uzaklaşıp gölgeleniyor).
+        ② <b>Arkadan Ayakkabı Tabanı:</b> Beğendiğin şekilde birebir korundu — geriye kalkan ayakta kauçuk alt taban + dişli desen net görünüyor.
+        ③ <b>Önden (<code>↓</code>):</b> Sakin gövde ve derinlik ölçeği/tonlaması (`0.94x–1.06x`) korundu.
+    </div>
+
+    <script src="js/renderers/wardrobe/garmentCatalog.js?v=k4c20"></script>
+    <script src="js/renderers/wardrobe/garmentEngine.js?v=k4c20"></script>
+    <script src="js/renderers/wardrobe/hairCatalog.js?v=k4c20"></script>
+    <script src="js/renderers/wardrobe/hairEngine.js?v=k4c20"></script>
+    <script src="js/renderers/k4c/karakter4cRenderer.js?v=k4c20"></script>
+    <script src="js/renderers/k4c/k4cItems.js?v=k4c20"></script>
+
+    <script>
+        const cvB = document.getElementById('cvBefore'), cxB = cvB.getContext('2d');
+        const cvA = document.getElementById('cvAfter'), cxA = cvA.getContext('2d');
+        const cvT = document.getElementById('cvTrack'), cxT = cvT.getContext('2d');
+
+        const SHOES = [
+            { id: 'sneaker_street', label: 'Sneaker' },
+            { id: 'sneaker_runner', label: 'Runner' },
+            { id: 'boot_urban', label: 'Bot' }
+        ];
+        let shoeIdx = 0;
+        let facing = 'up', speed = 1.0, paused = false, dressed = true, gender = 'male', isSprint = true;
+        let walkCycle = 0, scrollX = 0, scrollY = 0, lastFrame = performance.now();
+        const ZOOM = 3.4, ANCHOR_Y = 0.54;
+
+        function setGait(spr) {
+            isSprint = !!spr;
+            document.getElementById('btnSprint').classList.toggle('active', isSprint);
+            document.getElementById('btnWalk').classList.toggle('active', !isSprint);
+        }
+
+        function setSpeed(s) {
+            speed = s; paused = false;
+            [['sp100', 1.0], ['sp035', 0.35], ['sp015', 0.15]].forEach(([id, v]) => document.getElementById(id).classList.toggle('active', v === s));
+            document.getElementById('spPause').classList.remove('active');
+        }
+        function togglePause() {
+            paused = !paused;
+            document.getElementById('spPause').classList.toggle('active', paused);
+        }
+        function scrubPhase(deg) {
+            paused = true;
+            document.getElementById('spPause').classList.add('active');
+            walkCycle = (parseFloat(deg) || 0) * Math.PI / 180;
+            document.getElementById('valPhase').textContent = Math.round(deg) + '°';
+        }
+        function jumpPhase(deg) {
+            document.getElementById('rngPhase').value = deg;
+            scrubPhase(deg);
+        }
+        function setDir(d) {
+            facing = d;
+            document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', b.dataset.dir === d));
+        }
+        function toggleOutfit() {
+            dressed = !dressed;
+            const b = document.getElementById('btnOutfit');
+            b.textContent = dressed ? 'Kıyafet: AÇIK' : 'Kıyafet: İÇLİK';
+            b.classList.toggle('active', dressed);
+        }
+        function cycleShoe() {
+            shoeIdx = (shoeIdx + 1) % SHOES.length;
+            document.getElementById('btnShoe').textContent = 'Ayakkabı: ' + SHOES[shoeIdx].label;
+        }
+        function toggleGender() {
+            gender = gender === 'male' ? 'female' : 'male';
+            document.getElementById('btnGender').textContent = gender === 'male' ? 'Erkek' : 'Kadın';
+        }
+
+        function drawStage(ctx, w, h, zoom, anchorRatio) {
+            const bg = ctx.createLinearGradient(0, 0, 0, h);
+            bg.addColorStop(0, '#f2e8d7'); bg.addColorStop(1, '#dfd0b6');
+            ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(130, 106, 74, 0.22)'; ctx.lineWidth = 1;
+            const tileW = 48, tileH = 24;
+            const ox = ((scrollX % tileW) + tileW) % tileW, oy = ((scrollY % tileH) + tileH) % tileH;
+            for (let gx = -tileW * 6; gx < w + tileW * 6; gx += tileW) {
+                ctx.beginPath(); ctx.moveTo(gx - ox, -tileH * 2 - oy); ctx.lineTo(gx - ox + h * 2, h + tileH * 2 - oy); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(gx - ox, -tileH * 2 - oy); ctx.lineTo(gx - ox - h * 2, h + tileH * 2 - oy); ctx.stroke();
+            }
+            const footY = h * anchorRatio + 21.5 * zoom;
+            ctx.strokeStyle = 'rgba(220, 38, 38, 0.45)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath(); ctx.moveTo(16, footY); ctx.lineTo(w - 16, footY); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+        }
+
+        function telemetry(P) {
+            const ln = P.legs.near, lf = P.legs.far;
+            const dN = (ln.depthScale || 1).toFixed(2), dF = (lf.depthScale || 1).toFixed(2);
+            const sole = Math.max(ln.soleShow || 0, lf.soleShow || 0);
+            const an = P.arms.near, af = P.arms.far;
+            const foldN = an.hand.x - an.elbow.x; // sağ kolda negatifse içe katlanıyor
+            const foldF = af.elbow.x - af.hand.x; // sol kolda negatifse içe katlanıyor
+            const minOut = Math.min(foldN, foldF);
+            const armTxt = minOut < -0.05 ? `<span style="color:#fca5a5">İçe katlanma: ${minOut.toFixed(2)}px</span>` : `<span class="ok">Yanda (+${minOut.toFixed(2)}px)</span>`;
+            const soleTxt = sole > 0.2 ? `<span class="hl">TABAN ${Math.round(sole * 100)}%</span>` : 'Taban: -';
+            return `Kol: ${armTxt} | Bacak: ${dF}x/${dN}x | ${soleTxt}`;
+        }
+
+        function tick(now) {
+            const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+            if (!paused) {
+                walkCycle = (walkCycle + dt * (isSprint ? 13.4 : 9.4) * speed) % (Math.PI * 2);
+                const deg = Math.round((walkCycle * 180 / Math.PI) % 360);
+                document.getElementById('rngPhase').value = deg;
+                document.getElementById('valPhase').textContent = deg + '°';
+                let vx = 0, vy = 0;
+                if (facing.includes('right')) vx = 1; if (facing.includes('left')) vx = -1;
+                if (facing.includes('down')) vy = 1; if (facing.includes('up')) vy = -1;
+                const len = Math.hypot(vx, vy) || 1;
+                const spd = isSprint ? 95 : 62;
+                scrollX += (vx / len) * spd * speed * dt;
+                scrollY += (vy / len) * spd * 0.55 * speed * dt;
+            }
+
+            const tNow = paused ? (window.__tPaused || (window.__tPaused = Date.now())) : (window.__tPaused = 0, Date.now());
+            const p = {
+                id: 'sprint_fb1', gender, skinColor: '#f6c8a0', eyeColor: '#3a6ea5', isSprinting: isSprint,
+                hair: gender === 'female' ? 'hair_long_waves' : 'hair_fade_quiff',
+                top: dressed ? 'tee_street_04' : undefined,
+                bottom: dressed ? 'pants_cargo' : undefined,
+                shoes: dressed ? SHOES[shoeIdx].id : undefined
+            };
+
+            drawStage(cxB, cvB.width, cvB.height, ZOOM, ANCHOR_Y);
+            cxB.save(); cxB.translate(cvB.width / 2, cvB.height * ANCHOR_Y); cxB.scale(ZOOM, ZOOM);
+            const pB = Karakter4CRenderer.draw(cxB, 0, 0, p, facing, false, 0, walkCycle, true, true, { showBasewear: true, now: tNow, sprintStep: 1 });
+            cxB.restore();
+            document.getElementById('hudBefore').innerHTML = telemetry(pB);
+
+            drawStage(cxA, cvA.width, cvA.height, ZOOM, ANCHOR_Y);
+            cxA.save(); cxA.translate(cvA.width / 2, cvA.height * ANCHOR_Y); cxA.scale(ZOOM, ZOOM);
+            const pA = Karakter4CRenderer.draw(cxA, 0, 0, p, facing, false, 0, walkCycle, true, true, { showBasewear: true, now: tNow, sprintStep: 2 });
+            cxA.restore();
+            document.getElementById('hudAfter').innerHTML = telemetry(pA);
+
+            // 1x Gerçek Ölçek Pisti: Arkadan + Önden yan yana!
+            drawStage(cxT, cvT.width, cvT.height, 1.0, 0.58);
+            const pairs = [
+                { dir: 'up',    x: 295, label: 'ARKADAN (↑) — Taban + Derinlik' },
+                { dir: 'down',  x: 885, label: 'ÖNDEN (↓) — Derinlik Ölçeği + Tonlama' }
+            ];
+            pairs.forEach(pr => {
+                const y = cvT.height * 0.58;
+                Karakter4CRenderer.draw(cxT, pr.x - 65, y, p, pr.dir, false, 0, walkCycle, true, true, { showBasewear: true, now: tNow, sprintStep: 1 });
+                Karakter4CRenderer.draw(cxT, pr.x + 65, y, p, pr.dir, false, 0, walkCycle, true, true, { showBasewear: true, now: tNow, sprintStep: 2 });
+                cxT.save();
+                cxT.font = 'bold 11px Segoe UI'; cxT.textAlign = 'center';
+                cxT.fillStyle = '#0369a1'; cxT.fillText('ÖNCESİ (Adım 1)', pr.x - 65, y + 40);
+                cxT.fillStyle = '#b45309'; cxT.fillText('SONRASI (1+2)', pr.x + 65, y + 40);
+                cxT.fillStyle = '#3f2e25'; cxT.fillText(pr.label, pr.x, 22);
+                cxT.restore();
+            });
+
+            requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+    </script>
+</body>
+</html>

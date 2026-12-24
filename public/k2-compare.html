@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Karakter 2 — Eski vs Yeni Canlı Karşılaştırma Stüdyosu</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 18px 16px 28px;
+            gap: 14px;
+        }
+        header {
+            text-align: center;
+            max-width: 980px;
+        }
+        header h1 {
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #fef08a;
+        }
+        header p {
+            margin-top: 4px;
+            font-size: 13px;
+            color: #cbd5e1;
+        }
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: center;
+            align-items: center;
+            max-width: 980px;
+            background: rgba(30, 41, 59, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            padding: 10px 12px;
+            border-radius: 12px;
+        }
+        .group {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+            padding: 0 6px;
+            border-right: 1px solid rgba(148, 163, 184, 0.2);
+        }
+        .group:last-child { border-right: none; }
+        .group-label {
+            font-size: 11px;
+            font-weight: 700;
+            color: #94a3b8;
+            margin-right: 4px;
+            text-transform: uppercase;
+        }
+        button {
+            background: #1e293b;
+            color: #e2e8f0;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.14s ease;
+        }
+        button:hover { background: #334155; border-color: #facc15; }
+        button.active {
+            background: #facc15;
+            color: #0f172a;
+            border-color: #fde047;
+        }
+        .stage {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(320px, 460px));
+            gap: 16px;
+            width: 100%;
+            max-width: 940px;
+            justify-content: center;
+        }
+        @media (max-width: 720px) {
+            .stage { grid-template-columns: 1fr; }
+        }
+        .card {
+            background: #1e293b;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 14px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .card.new { border-color: rgba(74, 222, 128, 0.55); box-shadow: 0 0 24px rgba(34, 197, 94, 0.12); }
+        .card-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            background: rgba(15, 23, 42, 0.65);
+            border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+        }
+        .badge {
+            font-size: 11px;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 999px;
+            text-transform: uppercase;
+        }
+        .badge.old { background: rgba(248, 113, 113, 0.18); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.35); }
+        .badge.new { background: rgba(74, 222, 128, 0.18); color: #86efac; border: 1px solid rgba(74, 222, 128, 0.45); }
+        canvas {
+            width: 100%;
+            height: 320px;
+            display: block;
+        }
+        .notes {
+            padding: 10px 14px;
+            font-size: 12px;
+            color: #cbd5e1;
+            line-height: 1.5;
+            background: rgba(15, 23, 42, 0.4);
+        }
+        .notes li { margin-left: 16px; margin-bottom: 2px; }
+        .kbd-hint {
+            font-size: 12px;
+            color: #94a3b8;
+            text-align: center;
+        }
+        .kbd {
+            display: inline-block;
+            background: #334155;
+            color: #f8fafc;
+            border: 1px solid #475569;
+            border-radius: 5px;
+            padding: 1px 6px;
+            font-family: monospace;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Karakter 2 — Eski vs Yeni (Adım 3 + 4) Canlı Karşılaştırma</h1>
+        <p>İki karakter aynı anda birebir senkron çalışır. Farkı net görmek için <strong>0.35x Ağır Çekim</strong> ve <strong>↗ / ↘ Çapraz</strong> veya <strong>Çapraz Titreme Testi</strong>'ni dene.</p>
+    </header>
+
+    <div class="toolbar">
+        <div class="group">
+            <span class="group-label">Mod</span>
+            <button id="modeWalk" class="active" onclick="setMode('walk')">🚶 Yürü</button>
+            <button id="modeSprint" onclick="setMode('sprint')">🏃 Koş</button>
+            <button id="modeTwitch" onclick="setMode('twitch')">⚡ Çapraz Titreme</button>
+            <button id="modeSit" onclick="setMode('sit')">🪑 Otur</button>
+            <button id="modeIdle" onclick="setMode('idle')">🧍 Dur</button>
+        </div>
+        <div class="group">
+            <span class="group-label">Hız</span>
+            <button id="speedNormal" class="active" onclick="setSpeed(1.0)">1.0x</button>
+            <button id="speedSlow" onclick="setSpeed(0.35)">🐢 0.35x Ağır Çekim</button>
+        </div>
+        <div class="group">
+            <span class="group-label">Kombin</span>
+            <button id="avMale" class="active" onclick="setAvatar('male')">Erkek</button>
+            <button id="avFemale" onclick="setAvatar('female')">Kadın Etek</button>
+            <button id="avTux" onclick="setAvatar('tux')">Smokin + NB</button>
+        </div>
+    </div>
+
+    <div class="toolbar">
+        <div class="group">
+            <span class="group-label">8 Yön</span>
+            <button data-dir="down" onclick="setDir('down')">↓ Güney</button>
+            <button data-dir="down-right" class="active" onclick="setDir('down-right')">↘ Çapraz</button>
+            <button data-dir="right" onclick="setDir('right')">→ Sağ</button>
+            <button data-dir="up-right" onclick="setDir('up-right')">↗ Arka Çapraz</button>
+            <button data-dir="up" onclick="setDir('up')">↑ Kuzey</button>
+            <button data-dir="up-left" onclick="setDir('up-left')">↖ Arka Çapraz</button>
+            <button data-dir="left" onclick="setDir('left')">← Sol</button>
+            <button data-dir="down-left" onclick="setDir('down-left')">↙ Çapraz</button>
+            <button id="autoSpinBtn" onclick="toggleAutoSpin()">🔄 8-Yön Tur</button>
+        </div>
+    </div>
+
+    <div class="stage">
+        <div class="card">
+            <div class="card-head">
+                <strong>ESKİ SİSTEM</strong>
+                <span class="badge old">Legacy Walk & Turn</span>
+            </div>
+            <canvas id="cvOld" width="460" height="320"></canvas>
+            <ul class="notes">
+                <li>Düz pergel bacak (diz bükülmesi & ayak kalkması yok)</li>
+                <li><code>↗</code> ve <code>↑</code> yürüyüşte kol sırtın üstünde çizilir</li>
+                <li>Çapraz tuş bırakmada (%8) lastik gibi squash titremesi</li>
+                <li>Yeni Meydan 1 taş parkede yürüyüş adım tozu yok</li>
+            </ul>
+        </div>
+        <div class="card new">
+            <div class="card-head">
+                <strong>YENİ SİSTEM (Adım 3 + 4)</strong>
+                <span class="badge new">Geliştirilmiş K2</span>
+            </div>
+            <canvas id="cvNew" width="460" height="320"></canvas>
+            <ul class="notes">
+                <li><strong>Bağlı 2 segmentli eklem zinciri:</strong> Kalça pelvise kilitli, diz ekleminden geriye bükülür, ayakkabı paçaya perçinli</li>
+                <li>Ön bacak tişört/etek eteğinin altından çıkar (sıfır kesik kenar)</li>
+                <li><code>↗</code> ve <code>↑</code> yürüyüşte iki kol da sırtın arkasında/yanında</li>
+                <li>60ms çapraz yön debounce & Yeni Meydan 1 kumtaşı adım tozu</li>
+            </ul>
+        </div>
+    </div>
+
+    <p class="kbd-hint">
+        Canlı test: <span class="kbd">W</span> <span class="kbd">A</span> <span class="kbd">S</span> <span class="kbd">D</span> (veya ok tuşları) + <span class="kbd">Shift</span> ile iki karakteri aynı anda sürerek dönüş hissini kıyasla!
+    </p>
+
+    <script>
+        window.currentRoom = 'meydan_neon';
+        window.normalize8WayFacing = function (f) { return f || 'down'; };
+    </script>
+    <script src="js/renderers/karakter2Renderer.js?v=20261204_fk6"></script>
+    <script src="js/renderers/k2/k2Fx.js?v=20261204_walk4"></script>
+    <script src="js/renderers/k2/k2Limbs.js?v=20261204_fk6"></script>
+    <script src="js/renderers/k2/k2Torso.js?v=20261204_fk5"></script>
+    <script src="js/renderers/k2/k2Head.js?v=20261109_hats_fixed_v3"></script>
+
+    <script>
+        const cvOld = document.getElementById('cvOld');
+        const cvNew = document.getElementById('cvNew');
+        const ctxOld = cvOld.getContext('2d');
+        const ctxNew = cvNew.getContext('2d');
+
+        const DIRS = ['down', 'down-right', 'right', 'up-right', 'up', 'up-left', 'left', 'down-left'];
+        const AVATARS = {
+            male: {
+                gender: 'male', model: 'karakter_2', skinColor: '#ffd1a4',
+                shirt: 'k2_cyber_street', pants: 'pants_k2_tactical_jogger',
+                shoes: 'shoes_k2_high_sneakers', shoesColor: '#dc2626',
+                hair: 'hair_k2_fade_pompadour', hairColor: '#1e1b18'
+            },
+            female: {
+                gender: 'female', model: 'karakter_2', skinColor: '#ffd1a4',
+                outfit: 'dress_k2_cyber_street', shoes: 'shoes_k2_goth_boots',
+                hair: 'hair_k2_hime_cut', hairColor: '#271a15'
+            },
+            tux: {
+                gender: 'male', model: 'karakter_2', skinColor: '#ffd1a4',
+                outfit: 'outfit_k2_tuxedo', shoes: 'shoes_k2_nb_runner',
+                shoesColor: '#64748b', hair: 'hair_k2_fade_pompadour', hairColor: '#18181b'
+            }
+        };
+
+        let mode = 'walk';
+        let facing = 'down-right';
+        let speedScale = 1.0;
+        let avatarKey = 'male';
+        let autoSpin = false;
+        let walkCycle = 0;
+        let lastFrame = performance.now();
+        let spinTimer = 0;
+        let twitchTimer = 0;
+        let twitchPhase = 0;
+        const keys = { w: false, a: false, s: false, d: false, shift: false };
+
+        const particlesOld = [];
+        const particlesNew = [];
+
+        function setMode(m) {
+            mode = m;
+            ['Walk', 'Sprint', 'Twitch', 'Sit', 'Idle'].forEach(k => {
+                document.getElementById('mode' + k).classList.toggle('active', k.toLowerCase() === m);
+            });
+        }
+        function setSpeed(s) {
+            speedScale = s;
+            document.getElementById('speedNormal').classList.toggle('active', s === 1.0);
+            document.getElementById('speedSlow').classList.toggle('active', s !== 1.0);
+        }
+        function setAvatar(k) {
+            avatarKey = k;
+            ['Male', 'Female', 'Tux'].forEach(n => {
+                document.getElementById('av' + n).classList.toggle('active', n.toLowerCase() === k);
+            });
+        }
+        function setDir(d) {
+            facing = d;
+            autoSpin = false;
+            document.getElementById('autoSpinBtn').classList.remove('active');
+            document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', b.dataset.dir === d));
+        }
+        function toggleAutoSpin() {
+            autoSpin = !autoSpin;
+            document.getElementById('autoSpinBtn').classList.toggle('active', autoSpin);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if (k === 'w' || k === 'arrowup') keys.w = true;
+            if (k === 's' || k === 'arrowdown') keys.s = true;
+            if (k === 'a' || k === 'arrowleft') keys.a = true;
+            if (k === 'd' || k === 'arrowright') keys.d = true;
+            if (k === 'shift') keys.shift = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            const k = e.key.toLowerCase();
+            if (k === 'w' || k === 'arrowup') keys.w = false;
+            if (k === 's' || k === 'arrowdown') keys.s = false;
+            if (k === 'a' || k === 'arrowleft') keys.a = false;
+            if (k === 'd' || k === 'arrowright') keys.d = false;
+            if (k === 'shift') keys.shift = false;
+        });
+
+        function drawIsoStoneFloor(ctx, w, h, scrollPhase, dir) {
+            const grad = ctx.createLinearGradient(0, 0, w, h);
+            grad.addColorStop(0, '#efe2ca');
+            grad.addColorStop(0.55, '#e2cfa8');
+            grad.addColorStop(1, '#d3bc96');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Hareket yönüne zıt akan 2:1 izometrik taş parke ızgarası (adımların zemine basışını net gösterir!)
+            let vx = 0, vy = 0;
+            if (dir.includes('right')) vx = 1;
+            if (dir.includes('left')) vx = -1;
+            if (dir.includes('down')) vy = 0.5;
+            if (dir.includes('up')) vy = -0.5;
+            if (vx === 0 && vy !== 0) vy *= 1.6;
+            const shiftX = -vx * scrollPhase * 18;
+            const shiftY = -vy * scrollPhase * 18;
+
+            ctx.save();
+            ctx.strokeStyle = 'rgba(139, 108, 70, 0.28)';
+            ctx.lineWidth = 1.2;
+            const spacing = 44;
+            for (let i = -14; i <= 22; i++) {
+                const ox = ((shiftX % spacing) + spacing) % spacing;
+                const oy = ((shiftY % (spacing / 2)) + (spacing / 2)) % (spacing / 2);
+                const x0 = i * spacing + ox;
+                ctx.beginPath();
+                ctx.moveTo(x0, oy - 120);
+                ctx.lineTo(x0 + h * 2, oy + h - 120);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(x0, oy - 120);
+                ctx.lineTo(x0 - h * 2, oy + h - 120);
+                ctx.stroke();
+            }
+            // Merkez referans haçı (2:1 çapraz hiza çizgisi)
+            ctx.strokeStyle = 'rgba(180, 83, 9, 0.22)';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(w / 2 - 120, h * 0.68 - 60); ctx.lineTo(w / 2 + 120, h * 0.68 + 60);
+            ctx.moveTo(w / 2 - 120, h * 0.68 + 60); ctx.lineTo(w / 2 + 120, h * 0.68 - 60);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+        }
+
+        function renderPanel(ctx, w, h, isLegacy, pId, particlePool, activeDir, isMoving, isSprinting, isSitting, scrollPhase) {
+            drawIsoStoneFloor(ctx, w, h, scrollPhase, activeDir);
+
+            Karakter2Renderer.USE_LEGACY_WALK_MODE = isLegacy;
+            Karakter2Renderer.footstepParticles = particlePool;
+
+            const baseAv = AVATARS[avatarKey];
+            const playerObj = Object.assign({}, baseAv, {
+                id: pId,
+                name: pId,
+                x: 500, // meydan_neon taş parke ortası (getSurfaceType -> 'stone')
+                y: 440,
+                isSprinting: isSprinting,
+                action: isSitting ? 'sitting' : null
+            });
+
+            ctx.save();
+            const scale = 3.1;
+            const cx = w / 2;
+            const cy = h * 0.68 - 21 * scale;
+            ctx.translate(cx, cy + 21 * scale);
+            ctx.scale(scale, scale);
+            ctx.translate(0, -21);
+
+            // Adım parçacıklarını karakterin ayak noktasına göreceli çiz
+            ctx.save();
+            ctx.translate(-500, -440);
+            Karakter2Renderer.updateAndDrawFootstepParticles(ctx);
+            ctx.restore();
+
+            Karakter2Renderer.drawSkeletalAvatar(
+                ctx, 0, 0, playerObj, activeDir, isSitting,
+                Math.sin(walkCycle) * 0.4, walkCycle, isMoving, false, 'all'
+            );
+            ctx.restore();
+
+            // Sağ-alt durum etiketi
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.beginPath();
+            ctx.roundRect(10, h - 32, 186, 22, 6);
+            ctx.fill();
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '700 11px monospace';
+            ctx.fillText(`yön: ${activeDir} | ${isSitting ? 'otur' : (isMoving ? (isSprinting ? 'koş' : 'yürü') : 'dur')}`, 18, h - 17);
+        }
+
+        function tick(now) {
+            const dt = Math.min(0.05, (now - lastFrame) / 1000);
+            lastFrame = now;
+
+            const kbdMoving = keys.w || keys.a || keys.s || keys.d;
+            let activeDir = facing;
+            let isMoving = (mode === 'walk' || mode === 'sprint' || mode === 'twitch');
+            let isSprinting = (mode === 'sprint');
+            let isSitting = (mode === 'sit');
+
+            if (kbdMoving) {
+                isMoving = true;
+                isSitting = false;
+                isSprinting = keys.shift;
+                let dx = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+                let dy = (keys.s ? 1 : 0) - (keys.w ? 1 : 0);
+                if (dx > 0 && dy > 0) activeDir = 'down-right';
+                else if (dx < 0 && dy > 0) activeDir = 'down-left';
+                else if (dx > 0 && dy < 0) activeDir = 'up-right';
+                else if (dx < 0 && dy < 0) activeDir = 'up-left';
+                else if (dx > 0) activeDir = 'right';
+                else if (dx < 0) activeDir = 'left';
+                else if (dy > 0) activeDir = 'down';
+                else if (dy < 0) activeDir = 'up';
+            } else if (mode === 'twitch') {
+                // Gerçekçi çapraz tuş bırakma testi: ↘ yürürken 40ms aralıkla ↓ ↔ ↘ hızlı geçiş!
+                twitchTimer += dt * 1000;
+                const seq = [
+                    { dur: 700, dir: 'down-right' },
+                    { dur: 45,  dir: 'down' },
+                    { dur: 45,  dir: 'down-right' },
+                    { dur: 700, dir: 'up-right' },
+                    { dur: 45,  dir: 'up' },
+                    { dur: 45,  dir: 'up-right' }
+                ];
+                if (twitchTimer > seq[twitchPhase].dur) {
+                    twitchTimer = 0;
+                    twitchPhase = (twitchPhase + 1) % seq.length;
+                }
+                activeDir = seq[twitchPhase].dir;
+            } else if (autoSpin) {
+                spinTimer += dt;
+                if (spinTimer >= 1.4) {
+                    spinTimer = 0;
+                    const idx = (DIRS.indexOf(facing) + 1) % DIRS.length;
+                    facing = DIRS[idx];
+                    document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', b.dataset.dir === facing));
+                }
+                activeDir = facing;
+            }
+
+            if (isMoving && !isSitting) {
+                walkCycle += dt * (isSprinting ? 11.5 : 8.2) * speedScale;
+            }
+            const scrollPhase = isMoving && !isSitting ? walkCycle : 0;
+
+            renderPanel(ctxOld, cvOld.width, cvOld.height, true,  'cmp_old', particlesOld, activeDir, isMoving, isSprinting, isSitting, scrollPhase);
+            renderPanel(ctxNew, cvNew.width, cvNew.height, false, 'cmp_new', particlesNew, activeDir, isMoving, isSprinting, isSitting, scrollPhase);
+
+            // Normal oyun bayrağını her zaman yeni modda bırak
+            Karakter2Renderer.USE_LEGACY_WALK_MODE = false;
+            requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+    </script>
+</body>
+</html>

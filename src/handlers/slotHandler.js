@@ -2,12 +2,13 @@
 const dataManager = require('../dataManager');
 const { checkRateLimit } = require('../utils/securityUtils');
 
+// Dengeli RTP (~%93.97 — sağlıklı kasa payı ve %5 ev sahibi komisyonu dengesi)
 const SYMBOL_WEIGHTS = [
-    { id: 'cherry', icon: '🍒', name: 'Kiraz', weight: 32 },
-    { id: 'lemon', icon: '🍋', name: 'Limon', weight: 15 },
-    { id: 'grape', icon: '🍇', name: 'Üzüm', weight: 18 },
-    { id: 'watermelon', icon: '🍉', name: 'Karpuz', weight: 14 },
-    { id: 'bell', icon: '🔔', name: 'Çan', weight: 9 },
+    { id: 'cherry', icon: '🍒', name: 'Kiraz', weight: 26 },
+    { id: 'lemon', icon: '🍋', name: 'Limon', weight: 18 },
+    { id: 'grape', icon: '🍇', name: 'Üzüm', weight: 19 },
+    { id: 'watermelon', icon: '🍉', name: 'Karpuz', weight: 15 },
+    { id: 'bell', icon: '🔔', name: 'Çan', weight: 10 },
     { id: 'diamond', icon: '💎', name: 'Elmas', weight: 6 },
     { id: 'seven', icon: '7️⃣', name: 'Yedi 777', weight: 6 }
 ];
@@ -107,8 +108,8 @@ function registerSlotHandlers(io, socket, players) {
         }
 
         let betAmount = parseInt(data.betAmount, 10);
-        if (isNaN(betAmount) || betAmount < 100 || betAmount > 10000000) {
-            socket.emit('slot_error', "Minimum bahis miktarı 100 TL'dir.");
+        if (isNaN(betAmount) || betAmount < 100 || betAmount > 5000) {
+            socket.emit('slot_error', "Bahis miktarı 100 TL ile 5.000 TL arasında olmalıdır.");
             return;
         }
 
@@ -120,13 +121,37 @@ function registerSlotHandlers(io, socket, players) {
             return;
         }
 
-        if (userData.money < betAmount) {
-            socket.emit('slot_error', `Yetersiz bakiye! Bahis: ${betAmount.toLocaleString('tr-TR')} TL, Bakiyeniz: ${userData.money.toLocaleString('tr-TR')} TL.`);
+        // Oda & Slot Makinesi Doğrulaması (Yalnızca Dede'nin Yeri veya içinde slot_machine bulunan bir ev)
+        let curRoom = (players[socket.id] && players[socket.id].room) ? players[socket.id].room : '';
+        let parsed = dataManager.parseHouseRoom(curRoom);
+        let houseOwnerKey = (parsed && parsed.owner) ? parsed.owner : null;
+        let validHouseOwnerData = null;
+        let ownerKeyClean = null;
+        if (curRoom !== 'dedenin_yeri') {
+            if (!parsed || !houseOwnerKey) {
+                socket.emit('slot_error', "Slot makinesini yalnızca Dede'nin Yeri'nde veya slot makinesi olan bir evde oynayabilirsiniz!");
+                return;
+            }
+            ownerKeyClean = dataManager.findUserKey(houseOwnerKey) || houseOwnerKey;
+            const oData = dataManager.persistentData.users[ownerKeyClean];
+            const hType = parsed.houseType || (oData?.house?.type) || 'standart';
+            const hObj = (oData?.houses && oData.houses[hType]) || oData?.house;
+            const hasSlotFurniture = !!(hObj && Array.isArray(hObj.furniture) && hObj.furniture.some(f => f && f.id === 'slot_machine'));
+            if (!hasSlotFurniture) {
+                socket.emit('slot_error', 'Bu evde kurulu bir Slot Makinesi bulunmuyor!');
+                return;
+            }
+            validHouseOwnerData = oData;
+        }
+
+        const curMoney = Number.isFinite(Number(userData.money)) ? Number(userData.money) : 0;
+        if (curMoney < betAmount) {
+            socket.emit('slot_error', `Yetersiz bakiye! Bahis: ${betAmount.toLocaleString('tr-TR')} TL, Bakiyeniz: ${curMoney.toLocaleString('tr-TR')} TL.`);
             return;
         }
 
         // Bahsi düş
-        userData.money -= betAmount;
+        userData.money = curMoney - betAmount;
 
         // 3 Çarkı Belirle
         let reels = [getRandomSymbol(), getRandomSymbol(), getRandomSymbol()];
@@ -137,31 +162,21 @@ function registerSlotHandlers(io, socket, players) {
             userData.money += evalResult.winAmount;
         }
 
-        // Ev Sahibi %5 Komisyon Mantığı (Yalnızca oyuncu evindeki slot makinesinde ve başkası oynuyorsa)
-        let curRoom = (players[socket.id] && players[socket.id].room) ? players[socket.id].room : 'dedenin_yeri';
-        let parsed = dataManager.parseHouseRoom(curRoom);
-        let houseOwnerKey = (parsed && parsed.owner) ? parsed.owner : null;
-
+        // Ev Sahibi %5 Komisyon Mantığı (Yalnızca doğrulanmış slot makinesi bulunan başka bir oyuncunun evinde)
         let commission = 0;
-        if (houseOwnerKey && houseOwnerKey.toLowerCase() !== username.toLowerCase()) {
-            // Her çevirilen bahisten ev sahibine %5 kar
+        if (validHouseOwnerData && ownerKeyClean && ownerKeyClean.toLowerCase() !== username.toLowerCase()) {
             commission = Math.max(1, Math.round(betAmount * 0.05));
-            let ownerKeyClean = dataManager.findUserKey(houseOwnerKey) || houseOwnerKey;
-            let ownerData = dataManager.persistentData.users[ownerKeyClean];
-            if (ownerData) {
-                ownerData.money = (ownerData.money || 0) + commission;
-                // Ev sahibi online ise anlık bakiye güncelle ve bildirim gönder
-                let ownerSocketId = Object.keys(players).find(sid => players[sid]?.name && players[sid].name.toLowerCase() === ownerKeyClean.toLowerCase());
-                if (ownerSocketId) {
-                    players[ownerSocketId].money = ownerData.money;
-                    io.to(ownerSocketId).emit('moneyUpdate', ownerData.money);
-                    io.to(ownerSocketId).emit('systemMessage', `🎰 Evindeki Slot Makinesinden +${commission.toLocaleString('tr-TR')} TL (%5 komisyon) kazandın! (Oynayan: ${username})`);
-                    io.to(ownerSocketId).emit('toastNotification', {
-                        icon: '🎰',
-                        title: 'Slot Geliri!',
-                        desc: `Evindeki Slot Makinesinden +${commission.toLocaleString('tr-TR')} TL (%5 komisyon) kazandın! (${username})`
-                    });
-                }
+            validHouseOwnerData.money = (Number.isFinite(Number(validHouseOwnerData.money)) ? Number(validHouseOwnerData.money) : 0) + commission;
+            let ownerSocketId = Object.keys(players).find(sid => players[sid]?.name && players[sid].name.toLowerCase() === ownerKeyClean.toLowerCase());
+            if (ownerSocketId) {
+                players[ownerSocketId].money = validHouseOwnerData.money;
+                io.to(ownerSocketId).emit('moneyUpdate', validHouseOwnerData.money);
+                io.to(ownerSocketId).emit('systemMessage', `🎰 Evindeki Slot Makinesinden +${commission.toLocaleString('tr-TR')} TL (%5 komisyon) kazandın! (Oynayan: ${username})`);
+                io.to(ownerSocketId).emit('toastNotification', {
+                    icon: '🎰',
+                    title: 'Slot Geliri!',
+                    desc: `Evindeki Slot Makinesinden +${commission.toLocaleString('tr-TR')} TL (%5 komisyon) kazandın! (${username})`
+                });
             }
         }
 
@@ -197,11 +212,15 @@ function registerSlotHandlers(io, socket, players) {
         }
     });
 
-    // Geliştirici & Test Amaçlı Global Jackpot Test Tetikleyicisi
+    // Geliştirici & Test Amaçlı Global Jackpot Test Tetikleyicisi (YALNIZCA ADMİN)
     socket.on('dev_test_slot_jackpot', (data) => {
-        let username = (players[socket.id] && players[socket.id].name) || 'TestOyuncu';
-        let currentRoom = (players[socket.id] && players[socket.id].room) || 'dedenin_yeri';
-        let winAmount = (data && data.winAmount) || 50000;
+        if (!players[socket.id] || !dataManager.isUserAdmin(players[socket.id].name)) {
+            socket.emit('gameError', 'Bu işlem için sadece yönetici (admin) yetkisi gerekiyor!');
+            return;
+        }
+        let username = players[socket.id].name;
+        let currentRoom = players[socket.id].room || 'dedenin_yeri';
+        let winAmount = Math.max(1, Math.min(1000000, parseInt(data && data.winAmount, 10) || 50000));
         io.to(currentRoom).emit('systemMessage', `⚡🎰 BÜYÜK JACKPOT! ${username} 777 Slotunda tam ${winAmount} TL KAZANDI! 🎰⚡`);
         io.to(currentRoom).emit('global_jackpot_win', {
             winner: username,

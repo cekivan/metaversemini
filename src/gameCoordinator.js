@@ -92,7 +92,7 @@ function clearTableCleanupTimer(tableId) {
 function getBatakInstance(socketId) {
     for (let gid in activeGames) {
         let g = activeGames[gid];
-        if (g && g.players && g.players.includes(socketId)) {
+        if (gid.startsWith('batak') && g && g.players && g.players.includes(socketId)) {
             let engine = g.isBatak4 ? batak4Engine : batakEngine;
             return { game: g, engine: engine, gameId: gid };
         }
@@ -172,21 +172,42 @@ function getChessInstance(socketId) {
 
 // --- MASA BAŞLATMA ---
 function startGameForTable(tableId, table, room, io, players) {
-    let bet = table.bet || 0;
+    let bet = Math.max(0, Math.min(5000, parseInt(table.bet, 10) || 0));
     let pot = 0;
     let paidPlayers = {};
+
+    // Önce bahisli masada tüm gerçek oyuncuların yeterli bakiyesi olduğunu doğrula (havadan pot basma engeli)
+    if (bet > 0) {
+        for (const pid of table.players) {
+            if (!pid.startsWith('bot_') && players[pid]) {
+                const uName = players[pid].name;
+                const uKey = (dataManager.findUserKey ? dataManager.findUserKey(uName) : null) || uName;
+                const uData = dataManager.persistentData.users[uKey];
+                const curMoney = Number.isFinite(Number(uData?.money)) ? Number(uData.money) : 0;
+                if (curMoney < bet) {
+                    io.to(pid).emit('gameError', `Yetersiz bakiye! ${table.name} masası için ${bet} TL gerekiyor (Mevcut: ${curMoney} TL).`);
+                    bet = 0;
+                    table.bet = 0;
+                    io.to(room).emit('systemMessage', `⚠️ Bir oyuncunun bakiyesi yetersiz olduğu için ${table.name} masası bahissiz (0 TL) olarak başlatıldı.`);
+                    break;
+                }
+            }
+        }
+    }
 
     table.players.forEach(pid => {
         if (!pid.startsWith('bot_') && players[pid]) {
             let uName = players[pid].name;
+            let uKey = (dataManager.findUserKey ? dataManager.findUserKey(uName) : null) || uName;
             paidPlayers[uName.toLowerCase()] = true;
-            if (dataManager.persistentData.users[uName]) {
-                dataManager.persistentData.users[uName].money = Math.max(0, (dataManager.persistentData.users[uName].money || 0) - bet);
-                players[pid].money = dataManager.persistentData.users[uName].money;
+            if (bet > 0 && dataManager.persistentData.users[uKey]) {
+                const curMoney = Number.isFinite(Number(dataManager.persistentData.users[uKey].money)) ? Number(dataManager.persistentData.users[uKey].money) : 0;
+                dataManager.persistentData.users[uKey].money = Math.max(0, curMoney - bet);
+                players[pid].money = dataManager.persistentData.users[uKey].money;
                 io.to(pid).emit('moneyUpdate', players[pid].money);
+                pot += bet;
             }
         }
-        pot += bet;
     });
     dataManager.savePersistentData();
 

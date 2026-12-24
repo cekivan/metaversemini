@@ -23,6 +23,15 @@
 
 ---
 
+## ⚠️ DEĞİŞMEZ ALTIN KURAL 3: ASLA TEST / BOT HESAP BIRAKILMAYACAK (TEST BİTİNCE DERHAL SİLİNECEK)
+> **MUTLAK VE KESİN KURAL:** Test, analiz, birim testi veya doğrulama amacıyla `data.json` veya veritabanında açılan/oluşturulan **TÜM TEST, BOT, KUKLA VEYA DUMMY HESAPLAR TEST BİTTİĞİ ANDA İSTİSNASIZ DERHAL SİLİNMEK ZORUNDADIR!**
+> - Test scriptleri (`scratch/*.js`) `finally` bloğunda veya test bitiminde oluşturduğu geçici test hesaplarını `delete persistentData.users[testUser]` ve diskten temizlemelidir.
+> - Veritabanında veya `data.json` içinde asla `test_`, `tester_`, `user_12345`, `bot_`, `CaddeTest_`, vb. çöp hesaplar bırakılmayacaktır.
+> - Yapay zeka ajanları (Antigravity & Claude) test bittiğinde `data.json` dosyasını kontrol edip temizliği teyit etmeden oturumu bitiremez.
+> - Bu kural tüm geliştiriciler ve yapay zeka ajanları için bağlayıcıdır ve kalıcı olarak kayıt altındadır.
+
+---
+
 ## 1. Proje Genel Mimarisi
 - **Çekirdek:** Node.js (`server.js`), Socket.io, Vanilla HTML5 Canvas 2D (İzometrik ve Top-down hibrit).
 - **Veritabanı:** MongoDB & `data.json` hibrit fallback mimarisi (`src/dataManager.js`).
@@ -33,6 +42,32 @@
 ---
 
 ## 2. Son Yapılan Kritik Geliştirmeler & Çözülen Sorunlar
+
+### 🛡️ 23 Kasım 2026 | Güvenlik Denetimi, Bug Fixleri & Bot Hesap Tasfiyesi
+1. **Şifresiz Legacy Hesaplar Kilitlendi (`src/dataManager.js`):**
+   - Şifresi atanmamış hesaplara giriş yapılarak şifre bağlanma açığı kapatıldı. Şifresiz legacy hesaplar donduruldu.
+2. **Git İndeks & `.gitignore` Temizliği:**
+   - Şifre hash'i barındıran `scratch/data_before_sync.json` git index takibinden çıkarıldı. `.gitignore` dosyasına `data.json`, `data.json.bak`, `scratch/` ve `*.json.bak` eklendi.
+3. **Görünmezlik Kostümü Süre Bug'ı Giderildi (`src/handlers/economyHandler.js`):**
+   - Oyuncu gardıropta normal kıyafet kaydettiğinde `userData.invisibilityExpiresAt` süresinin sıfırlanma hatası düzeltildi; satın alınan 5 saatlik süre korunur.
+4. **Hex Renk & Mesafe Doğrulaması:**
+   - Saç ve kıyafet renklerine hex (`#rrggbb`) doğrulayıcı eklendi (boyut/XSS engeli).
+   - Maden kayası kırma işlemine (`mine_node_complete`) sunucu tarafı mesafe kontrolü (`<= 120 px`) eklendi.
+5. **IP Rate Limit & Bot Para Transferi (Sybil) Engeli:**
+   - IP bazlı hız sınırlama eklendi. Yeni açılan hesapların 1000 TL transfer edebilmesi için en az 2. Seviye veya 10 dakika şartı konuldu.
+6. **218 Bot/Test Hesabı & 9 Şifresiz Legacy Hesap Tamamen Silindi:**
+   - `data.json` içinde şifresiz ele geçirilme riski olan 9 hesap (`babake`, `denemelik`, `mehmet`, `cemal`, `TestUser`, `human2`, `test_sync_prio`, `test_offline_u`, `undefined`) ve testlerden arta kalan tüm bot hesaplar diskten kalıcı olarak silindi. Kalan gerçek kullanıcı sayısı 98'e sabitlendi.
+
+### 💡 Sıradaki Planlanan Büyük Özellik Notu (Kullanıcı Fikri - Hatırlatılacak!)
+* **Meslek & Üretim Zinciri (Crafting — Atölye / Takı Tezgâhı):**
+  * Madenden çıkan `Kömür / Bakır / Demir` ile tarladan çıkan `Gül / Orkide / Papatya` ürünlerini birleştiren bir **Atölye / Takı Tezgâhı**.
+  * El yapımı yüzük, özel şapka, süreli şans iksiri vb. üretip oyuncular arası pazarda satabilme ekonomisi.
+  * *(15 Kasım 2026: Kullanıcı tarafından beğenildi ve sonra üzerinde durulmak üzere not alındı.)*
+
+### ⚡ 15 Kasım 2026 | Açılış Hızlandırması (Lazy Loading) & Güvenlik/Performans İyileştirmeleri
+1. **İstemci Lazy Loading (`public/js/lazyLoader.js`):**
+   - `public/index.html` başlangıçta 105 `<script>` yerine yalnızca çekirdek ve başlangıç (`sokak`) için gerekli scriptleri yükleyecek şekilde sadeleştirildi (`40+` ağır mekan renderer'ı ve mini oyun UI scripti tembel yüklemeye taşındı).
+   - `changeRoom()` anında ilgili odanın scriptlerini paralel yükler; `loginSuccess` sonrasında ise `requestIdleCallback` ile arka planda kalan modülleri sessizce ön belleğe alır.
 
 ### 🍃 10 Kasım 2026 | MongoDB Öncelik Kuralı (Single Source of Truth) & Seviye / XP Doğrulaması
 1. **MongoDB = Nihai ve Tek Gerçek Kaynak:**
@@ -1565,3 +1600,13 @@ Karakter 2, `public/js/renderers/karakter2Renderer.js` dosyasında tamamen vekt�
   4. **🕴️ VİP & Karaborsa:** Tekinsiz Tekin, Doberman, İzbandut fedailer, anonim maske ve sokak eşyaları.
   5. **📜 Sürüm Notları:** Kompakt Günlük Ödül, Cadde 2 Barikatı ve DB düzeltmeleri özeti.
 - Tarayıcıda CDP üzerinden 5 sekmenin tamamı ekran görüntüleriyle doğrulandı.
+
+
+### 🚩 34. Şikayet & Moderasyon Sistemi — İleride Yapılacak Geliştirme Fikirleri (Not)
+- **Mevcut Durum:** Oyuncu etkileşim menüsünden `reportPlayer` ile şikayet gönderilebiliyor; sunucu (`global.playerReports`, maks. 100 kayıt) çevrimiçi Admin/Moderatörlere anlık sohbet mesajı, 4,5 sn canlı bildirim (`newPlayerReport`) ve yönetim panelindeki **🚩 Son Şikayetler** sekmesi üzerinden listeleme yapıyor.
+- **İleride Eklenecek Geliştirmeler:**
+  1. **Son Mesaj Kanıtı (Chat Snapshot):** Oda başına son 15–20 mesajlık RAM tamponu tutulup şikayet anında hedef oyuncunun son 3–5 mesajının `reportEntry.evidence` alanına eklenmesi.
+  2. **Kalıcı Kayıt & Durum Takibi:** Şikayetlerin `dataManager` üzerinden diske (son ~200 kayıt) kaydedilmesi ve her kayda `Açık` / `İncelendi` / `Reddedildi` durumu ile `handledBy` bilgisinin eklenmesi.
+  3. **Şikayet Kartından Hızlı Moderasyon:** Son Şikayetler kartı üzerinden tek tıkla **🔇 10 dk Sustur**, **👁️ Yanına Işınlan (TP)** ve **✅ Çözüldü İşaretle** aksiyonları.
+  4. **Oyun İçi Şikayet Modalı:** Tarayıcı `prompt()` yerine hazır kategori seçimli (**Küfür/Hakaret**, **Spam/Flood**, **Hile/Dolandırıcılık**, **Diğer**) özel oyun içi pencere.
+  5. **Tekrar Koruması & Çoklu Şikayet Eşiği:** Aynı oyuncuyu aynı kişiden tekrar şikayet için 5 dk bekleme süresi; 10 dk içinde 3 farklı oyuncudan şikayet alan kişi için yetkililere yüksek öncelikli **⚠️ Çoklu Şikayet Uyarısı** gönderilmesi.

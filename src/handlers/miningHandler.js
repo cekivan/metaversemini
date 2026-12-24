@@ -90,7 +90,6 @@ function registerMiningHandlers(io, socket, players, helpers) {
     // 2. Maden Tüccarı Cabbar'dan Kazma Satın Alma (200 TL -> 15 Dakika)
     socket.on('buy_pickaxe', () => {
         const p = players[socket.id];
-        console.log('⛏️ [DEBUG buy_pickaxe]: socket.id =', socket.id, 'p =', p ? { name: p.name, username: p.username, money: p.money } : 'null');
         if (!p) return;
 
         const username = p.username || p.name;
@@ -155,9 +154,15 @@ function registerMiningHandlers(io, socket, players, helpers) {
 
     socket.on('mine_node_complete', (data) => {
         const p = players[socket.id];
-        if (!p) return;
+        if (!p || p.room !== 'mine_cave') return;
 
-        if (socket.strikeCooldownUntil && Date.now() < socket.strikeCooldownUntil) {
+        const now = Date.now();
+        if (socket._lastMineCompleteAt && now - socket._lastMineCompleteAt < 1200) {
+            return;
+        }
+        socket._lastMineCompleteAt = now;
+
+        if (socket.strikeCooldownUntil && now < socket.strikeCooldownUntil) {
             socket.emit('toast', { text: '⏳ Yanlış vurduğun için 3 sn cezalısın, vuramazsın!', type: 'error' });
             return;
         }
@@ -166,6 +171,13 @@ function registerMiningHandlers(io, socket, players, helpers) {
         const node = ORE_NODES.find(n => n.id === nodeId);
         if (!node) {
             socket.emit('toast', { text: 'Geçersiz maden kayası!', type: 'error' });
+            return;
+        }
+
+        // Mesafe doğrulaması: Oyuncu kayanın yakınında olmalıdır (en fazla 120 px)
+        const dist = Math.hypot((p.x || 0) - node.x, (p.y || 0) - node.y);
+        if (dist > 120) {
+            socket.emit('toast', { text: 'Kayaya çok uzaksın, yaklaşmalısın!', type: 'error' });
             return;
         }
 
@@ -252,6 +264,9 @@ function registerMiningHandlers(io, socket, players, helpers) {
         dataManager.recordGamePlayed(username, 'mining', 1);
         p.minedRocksCount = uData.minedRocksCount;
 
+        // Level-up veya rozet ödülü ile gelen elmasları ezmemek için güncel elması yeniden oku
+        userDiamonds = (Number.isFinite(Number(uData.diamonds)) ? Number(uData.diamonds) : (Number(p.diamonds) || 0));
+
         if (isDiamond) {
             dropType = 'diamond';
             dropName = '💎 ULTRA NADİR ELMAS';
@@ -273,13 +288,6 @@ function registerMiningHandlers(io, socket, players, helpers) {
             // Global Chat & Server Duyurusu
             const announcement = `💎 TEBRİKLER! ${p.username || username} madende kaya kırarak 1 adet ULTRA NADİR ELMAS çıkardı!`;
             io.emit('systemMessage', announcement);
-            io.emit('chatMessage', {
-                author: 'SİSTEM',
-                text: announcement,
-                color: '#38bdf8',
-                badge: '💎',
-                time: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
-            });
         } else {
             userOres[dropType] = (userOres[dropType] || 0) + 1;
             p.ores = userOres;
@@ -307,13 +315,13 @@ function registerMiningHandlers(io, socket, players, helpers) {
         const p = players[socket.id];
         if (!p) return;
 
-        const oreType = (data && data.oreType) ? data.oreType : 'all';
+        const oreType = (data && typeof data.oreType === 'string') ? data.oreType : 'all';
         const username = p.username || p.name;
         const uKey = dataManager.findUserKey(username);
         const uData = (uKey && dataManager.persistentData.users[uKey]) || {};
 
         const userOres = uData.ores || p.ores || { komur: 0, bakir: 0, demir: 0 };
-        let currentMoney = (uData.money !== undefined) ? uData.money : (p.money || 0);
+        let currentMoney = Number.isFinite(Number(uData.money)) ? Number(uData.money) : (Number(p.money) || 0);
 
         let earned = 0;
         let soldSummary = [];
@@ -334,14 +342,14 @@ function registerMiningHandlers(io, socket, players, helpers) {
             userOres.komur = 0;
             userOres.bakir = 0;
             userOres.demir = 0;
-        } else if (ORE_PRICES[oreType]) {
-            const count = userOres[oreType] || 0;
+        } else if (Object.prototype.hasOwnProperty.call(ORE_PRICES, oreType)) {
+            const count = Number(userOres[oreType]) || 0;
             earned += count * ORE_PRICES[oreType];
             if (count > 0) soldSummary.push(`${count} ${oreType.toUpperCase()}`);
             userOres[oreType] = 0;
         }
 
-        if (earned <= 0) {
+        if (!Number.isFinite(earned) || earned <= 0) {
             socket.emit('toast', { text: 'Satılacak cevher bulunamadı!', type: 'info' });
             return;
         }
@@ -369,11 +377,20 @@ function registerMiningHandlers(io, socket, players, helpers) {
         });
     });
 
-    // Test Helper: Elmas test oranını ayarla (Yalnızca testler için)
+    // Test Helper: Elmas test oranını ayarla (Yalnızca admin yetkisi ile)
     socket.on('dev_set_diamond_test_rate', (data) => {
-        if (data && typeof data.rate === 'number') {
-            DIAMOND_TEST_RATE = data.rate;
-            socket.emit('toast', { text: `💎 Elmas test oranı: %${(data.rate * 100).toFixed(1)} olarak ayarlandı!`, type: 'info' });
+        const p = players[socket.id];
+        if (!p || !dataManager.isUserAdmin(p.username || p.name)) {
+            socket.emit('gameError', 'Bu işlem için sadece yönetici (admin) yetkisi gerekiyor!');
+            return;
+        }
+        if (data && typeof data.rate === 'number' && Number.isFinite(data.rate)) {
+            DIAMOND_TEST_RATE = Math.max(0, Math.min(1, data.rate));
+            socket.emit('toast', { text: `💎 Elmas test oranı: %${(DIAMOND_TEST_RATE * 100).toFixed(1)} olarak ayarlandı! (5 dk sonra otomatik sıfırlanır)`, type: 'info' });
+            if (global._diamondTestTimer) clearTimeout(global._diamondTestTimer);
+            global._diamondTestTimer = setTimeout(() => {
+                DIAMOND_TEST_RATE = null;
+            }, 5 * 60 * 1000);
         } else {
             DIAMOND_TEST_RATE = null;
             socket.emit('toast', { text: '💎 Elmas test oranı sıfırlandı (Normal %0.2).', type: 'info' });

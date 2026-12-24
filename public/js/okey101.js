@@ -2,6 +2,9 @@
 
 let okey101Data = null;
 let okey101SelectedIds = [];
+window.okey101GetLatestData = () => okey101Data;
+window.okey101GetSelectedIds = () => [...okey101SelectedIds];
+window.okey101SetSelectedIds = (ids) => { okey101SelectedIds = Array.isArray(ids) ? [...ids] : []; };
 
 // Socket Dinleyicisi
 socket.on('okey101Update', (data) => {
@@ -129,10 +132,16 @@ socket.on('okey101Update', (data) => {
 
     // 7. A4 Kıraathane Yazboz Çetelesi
     renderYazboz(data);
+
+    // 8. Canlı WebGL 3D Masa & Ergonomik 2 Raflı Istaka Senkronizasyonu
+    if (window.Okey101_3D) {
+        window.Okey101_3D.update(data);
+    }
 });
 
 // Masadan Ayrılma Olayı
 socket.on('tableLeft', () => {
+    if (window.Okey101_3D) window.Okey101_3D.resetSession();
     if (window.leaveTableVoiceChat) window.leaveTableVoiceChat();
     okey101Data = null;
     window.currentActiveTableId = null;
@@ -1861,7 +1870,21 @@ function renderPlayerHand(data) {
     }
 
     updateSelectedScore();
+    if (window.Okey101_3D && window.Okey101_3D.isActive()) {
+        window.Okey101_3D.syncRackOnly(data);
+    }
 }
+window.renderPlayerHand = renderPlayerHand;
+window.sortPerTiles = sortPerTiles;
+window.sortPairTiles = sortPairTiles;
+window.resolveSeries = resolveSeries;
+window.getPerScore = getPerScore;
+window.okey101DrawFromDeck = okey101DrawFromDeck;
+window.okey101TakeDiscard = okey101TakeDiscard;
+window.okey101SubmitOpenHand = okey101SubmitOpenHand;
+window.okey101SubmitOpenPairs = okey101SubmitOpenPairs;
+window.okey101SortSeries = okey101SortSeries;
+window.okey101SortPairs = okey101SortPairs;
 
 // Taş Seçme / Kaldırma
 function okey101ToggleSelect(tileId) {
@@ -2569,7 +2592,7 @@ function renderYazboz(data) {
     const nextBtn = document.getElementById('yazbozNextRoundBtn');
     if (nextBtn) {
         nextBtn.style.display = data.gameOver ? 'inline-block' : 'none';
-        nextBtn.innerText = (data.roundNumber >= 11) ? "🏆 Yeni Oyuna Başla" : "⏩ Sonraki Ele Geç";
+        nextBtn.innerText = (data.roundNumber >= (data.totalRounds || 11)) ? "🏆 Yeni Oyuna Başla" : "⏩ Sonraki Ele Geç";
     }
 
     const modal = document.getElementById('okey101YazbozModal');

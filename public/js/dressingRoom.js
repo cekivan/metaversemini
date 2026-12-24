@@ -53,7 +53,7 @@ function openDressingRoomModal() {
 
     updateDressingModelUI();
     // Kiyafet, tisort, pantolon denerken mevcut yuz halini (biyik, sakal) koru
-        if (category !== 'faces') {
+        if (dressingCategory !== 'faces') {
             if (!dressingAvatar.face || dressingAvatar.face === 'none') {
                 if (myAvatar && myAvatar.face && myAvatar.face !== 'none') {
                     dressingAvatar.face = myAvatar.face;

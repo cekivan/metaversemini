@@ -51,7 +51,7 @@ function startBatakGame(players, existingScores = null, roundNumber = 1) {
     players.forEach((pid) => {
         gameData.hands[pid] = sortHand(deck.splice(0, 16));
         gameData.tricksTaken[pid] = 0;
-        if (!existingScores) gameData.scores[pid] = 0;
+        if (!Number.isFinite(gameData.scores[pid])) gameData.scores[pid] = 0;
     });
 
     return gameData;
@@ -71,6 +71,9 @@ function handleBid(gameData, playerId, bidValue) {
             gameData.passedPlayers.push(playerId);
         }
     } else {
+        // Yalnızca tam sayı ihale geçerli ("9" + 1 = "91" gibi bozuk değerler ve kart sayısını aşan ihaleler reddedilir)
+        if (typeof bidValue === 'string' && /^\d{1,2}$/.test(bidValue)) bidValue = Number(bidValue);
+        if (!Number.isInteger(bidValue) || bidValue > 16) return false;
         let minAllowedBid = (gameData.bid.highestBidder === null) ? 8 : gameData.bid.current + 1;
         if (bidValue >= minAllowedBid) {
             gameData.bid.current = bidValue;
@@ -114,6 +117,7 @@ function handleBid(gameData, playerId, bidValue) {
 
 function setTrump(gameData, playerId, suit) {
     if (gameData.phase !== 'koz_secimi' || gameData.bid.highestBidder !== playerId) return false;
+    if (!['♠', '♥', '♦', '♣'].includes(suit)) return false;
     
     gameData.trump = suit;
     gameData.phase = 'gomme';
@@ -122,12 +126,18 @@ function setTrump(gameData, playerId, suit) {
 
 function discardCards(gameData, playerId, cardIndices) {
     if (gameData.phase !== 'gomme' || gameData.bid.highestBidder !== playerId) return false;
-    if (cardIndices.length !== 4) return false;
+    if (!Array.isArray(cardIndices) || cardIndices.length !== 4) return false;
 
     let hand = gameData.hands[playerId];
+    if (!Array.isArray(hand)) return false;
+    const uniqueIdx = new Set(cardIndices.map(i => parseInt(i, 10)));
+    if (uniqueIdx.size !== 4) return false;
+    for (const idx of uniqueIdx) {
+        if (!Number.isInteger(idx) || idx < 0 || idx >= hand.length) return false;
+    }
 
     // Önce elden seçilen 4 kartı çıkarıyoruz
-    cardIndices.sort((a, b) => b - a).forEach(index => {
+    Array.from(uniqueIdx).sort((a, b) => b - a).forEach(index => {
         hand.splice(index, 1);
     });
 
@@ -222,7 +232,12 @@ function playCard(gameData, playerId, cardIndex, playerColor) {
     }
 
     let hand = gameData.hands[playerId];
-    let cardToPlay = hand[cardIndex];
+    const idx = parseInt(cardIndex, 10);
+    if (!Array.isArray(hand) || !Number.isInteger(idx) || idx < 0 || idx >= hand.length) {
+        return { success: false, msg: "Geçersiz kart seçimi!" };
+    }
+    let cardToPlay = hand[idx];
+    cardIndex = idx;
 
     let moveCheck = isValidMove(gameData, hand, cardToPlay, gameData.tableCards);
     if (!moveCheck.valid) return { success: false, msg: moveCheck.msg };

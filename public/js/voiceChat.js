@@ -12,6 +12,8 @@
     let localVoiceStream = null;
     let currentVoiceTableId = null;
     let isVoiceConnected = false;
+    let isJoiningVoice = false;
+    let voiceOutputVolume = 1.0;
     let isMicMuted = false;
     let peerConnections = {};      // remoteSocketId -> RTCPeerConnection
     let remoteAudioElements = {};  // remoteSocketId -> HTMLAudioElement
@@ -58,6 +60,7 @@
             let r = channelId.replace('room_', '');
             const names = {
                 sokak: '🌳 Meydan',
+                meydan_neon: '🌳 Yeni Meydan 1',
                 cadde: '🛣️ Cadde',
                 sahil: '🏖️ Sahil',
                 kafe: '☕ Kafe',
@@ -185,6 +188,7 @@
 
     // 5. Ses Kanalına Bağlan (Mikrofon İzni Al ve Odaya Katıl)
     async function joinTableVoiceChat() {
+        if (isJoiningVoice || isVoiceConnected) return;
         if (isLocalPlayerJammed()) {
             showVoiceToast("📡❌ Sinyaliniz kesildi! Jammer etkisi altındayken sesli sohbet ve mikrofon açamazsınız.");
             return;
@@ -198,9 +202,10 @@
             currentVoiceTableId = getEffectiveVoiceChannel();
         }
 
+        isJoiningVoice = true;
         try {
             showVoiceToast("🎤 Mikrofon açılıyor, lütfen tarayıcı iznini onaylayın...");
-            localVoiceStream = await navigator.mediaDevices.getUserMedia({
+            const stream = await navigator.mediaDevices.getUserMedia({
                 audio: {
                     echoCancellation: true,
                     noiseSuppression: true,
@@ -208,6 +213,33 @@
                 },
                 video: false
             });
+            // Await sırasında jammer yediyse veya önceki stream kaldıysa temizle
+            if (isLocalPlayerJammed()) {
+                stream.getTracks().forEach(t => t.stop());
+                showVoiceToast("📡❌ Sinyaliniz kesildi! Jammer etkisi altındayken sesli sohbet ve mikrofon açamazsınız.");
+                return;
+            }
+            if (localVoiceStream) {
+                localVoiceStream.getTracks().forEach(t => t.stop());
+            }
+            localVoiceStream = stream;
+
+            isVoiceConnected = true;
+            window.isVoiceConnected = true;
+            isMicMuted = false;
+            window.isMicMuted = false;
+
+            // VAD (Voice Activity Detection - Konuşma Algılama) Başlat
+            startVoiceActivityDetection();
+
+            // Sunucuya ses odasına katıldığımızı bildir
+            if (window.socket) {
+                socket.emit('voiceJoinRoom', { tableId: currentVoiceTableId });
+            }
+
+            updateVoiceButtonUI();
+            const joinHint = isMobileTouchVoiceUI() ? "(Mikrofon butonuyla konuşabilirsiniz)" : "(C ile konuşabilirsiniz)";
+            showVoiceToast(`✅ ${getVoiceChannelDisplayName(currentVoiceTableId)} sesli sohbetine bağlandınız! ${joinHint}`);
         } catch (err) {
             console.error("Mikrofon izni alınamadı:", err);
             let msg = "⚠️ Mikrofon izni verilmedi veya mikrofon bulunamadı!";
@@ -215,25 +247,9 @@
                 msg = "⚠️ Mikrofon izni engellendi! Lütfen adres çubuğundaki kilit simgesinden mikrofona izin verin.";
             }
             showVoiceToast(msg);
-            return;
+        } finally {
+            isJoiningVoice = false;
         }
-
-        isVoiceConnected = true;
-        window.isVoiceConnected = true;
-        isMicMuted = false;
-        window.isMicMuted = false;
-
-        // VAD (Voice Activity Detection - Konuşma Algılama) Başlat
-        startVoiceActivityDetection();
-
-        // Sunucuya ses odasına katıldığımızı bildir
-        if (window.socket) {
-            socket.emit('voiceJoinRoom', { tableId: currentVoiceTableId });
-        }
-
-        updateVoiceButtonUI();
-        const joinHint = isMobileTouchVoiceUI() ? "(Mikrofon butonuyla konuşabilirsiniz)" : "(C ile konuşabilirsiniz)";
-        showVoiceToast(`✅ ${getVoiceChannelDisplayName(currentVoiceTableId)} sesli sohbetine bağlandınız! ${joinHint}`);
     }
     window.joinTableVoiceChat = joinTableVoiceChat;
 
@@ -321,6 +337,14 @@
 
     // 8. Konuşma Algılama (Voice Activity Detection - VAD)
     function startVoiceActivityDetection() {
+        if (vadInterval) {
+            clearInterval(vadInterval);
+            vadInterval = null;
+        }
+        if (audioContext) {
+            try { audioContext.close(); } catch (e) {}
+            audioContext = null;
+        }
         try {
             audioContext = new (window.AudioContext || window.webkitAudioContext)();
             if (audioContext.state === 'suspended') {
@@ -408,6 +432,7 @@
                 remoteAudioElements[remoteSocketId] = audioEl;
             }
             audioEl.srcObject = remoteStream;
+            audioEl.volume = voiceOutputVolume;
             audioEl.play().catch(e => {
                 console.log("Ses otomatik oynatma:", e);
             });
@@ -419,6 +444,10 @@
                     remoteAudioElements[remoteSocketId].srcObject = null;
                     remoteAudioElements[remoteSocketId].remove();
                     delete remoteAudioElements[remoteSocketId];
+                }
+                if (peerConnections[remoteSocketId] === pc) {
+                    try { pc.close(); } catch (e) {}
+                    delete peerConnections[remoteSocketId];
                 }
                 updateSpeakingUI(remoteSocketId, false);
             }
@@ -571,12 +600,13 @@
             if (bjText) bjText.innerText = 'Ses Aç' + keyTag;
 
             if (globalBtn) {
-                globalBtn.style.background = 'linear-gradient(135deg, #334155, #1e293b)';
-                globalBtn.style.boxShadow = '0 2px 8px rgba(0,0,0,0.4)';
-                globalBtn.style.borderColor = 'rgba(255,255,255,0.15)';
+                globalBtn.style.background = '';
+                globalBtn.style.boxShadow = '';
+                globalBtn.style.borderColor = '';
+                globalBtn.title = `Canlı Sesli Sohbet — Kapalı${keyTag}`;
             }
             if (globalIcon) globalIcon.innerText = '🎤';
-            if (globalText) globalText.innerText = 'Sesli Sohbet' + keyTag;
+            if (globalText) globalText.innerText = 'Ses' + keyTag;
 
         } else if (isMicMuted) {
             const keyTag = isMobileTouchVoiceUI() ? '' : ' (C)';
@@ -609,9 +639,10 @@
                 globalBtn.style.background = 'linear-gradient(135deg, #ca8a04, #a16207)';
                 globalBtn.style.boxShadow = '0 0 14px rgba(234,179,8,0.65)';
                 globalBtn.style.borderColor = '#fef08a';
+                globalBtn.title = `${getVoiceChannelDisplayName(currentVoiceTableId)}: Sessiz${keyTag}`;
             }
             if (globalIcon) globalIcon.innerText = '🔇';
-            if (globalText) globalText.innerText = `${getVoiceChannelDisplayName(currentVoiceTableId)}: Sessiz${keyTag}`;
+            if (globalText) globalText.innerText = 'Sessiz' + keyTag;
 
         } else {
             const keyTag = isMobileTouchVoiceUI() ? '' : ' (C)';
@@ -644,9 +675,10 @@
                 globalBtn.style.background = 'linear-gradient(135deg, #10b981, #059669)';
                 globalBtn.style.boxShadow = '0 0 16px rgba(16,185,129,0.85)';
                 globalBtn.style.borderColor = '#a7f3d0';
+                globalBtn.title = `${getVoiceChannelDisplayName(currentVoiceTableId)}: Canlı Açık${keyTag}`;
             }
             if (globalIcon) globalIcon.innerText = '🎙️';
-            if (globalText) globalText.innerText = `${getVoiceChannelDisplayName(currentVoiceTableId)}: Açık${keyTag}`;
+            if (globalText) globalText.innerText = 'Canlı' + keyTag;
         }
     }
     window.updateVoiceButtonUI = updateVoiceButtonUI;
@@ -731,6 +763,22 @@
         updateVoiceButtonUI();
     }
     window.addEventListener('resize', updateVoiceButtonUI);
+
+    // Ses seviyesi kontrol arayüzü (chatBubbles.js ses sürgüsü için)
+    window.voiceManager = {
+        setVolume(v) {
+            const clamped = Math.max(0, Math.min(1, Number.isFinite(Number(v)) ? Number(v) : 1));
+            voiceOutputVolume = clamped;
+            for (const sid in remoteAudioElements) {
+                if (remoteAudioElements[sid]) {
+                    remoteAudioElements[sid].volume = clamped;
+                }
+            }
+        },
+        getVolume() {
+            return voiceOutputVolume;
+        }
+    };
 
     // Sayfadan ayrılınca ses bağlantılarını temizle
     window.addEventListener('beforeunload', () => {

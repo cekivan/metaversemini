@@ -91,20 +91,23 @@
                         modeBadge += `<span style="display:inline-block; margin-left:6px; background:rgba(234,179,8,0.25); border:1px solid #eab308; color:#facc15; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">⏱️ 10 Dk</span>`;
                     }
 
+                    const esc = (s) => (typeof window.escapeHtml === 'function') ? window.escapeHtml(s) : String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                    const safeTableName = esc(t.name);
+                    const safePlayersList = (t.players || []).map(esc).join(', ');
                     if (t.isActive) {
                         let vacantDesc = "";
                         if (t.hasVacantSeat && t.vacantSeats && t.vacantSeats.length > 0) {
-                            vacantDesc = `<div style="font-size: 12px; color: #f87171; font-weight: bold; margin-top: 3px;">💺 Boş Koltuk: ${t.vacantSeats.map(v => v.name + ' ayrıldı').join(', ')}</div>`;
+                            vacantDesc = `<div style="font-size: 12px; color: #f87171; font-weight: bold; margin-top: 3px;">💺 Boş Koltuk: ${t.vacantSeats.map(v => esc(v.name) + ' ayrıldı').join(', ')}</div>`;
                         }
 
                         itemHtml += `<div style="flex: 1; min-width: 180px;">
                             <div style="font-weight: bold; color: ${t.hasVacantSeat ? '#f59e0b' : '#f39c12'}; font-size: 15px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
-                                <span>${t.hasVacantSeat ? '⚠️' : '🔴'} ${t.name} (Oyun Sürüyor${t.hasVacantSeat ? ' - Eksik Koltuk Var!' : ''})</span>
+                                <span>${t.hasVacantSeat ? '⚠️' : '🔴'} ${safeTableName} (Oyun Sürüyor${t.hasVacantSeat ? ' - Eksik Koltuk Var!' : ''})</span>
                                 ${modeBadge}
                                 ${betBadge}
                             </div>
                             <div style="font-size: 12px; color: #bdc3c7; margin-top: 3px;">
-                                Oyuncular: ${t.players.join(', ')} | 👁️ Yancılar: ${t.spectatorCount}
+                                Oyuncular: ${safePlayersList} | 👁️ Yancılar: ${t.spectatorCount}
                             </div>
                             ${vacantDesc}
                         </div>
@@ -112,44 +115,44 @@
 
                         if (t.hasVacantSeat && t.vacantSeats) {
                             t.vacantSeats.forEach(v => {
-                                itemHtml += `<button onclick="takeoverSeat('${t.id}', '${v.oldPid}')" style="padding: 8px 12px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px; box-shadow: 0 2px 8px rgba(16,185,129,0.4);">💺 ${v.name} Yerine Otur</button>`;
+                                itemHtml += `<button onclick="takeoverSeat('${esc(t.id)}', '${esc(v.oldPid)}')" style="padding: 8px 12px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px; box-shadow: 0 2px 8px rgba(16,185,129,0.4);">💺 ${esc(v.name)} Yerine Otur</button>`;
                             });
                         }
 
                         if (t.hasBotSeat && t.botSeats) {
                             t.botSeats.forEach(b => {
-                                itemHtml += `<button onclick="takeoverSeat('${t.id}', '${b.botPid}')" style="padding: 8px 12px; background: linear-gradient(135deg, #8b5cf6, #6366f1); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px; box-shadow: 0 2px 8px rgba(139,92,246,0.4);">🤖 ${b.name} Yerine Otur</button>`;
+                                itemHtml += `<button onclick="takeoverSeat('${esc(t.id)}', '${esc(b.botPid)}')" style="padding: 8px 12px; background: linear-gradient(135deg, #8b5cf6, #6366f1); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px; box-shadow: 0 2px 8px rgba(139,92,246,0.4);">🤖 ${esc(b.name)} Yerine Otur</button>`;
                             });
                         }
 
-                        itemHtml += `<button onclick="spectateTable('${t.id}')" style="padding: 8px 14px; background: #e67e22; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px;">👁️ İzle (Yancı Ol)</button>
+                        itemHtml += `<button onclick="spectateTable('${esc(t.id)}')" style="padding: 8px 14px; background: #e67e22; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px;">👁️ İzle (Yancı Ol)</button>
                         </div>`;
                     } else {
                         let botBtnHtml = "";
                         // Yalnızca ücretsiz (bahissiz) masalara oyun başında bot eklenebilir
                         if (t.count < t.min && (!t.bet || t.bet === 0)) {
-                            botBtnHtml = `<button onclick="handleAddBotToTable('${t.id}')" style="padding: 8px 12px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; box-shadow: 0 2px 8px rgba(139,92,246,0.4);">🤖 Bot Ekle</button>`;
+                            botBtnHtml = `<button onclick="handleAddBotToTable('${esc(t.id)}')" style="padding: 8px 12px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; box-shadow: 0 2px 8px rgba(139,92,246,0.4);">🤖 Bot Ekle</button>`;
                         }
 
                         let botTakeoverBtnHtml = "";
                         if (t.hasBotSeat && t.botSeats) {
                             t.botSeats.forEach(b => {
-                                botTakeoverBtnHtml += `<button onclick="takeoverSeat('${t.id}', '${b.botPid}')" style="padding: 8px 12px; background: linear-gradient(135deg, #8b5cf6, #6366f1); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px; box-shadow: 0 2px 8px rgba(139,92,246,0.4);">🤖 ${b.name} Yerine Otur</button>`;
+                                botTakeoverBtnHtml += `<button onclick="takeoverSeat('${esc(t.id)}', '${esc(b.botPid)}')" style="padding: 8px 12px; background: linear-gradient(135deg, #8b5cf6, #6366f1); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px; box-shadow: 0 2px 8px rgba(139,92,246,0.4);">🤖 ${esc(b.name)} Yerine Otur</button>`;
                             });
                         }
 
                         itemHtml += `<div>
                             <div style="font-weight: bold; color: #2ecc71; font-size: 15px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
-                                <span>🟢 ${t.name}</span>
+                                <span>🟢 ${safeTableName}</span>
                                 ${modeBadge}
                                 ${betBadge}
                             </div>
-                            <div style="font-size: 12px; color: #bdc3c7; margin-top: 3px;">Oyuncular (${t.count}/${t.min}): ${t.players.length > 0 ? t.players.join(', ') : 'Henüz kimse yok'}</div>
+                            <div style="font-size: 12px; color: #bdc3c7; margin-top: 3px;">Oyuncular (${t.count}/${t.min}): ${t.players.length > 0 ? safePlayersList : 'Henüz kimse yok'}</div>
                         </div>
                         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                             ${botBtnHtml}
                             ${botTakeoverBtnHtml}
-                            <button onclick="joinSelectedTable('${t.id}')" style="padding: 8px 14px; background: #27ae60; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px;">🟢 Masaya Otur</button>
+                            <button onclick="joinSelectedTable('${esc(t.id)}')" style="padding: 8px 14px; background: #27ae60; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px;">🟢 Masaya Otur</button>
                         </div>`;
                     }
 

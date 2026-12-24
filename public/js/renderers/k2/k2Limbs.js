@@ -85,7 +85,7 @@
             ctx.restore();
         }
 
-        static drawStreetwearArm(ctx, shoulderX, shoulderY, angle, teeColor, teeAccent, skinColor, isCyberTee, isFar, handPose, smokeState, facing = 'down', isGraffitiTee = false, isFemale = false, isDress = false, isK2CyberDress = false, isK2GothDress = false, isSleeveless = false, watchId = 'none', isK2TechwearBomber = false, isK2CyberChic = false, isK2Tuxedo = false, isK2Overcoat = false, isK2CatCostume = false, isK2UrbanHoodie = false) {
+        static drawStreetwearArm(ctx, shoulderX, shoulderY, angle, teeColor, teeAccent, skinColor, isCyberTee, isFar, handPose, smokeState, facing = 'down', isGraffitiTee = false, isFemale = false, isDress = false, isK2CyberDress = false, isK2GothDress = false, isSleeveless = false, watchId = 'none', isK2TechwearBomber = false, isK2CyberChic = false, isK2Tuxedo = false, isK2Overcoat = false, isK2CatCostume = false, isK2UrbanHoodie = false, elbowBend = 0) {
             ctx.save();
             ctx.translate(shoulderX, shoulderY);
             ctx.rotate(angle);
@@ -102,7 +102,12 @@
             const wristY = armLen - 0.4;
             const isBareArm = isDress || isSleeveless || isK2CyberChic;
             const sleeveLen = (isK2Tuxedo || isK2Overcoat) ? 10.4 : (isK2TechwearBomber ? 9.8 : (isK2UrbanHoodie ? 10.2 : 6.2)); // Smokin & Trençkot tam uzun kollu
+            const isK2ReflectorVest = (typeof teeColor === 'string' && (teeColor.startsWith('vest_reflector_') || teeColor.startsWith('tshirts_vest_reflector_') || teeColor.startsWith('shirts_vest_reflector_')));
+            const sleeveBaseColor = isK2ReflectorVest ? '#334155' : ((isK2Tuxedo && (!teeColor || teeColor === '#1e293b')) ? '#18181b' : teeColor);
+            const isShortSleeve = !isBareArm && !isK2CyberChic && sleeveLen < 8.0;
+            const elbowY = isShortSleeve ? 6.0 : 5.8;
 
+            const drawArmShaft = () => {
             if (isK2CyberChic) {
                 // --- CYBER CHIC AYRIK KOLLUKLAR (Detached Arm Warmers) ---
                 // 1. Üst Kol Ten Rengi (Omuzdan dirseğe kadar çıplak zarif kadın kolu)
@@ -154,8 +159,6 @@
                 ctx.fill();
             } else {
                 // 1. T-Shirt Kolu (Düşük omuzlu dökümlü kumaş formu)
-                const isK2ReflectorVest = (typeof teeColor === 'string' && (teeColor.startsWith('vest_reflector_') || teeColor.startsWith('tshirts_vest_reflector_') || teeColor.startsWith('shirts_vest_reflector_')));
-                const sleeveBaseColor = isK2ReflectorVest ? '#334155' : ((isK2Tuxedo && (!teeColor || teeColor === '#1e293b')) ? '#18181b' : teeColor);
                 ctx.fillStyle = sleeveBaseColor;
                 ctx.beginPath();
                 const innerX = bodyDir * armW / 2;
@@ -290,6 +293,54 @@
             ctx.moveTo(-wristW / 2 + 0.3, wristY);
             ctx.lineTo(wristW / 2 - 0.3, wristY);
             ctx.stroke();
+            };
+
+            // 2 Segmentli Doğal Dirsek Eklemi Zinciri (Öncelik 3: Omuz Sabit -> Üst Kol -> Yuvarlak Dirsek Köprüsü -> Ön Kol & El)
+            const hasElbowBend = (Math.abs(elbowBend) > 0.015);
+            if (hasElbowBend) {
+                const upperClipBottom = isShortSleeve ? (sleeveLen + 0.15) : (elbowY + 0.2);
+                const lowerClipTop = isShortSleeve ? (sleeveLen - 0.1) : (elbowY - 0.15);
+
+                // Segment 1: Üst Kol (Omuza %100 kilitli)
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(-12, -3, 24, upperClipBottom + 3);
+                ctx.clip();
+                drawArmShaft();
+                if (isFar) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+                    ctx.fillRect(-armW / 2 - 0.3, -1.4, armW + 0.6, upperClipBottom + 1.6);
+                }
+                ctx.restore();
+
+                // Yuvarlak Dirsek Eklemi Köprüsü (bükülmede 0 piksel boşluk)
+                const bridgeR = (isBareArm || isShortSleeve) ? (topW * 0.48) : (armW * 0.47);
+                const bridgeColor = isK2CyberChic ? "#c084fc" : ((isBareArm || isShortSleeve) ? skinColor : sleeveBaseColor);
+                ctx.fillStyle = bridgeColor;
+                ctx.beginPath();
+                ctx.arc(0, elbowY, bridgeR, 0, Math.PI * 2);
+                ctx.fill();
+                if (isFar) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+                    ctx.beginPath();
+                    ctx.arc(0, elbowY, bridgeR, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Segment 2: Ön Kol & El (Dirsek pivotundan ileriye doğru -elbowBend açısıyla doğal bükülür!)
+                ctx.translate(0, elbowY);
+                ctx.rotate(-elbowBend);
+                ctx.translate(0, -elbowY);
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(-12, lowerClipTop, 24, armLen - lowerClipTop + 4);
+                ctx.clip();
+                drawArmShaft();
+                ctx.restore();
+            } else {
+                drawArmShaft();
+            }
 
             // Kol Saati (Klasik 2 & Karakter 2 Özel Saati)
             if (watchId && watchId !== 'none' && !isFar) {
@@ -304,11 +355,16 @@
             this.drawHandAtOrigin(ctx, skinColor, handPose, smokeState, facing, isBack, isProfile, bodyDir);
             ctx.restore();
 
-            // Arka kol derinlik gölgesi (Omuzdan parmak ucuna kadar kolun tamamını gölgeler)
+            // Arka kol derinlik gölgesi (Bükük kolda ön kol + eli, düz kolda tüm kolu gölgeler)
             if (isFar) {
                 ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
                 ctx.beginPath();
-                ctx.roundRect(-armW / 2 - 0.2, -1.2, armW + 0.4, armLen + 3.6, 2);
+                if (hasElbowBend) {
+                    const shadeTop = isShortSleeve ? (sleeveLen - 0.1) : (elbowY - 0.1);
+                    ctx.roundRect(-armW / 2 - 0.2, shadeTop, armW + 0.4, armLen - shadeTop + 2.6, 1.8);
+                } else {
+                    ctx.roundRect(-armW / 2 - 0.2, -1.2, armW + 0.4, armLen + 3.6, 2);
+                }
                 ctx.fill();
             }
 
@@ -318,6 +374,129 @@
                 if (typeof catPawFn === 'function') {
                     catPawFn.call(this, ctx, armW, wristY, teeColor, isFar, handPose, facing, isBack, isProfile);
                 }
+            }
+
+            ctx.restore();
+        }
+
+        /**
+         * Oturma Pozu İçin 2 Segmentli Doğal Dirsekli Kol (Omuz -> Dirsek -> Bilek/Uyluk)
+         * Sert düz çubuk yerine dirsekten kırılıp uyluk/diz/bank üstüne rahatça yerleşir.
+         */
+        static drawSittingBentArm(ctx, shoulderX, shoulderY, elbowDx, elbowDy, wristDx, wristDy, teeColor, teeAccent, skinColor, isCyberTee, isFar, facing = 'down', isGraffitiTee = false, isFemale = false, isDress = false, isK2CyberDress = false, isK2GothDress = false, isSleeveless = false, watchId = 'none', isK2TechwearBomber = false, isK2CyberChic = false, isK2Tuxedo = false, isK2Overcoat = false, isK2CatCostume = false, isK2UrbanHoodie = false) {
+            ctx.save();
+            ctx.translate(shoulderX, shoulderY);
+
+            const isBack = (facing === 'up' || facing === 'up-right');
+            const isProfile = (facing === 'right');
+            const bodyDir = (shoulderX > 0) ? -1 : 1;
+
+            const armW = isFemale ? 4.0 : 5.2;
+            const foreW = isFemale ? 2.7 : 3.5;
+            const isBareArm = isDress || isSleeveless;
+            const isLongSleeve = isK2Tuxedo || isK2Overcoat || isK2TechwearBomber || isK2UrbanHoodie;
+            const isK2ReflectorVest = (typeof teeColor === 'string' && (teeColor.startsWith('vest_reflector_') || teeColor.startsWith('tshirts_vest_reflector_') || teeColor.startsWith('shirts_vest_reflector_')));
+            const sleeveBaseColor = isK2ReflectorVest ? '#334155' : ((isK2Tuxedo && (!teeColor || teeColor === '#1e293b')) ? '#18181b' : teeColor);
+
+            // 1. ÜST KOL (Omuz -> Dirsek)
+            const uAngle = Math.atan2(-elbowDx, elbowDy);
+            const uLen = Math.max(3.5, Math.hypot(elbowDx, elbowDy));
+            ctx.save();
+            ctx.rotate(uAngle);
+            ctx.fillStyle = (isBareArm || isK2CyberChic) ? skinColor : sleeveBaseColor;
+            ctx.beginPath();
+            ctx.roundRect(-armW / 2, -1.0, armW, uLen + 1.4, [2.0, 2.0, 1.2, 1.2]);
+            ctx.fill();
+
+            if (!isBareArm && !isK2CyberChic) {
+                if (isCyberTee) {
+                    ctx.fillStyle = teeAccent;
+                    ctx.fillRect(-armW / 2, uLen - 1.1, armW, 0.9);
+                } else if (isGraffitiTee) {
+                    ctx.fillStyle = '#ec4899';
+                    ctx.fillRect(-armW / 2, uLen - 1.3, armW, 0.7);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.fillRect(-armW / 2, uLen - 0.6, armW, 0.6);
+                }
+                ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+                ctx.lineWidth = 0.65;
+                ctx.beginPath();
+                ctx.moveTo(-armW / 2, uLen);
+                ctx.lineTo(armW / 2, uLen);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // Dirsek yumuşatma eklemi (kesiksiz kıvrım)
+            ctx.fillStyle = isK2CyberChic ? '#c084fc' : ((isBareArm || !isLongSleeve) ? skinColor : sleeveBaseColor);
+            ctx.beginPath();
+            ctx.arc(elbowDx, elbowDy, foreW * 0.54, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 2. ÖN KOL (Dirsek -> Bilek)
+            const fDx = wristDx - elbowDx;
+            const fDy = wristDy - elbowDy;
+            const fAngle = Math.atan2(-fDx, fDy);
+            const fLen = Math.max(3.0, Math.hypot(fDx, fDy));
+
+            ctx.save();
+            ctx.translate(elbowDx, elbowDy);
+            ctx.rotate(fAngle);
+            ctx.fillStyle = isK2CyberChic ? '#c084fc' : (isLongSleeve ? sleeveBaseColor : skinColor);
+            ctx.beginPath();
+            ctx.moveTo(-foreW * 0.54, 0);
+            ctx.lineTo(foreW * 0.54, 0);
+            ctx.lineTo(foreW * 0.44, fLen);
+            ctx.lineTo(-foreW * 0.44, fLen);
+            ctx.closePath();
+            ctx.fill();
+
+            if (isK2Tuxedo) {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(-foreW * 0.48, fLen - 1.1, foreW * 0.96, 1.1);
+            } else if (isK2TechwearBomber || isK2UrbanHoodie) {
+                ctx.fillStyle = 'rgba(0,0,0,0.32)';
+                ctx.fillRect(-foreW * 0.48, fLen - 1.3, foreW * 0.96, 1.3);
+            } else if (isK2CyberChic) {
+                ctx.fillStyle = '#9333ea';
+                ctx.fillRect(-foreW * 0.48, fLen - 0.9, foreW * 0.96, 0.9);
+            } else if (isK2CyberDress) {
+                ctx.fillStyle = '#0ea5e9';
+                ctx.fillRect(-foreW * 0.5, fLen - 1.6, foreW, 1.2);
+            } else if (isK2GothDress) {
+                ctx.fillStyle = '#09090b';
+                ctx.fillRect(-foreW * 0.5, fLen - 1.6, foreW, 1.2);
+            }
+
+            if (watchId && watchId !== 'none' && !isFar && typeof drawClassic2Watch === 'function') {
+                drawClassic2Watch(ctx, 0, fLen - 0.7, watchId);
+            }
+
+            // 3. Rahat Dinlenen El / Kedi Patisi
+            ctx.save();
+            ctx.translate(0, fLen + 0.2);
+            this.drawHandAtOrigin(ctx, skinColor, 'default', null, facing, isBack, isProfile, bodyDir);
+            ctx.restore();
+
+            if (isK2CatCostume) {
+                const catPawFn = this.drawCatPawMitten || (typeof Karakter2Renderer !== 'undefined' && Karakter2Renderer.drawCatPawMitten) || (typeof K2Torso !== 'undefined' && K2Torso.drawCatPawMitten);
+                if (typeof catPawFn === 'function') {
+                    catPawFn.call(this, ctx, foreW + 0.6, fLen, teeColor, isFar, 'default', facing, isBack, isProfile);
+                }
+            }
+            ctx.restore();
+
+            // Arka kol derinlik gölgesi
+            if (isFar) {
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+                ctx.lineWidth = armW;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(elbowDx, elbowDy);
+                ctx.lineTo(wristDx, wristDy);
+                ctx.stroke();
             }
 
             ctx.restore();
@@ -1086,9 +1265,19 @@
         /**
          * Taktik Kargo Bacak & Çok Katmanlı Chunky Platform Sneaker
          */
-        static drawCargoLegAndShoe(ctx, hipX, hipY, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, facing, isFar, legAngle = 0, isSkaterPants = false, isSkateShoes = false, isSkirt = false, skinColor = '#ffd1a4', isK2CyberDress = false, isK2GothDress = false, isK2FlaredJeans = false, isK2GothFishnet = false, isK2GothBoots = false, isK2TechwearBomber = false, isK2CyberChic = false, isK2Tuxedo = false, isK2Overcoat = false, isK2ParachuteCargo = false, isK2WideLegDenim = false, isK2LowRiseFlare = false, isK2LeatherCargo = false, isK2CatCostume = false, isK2UrbanHoodie = false, isK2HighSneakers = false, highSneakerAccent = '#dc2626', isK2NbRunner = false, runnerAccent = 'original', isBarefoot = false) {
+        static drawCargoLegAndShoe(ctx, hipX, hipY, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, facing, isFar, legAngle = 0, isSkaterPants = false, isSkateShoes = false, isSkirt = false, skinColor = '#ffd1a4', isK2CyberDress = false, isK2GothDress = false, isK2FlaredJeans = false, isK2GothFishnet = false, isK2GothBoots = false, isK2TechwearBomber = false, isK2CyberChic = false, isK2Tuxedo = false, isK2Overcoat = false, isK2ParachuteCargo = false, isK2WideLegDenim = false, isK2LowRiseFlare = false, isK2LeatherCargo = false, isK2CatCostume = false, isK2UrbanHoodie = false, isK2HighSneakers = false, highSneakerAccent = '#dc2626', isK2NbRunner = false, runnerAccent = 'original', isBarefoot = false, walkKinematics = null) {
             ctx.save();
+            const wkScaleX = (walkKinematics && walkKinematics.depthScale) ? walkKinematics.depthScale : 1.0;
+            const wkKneeBend = (walkKinematics && walkKinematics.kneeBend) ? walkKinematics.kneeBend : 0;
+            const wkShinShorten = (walkKinematics && walkKinematics.shinShorten) ? walkKinematics.shinShorten : 0;
+            const wkAnkleTilt = (walkKinematics && walkKinematics.ankleTilt) ? walkKinematics.ankleTilt : 0;
+            const wkKneeShadow = (walkKinematics && walkKinematics.kneeShadow) ? walkKinematics.kneeShadow : 0;
+
+            // 100% KİLİTLİ KALÇA PİVOTU: Kalça asla gövdeden sağa-sola veya yukarı kopmaz; derinlik ölçeği kalça sabitken doğal perspektif verir!
             ctx.translate(hipX, hipY);
+            if (wkScaleX !== 1.0) {
+                ctx.scale(wkScaleX, wkScaleX);
+            }
             if (legAngle !== 0) {
                 ctx.rotate(legAngle);
             }
@@ -1098,6 +1287,9 @@
             const isDiagonal = (facing === 'down-right' || facing === 'up-right');
             const legW = isSkirt ? 4.8 : 6.4;
             const legLen = 12.0;
+            const kneeY = 6.0;
+
+            const drawLegBody = () => {
 
             if (isSkirt) {
                 // 1. ZARİF KADIN BACAKLARI (Slender Bare Legs / Gothic Sheer Stocking)
@@ -1473,8 +1665,88 @@
                 }
             }
 
-            // 2. Çok Katmanlı Chunky Platform Sneaker / Skater Sneaker / Gotik Platform Bot
+            };
+
+            // Gerçek 2 Segmentli Bağlı Eklem Zinciri (Kalça Sabit -> Uyluk -> Diz -> Kaval -> Ayak)
+            if (Math.abs(wkKneeBend) > 0.015) {
+                // Segment 1: Üst Uyluk (Kalça eklemine %100 perçinli)
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(-14, -2, 28, kneeY + 2.3);
+                ctx.clip();
+                drawLegBody();
+                if (isFar) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+                    ctx.fillRect(-legW / 2 - 1, -1, legW + 2, kneeY + 2);
+                }
+                ctx.restore();
+
+                // Dikişsiz Yuvarlak Diz Eklemi Köprüsü (bükülmede 0 piksel boşluk)
+                ctx.fillStyle = isSkirt ? skinColor : (isK2FlaredJeans ? '#1d4ed8' : cargoColor);
+                ctx.beginPath();
+                ctx.arc(0, kneeY, legW * 0.48, 0, Math.PI * 2);
+                ctx.fill();
+                if (isSkirt && (isK2GothDress || isK2CyberChic)) {
+                    ctx.fillStyle = isK2CyberChic ? 'rgba(15, 23, 42, 0.65)' : 'rgba(24, 17, 36, 0.30)';
+                    ctx.beginPath();
+                    ctx.arc(0, kneeY, legW * 0.48, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                if (isFar) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+                    ctx.beginPath();
+                    ctx.arc(0, kneeY, legW * 0.48, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Segment 2: Alt Kaval (Diz pivotundan geriye doğru bükülür, bilek %100 paçaya bağlı kalır!)
+                ctx.translate(0, kneeY);
+                ctx.rotate(wkKneeBend);
+                ctx.translate(0, -kneeY);
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(-14, kneeY - 0.3, 28, legLen - kneeY + 3.0);
+                ctx.clip();
+                drawLegBody();
+                ctx.restore();
+            } else if (wkShinShorten > 0.05) {
+                // Ön/Arka yürüyüş (down/up): Kalça sabit kalır, sadece kaval hafif kısalıp ayak kalkar!
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(-14, -2, 28, kneeY + 2.2);
+                ctx.clip();
+                drawLegBody();
+                if (isFar) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+                    ctx.fillRect(-legW / 2 - 1, -1, legW + 2, kneeY + 2);
+                }
+                ctx.restore();
+
+                ctx.translate(0, -wkShinShorten);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(-14, kneeY - 0.2, 28, legLen - kneeY + 3.0);
+                ctx.clip();
+                drawLegBody();
+                ctx.restore();
+            } else {
+                drawLegBody();
+            }
+
+            // Diz eklemi hafif bükülme gölgesi
+            if (wkKneeShadow > 0.01) {
+                ctx.fillStyle = `rgba(15, 23, 42, ${Math.min(0.22, wkKneeShadow).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.ellipse(0, kneeY, legW * 0.44, 1.25, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 2. Ayakkabı — Kavalın tam ucuna (0, legLen) %100 perçinli (sıfır yatay kayma, sıfır ezilme!)
             ctx.translate(0, legLen);
+            if (wkAnkleTilt !== 0) {
+                ctx.rotate(wkAnkleTilt);
+            }
 
             const shoeStartX = isProfile ? -3.8 : (isDiagonal ? -3.6 : -3.3);
             const shoeW = isProfile ? 9.2 : (isDiagonal ? 8.0 : 6.6);
@@ -2563,15 +2835,95 @@
             ctx.restore();
         }
 
-        static drawSittingCargoLegs(ctx, facing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants = false, isSkateShoes = false, isK2HighSneakers = false, highSneakerAccent = '#dc2626', isK2NbRunner = false, runnerAccent = 'original', isSkirt = false, isK2GothBoots = false, isK2GothFishnet = false, isK2GothDress = false, isK2CyberDress = false, isK2CyberChic = false, isBarefoot = false) {
+        static drawSittingCargoLegs(ctx, facing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants = false, isSkateShoes = false, isK2HighSneakers = false, highSneakerAccent = '#dc2626', isK2NbRunner = false, runnerAccent = 'original', isSkirt = false, isK2GothBoots = false, isK2GothFishnet = false, isK2GothDress = false, isK2CyberDress = false, isK2CyberChic = false, isBarefoot = false, part = 'all') {
             ctx.save();
             const legW = isFemale ? 4.8 : 6.2;
             const legFill = isSkirt ? skinColor : cargoColor;
             ctx.fillStyle = legFill;
             const neonCol = isSkateShoes ? "#d97706" : (isK2Shoes ? "#0ea5e9" : "#0284c7");
+            const nbCol = (runnerAccent && runnerAccent !== 'original') ? runnerAccent : '#64748b';
+            const drawFar = (part === 'all' || part === 'far');
+            const drawNear = (part === 'all' || part === 'near');
+
+            // Yardımcı: NB Runner / Chunky / High / Bot / Yalınayak yatay-açılı ayakkabı çizici
+            const drawSeatedAngledShoe = (cx, cy, rot, scaleX = 1.0, isBackShoe = false) => {
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(rot);
+                ctx.scale(scaleX, 1);
+                if (isBarefoot) {
+                    ctx.fillStyle = skinColor;
+                    ctx.beginPath(); ctx.ellipse(0, -0.8, 4.4, 2.0, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
+                    ctx.fillRect(-2.2, 0.4, 4.4, 0.5);
+                } else if (isK2GothBoots || isK2CyberChic) {
+                    ctx.fillStyle = "#09090b";
+                    ctx.beginPath(); ctx.ellipse(0, -1.2, 4.9, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = "#000000";
+                    ctx.beginPath(); ctx.roundRect(-4.8, 0.5, 9.6, 2.3, 0.7); ctx.fill();
+                    if (!isBackShoe) {
+                        ctx.fillStyle = "#cbd5e1";
+                        ctx.fillRect(1.5, -0.6, 1.7, 1.2);
+                    }
+                } else if (isK2HighSneakers) {
+                    const accentCol = highSneakerAccent || '#dc2626';
+                    ctx.fillStyle = accentCol;
+                    ctx.beginPath(); ctx.ellipse(0, -1.1, 4.7, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath(); ctx.roundRect(-4.6, -0.2, 9.2, 2.1, [1.0, 1.5, 0.6, 0.6]); ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath(); ctx.roundRect(-4.8, 1.1, 9.6, 1.7, 0.6); ctx.fill();
+                    ctx.fillStyle = '#18181b';
+                    ctx.fillRect(-4.6, 2.4, 9.2, 0.55);
+                } else if (isK2NbRunner) {
+                    ctx.fillStyle = nbCol;
+                    ctx.beginPath(); ctx.ellipse(0, -1.1, 4.9, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = "#e2e8f0";
+                    ctx.beginPath(); ctx.roundRect(-4.8, 0.2, 9.6, 1.8, 0.7); ctx.fill();
+                    ctx.fillStyle = "#cbd5e1";
+                    if (!isBackShoe) ctx.fillRect(-1.2, -1.6, 2.2, 1.2); // NB yan 'N' yaması
+                    ctx.fillStyle = "#f8fafc";
+                    ctx.beginPath(); ctx.roundRect(-5.0, 1.4, 10.0, 1.3, 0.6); ctx.fill();
+                    ctx.fillStyle = "#1e293b";
+                    ctx.fillRect(-4.6, 2.5, 9.2, 0.5);
+                } else {
+                    ctx.fillStyle = isSkateShoes ? "#ea580c" : "#0f172a";
+                    ctx.beginPath(); ctx.ellipse(0, -1.1, 4.9, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+                    if (isSkateShoes && !isBackShoe) {
+                        ctx.fillStyle = "#0f172a";
+                        ctx.beginPath(); ctx.arc(3.0, -1.0, 1.9, 0, Math.PI * 2); ctx.fill();
+                    }
+                    ctx.fillStyle = sneakerColor;
+                    ctx.beginPath(); ctx.roundRect(-4.8, 0.5, 9.6, 1.9, 0.7); ctx.fill();
+                    ctx.fillStyle = neonCol;
+                    ctx.fillRect(-4.6, 1.5, 9.2, 0.55);
+                    ctx.fillStyle = isSkateShoes ? "#78350f" : "#0f172a";
+                    ctx.fillRect(-4.6, 2.3, 9.2, 0.5);
+                }
+                if (isBackShoe) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.16)";
+                    ctx.beginPath(); ctx.ellipse(0, 0.2, 5.0, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.restore();
+            };
 
             if (facing === 'right') {
-                // Sağa dönük oturma: Uyluk yatay, kaval dikey
+                // Sağa dönük profil oturma (Katman 2 = arka bacak hafif ileri/gölgeli, Katman 5 = ön bacak)
+                if (drawFar) {
+                    ctx.save();
+                    ctx.translate(2.4, -1.2);
+                    ctx.fillStyle = legFill;
+                    ctx.beginPath(); ctx.roundRect(-3.6, 7.0, 12.6, legW - 0.4, [3, 4, 2, 2]); ctx.fill();
+                    ctx.beginPath(); ctx.roundRect(4.5, 11.0, legW - 0.4, 5.6, 1); ctx.fill();
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
+                    ctx.beginPath(); ctx.roundRect(-3.6, 7.0, 12.6, legW - 0.4, [3, 4, 2, 2]); ctx.fill();
+                    ctx.beginPath(); ctx.roundRect(4.5, 11.0, legW - 0.4, 5.6, 1); ctx.fill();
+                    drawSeatedAngledShoe(8.2, 18.0, 0.04, 0.92, true);
+                    ctx.restore();
+                }
+                if (!drawNear) { ctx.restore(); return; }
+                // Ön bacak: Uyluk yatay, kaval dikey
+                ctx.fillStyle = legFill;
                 ctx.beginPath();
                 ctx.roundRect(-4.0, 7.0, 13.0, legW, [3, 4, 2, 2]);
                 ctx.fill();
@@ -2634,7 +2986,9 @@
                     }
                 }
 
-                if (isBarefoot) {
+                if (isK2NbRunner) {
+                    drawSeatedAngledShoe(8.2, 18.2, 0.04, 1.0, false);
+                } else if (isBarefoot) {
                     ctx.fillStyle = skinColor;
                     ctx.beginPath();
                     ctx.roundRect(4.0, 17.0, 8.2, 2.0, [1.0, 1.6, 0.6, 0.6]);
@@ -2720,207 +3074,220 @@
                 }
 
             } else if (facing === 'down-right') {
-                // 3/4 SAĞ-AŞAĞI (İZOMETRİK ÇAPRAZ) OTURMA
-                // 1. ARKA BACAK (FAR LEG)
-                ctx.save();
-                ctx.fillStyle = legFill;
-                ctx.beginPath();
-                ctx.moveTo(1.0, 5.5);
-                ctx.lineTo(7.5, 8.8);
-                ctx.lineTo(5.5, 13.5);
-                ctx.lineTo(-0.5, 10.2);
-                ctx.closePath();
-                ctx.fill();
-
-                ctx.fillStyle = "rgba(0, 0, 0, 0.20)";
-                ctx.beginPath();
-                ctx.moveTo(1.0, 5.5); ctx.lineTo(7.5, 8.8); ctx.lineTo(5.5, 13.5); ctx.lineTo(-0.5, 10.2); ctx.closePath();
-                ctx.fill();
-
-                // Uzak Kaval
-                ctx.fillStyle = legFill;
-                ctx.beginPath();
-                ctx.roundRect(4.6, 9.8, legW - 0.8, 6.2, [1, 2, 1, 1]);
-                ctx.fill();
-                ctx.fillStyle = "rgba(0, 0, 0, 0.20)";
-                ctx.fill();
-
-                if (!isSkirt) {
-                    // Uzak Paça Ribanası
-                    ctx.fillStyle = "#0f172a";
+                // 3/4 SAĞ-AŞAĞI (İZOMETRİK ÇAPRAZ) OTURMA — Arka Bacak Katman 2, Ön Bacak Katman 5!
+                if (drawFar) {
+                    // 1. ARKA BACAK (FAR LEG — Pelvisin arkasında)
+                    ctx.save();
+                    ctx.fillStyle = legFill;
                     ctx.beginPath();
-                    ctx.roundRect(4.4, 15.4, legW - 0.4, 1.4, 0.4);
+                    ctx.moveTo(1.2, 5.6);
+                    ctx.lineTo(8.0, 9.0);
+                    ctx.lineTo(5.8, 13.6);
+                    ctx.lineTo(-0.4, 10.2);
+                    ctx.closePath();
                     ctx.fill();
-                }
 
-                // Uzak Ayakkabı
-                if (isBarefoot) {
-                    ctx.save();
-                    ctx.translate(7.0, 17.6);
-                    ctx.rotate(0.35);
-                    ctx.fillStyle = skinColor;
-                    ctx.beginPath(); ctx.ellipse(0, -0.8, 4.0, 2.0, 0, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = "rgba(0, 0, 0, 0.12)";
-                    ctx.fillRect(-2.0, 0.4, 4.0, 0.5);
-                    ctx.restore();
-                } else if (isK2GothBoots || isK2CyberChic) {
-                    ctx.save();
-                    ctx.translate(7.0, 17.6);
-                    ctx.rotate(0.35);
-                    ctx.fillStyle = "#09090b";
-                    ctx.beginPath(); ctx.ellipse(0, -1.2, 4.6, 2.2, 0, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = "#000000";
-                    ctx.beginPath(); ctx.roundRect(-4.4, 0.2, 8.8, 2.2, 0.6); ctx.fill();
-                    ctx.fillStyle = "#cbd5e1";
-                    ctx.fillRect(1.5, -0.6, 1.6, 1.2);
-                    ctx.restore();
-                } else if (isK2HighSneakers) {
-                    const accentCol = highSneakerAccent || '#dc2626';
-                    ctx.save();
-                    ctx.translate(7.2, 17.6);
-                    ctx.rotate(0.35);
-                    ctx.fillStyle = accentCol;
-                    ctx.beginPath(); ctx.ellipse(0, -1.0, 4.2, 2.2, 0, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = '#ffffff';
-                    ctx.beginPath(); ctx.roundRect(-4.0, 0, 8.0, 1.8, 0.6); ctx.fill();
-                    ctx.fillStyle = '#18181b';
-                    ctx.fillRect(-3.8, 1.4, 7.6, 0.5);
-                    ctx.restore();
-                } else {
-                    ctx.save();
-                    ctx.translate(7.0, 17.6);
-                    ctx.rotate(0.35);
-                    ctx.fillStyle = isSkateShoes ? "#ea580c" : "#0f172a";
-                    ctx.beginPath(); ctx.ellipse(0, -1.0, 4.4, 2.2, 0, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = sneakerColor;
-                    ctx.beginPath(); ctx.roundRect(-4.2, 0, 8.4, 1.8, 0.6); ctx.fill();
-                    ctx.fillStyle = neonCol;
-                    ctx.fillRect(-4.0, 0.8, 8.0, 0.5);
-                    ctx.fillStyle = "#0f172a";
-                    ctx.fillRect(-4.0, 1.4, 8.0, 0.5);
-                    ctx.restore();
-                }
-                ctx.restore();
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.20)";
+                    ctx.beginPath();
+                    ctx.moveTo(1.2, 5.6); ctx.lineTo(8.0, 9.0); ctx.lineTo(5.8, 13.6); ctx.lineTo(-0.4, 10.2); ctx.closePath();
+                    ctx.fill();
 
-                // 2. ÖN BACAK (NEAR LEG)
-                ctx.fillStyle = legFill;
-                ctx.beginPath();
-                ctx.moveTo(-5.0, 6.2);
-                ctx.lineTo(2.2, 9.8);
-                ctx.lineTo(-0.2, 15.0);
-                ctx.lineTo(-6.8, 11.2);
-                ctx.closePath();
-                ctx.fill();
+                    // Uzak Kaval
+                    ctx.fillStyle = legFill;
+                    ctx.beginPath();
+                    ctx.roundRect(4.8, 9.8, legW - 0.8, 6.2, [1, 2, 1, 1]);
+                    ctx.fill();
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.20)";
+                    ctx.fill();
 
-                if (isSkirt) {
-                    if (isK2GothDress || isK2GothFishnet) {
-                        ctx.fillStyle = "rgba(24, 17, 36, 0.35)";
+                    if (!isSkirt) {
+                        ctx.fillStyle = isSkaterPants ? cargoColor : "#0f172a";
                         ctx.beginPath();
-                        ctx.moveTo(-5.0, 6.2); ctx.lineTo(2.2, 9.8); ctx.lineTo(-0.2, 15.0); ctx.lineTo(-6.8, 11.2); ctx.closePath();
-                        ctx.fill();
-                    } else if (isK2CyberChic) {
-                        ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
-                        ctx.beginPath();
-                        ctx.moveTo(-5.0, 6.2); ctx.lineTo(2.2, 9.8); ctx.lineTo(-0.2, 15.0); ctx.lineTo(-6.8, 11.2); ctx.closePath();
+                        ctx.roundRect(4.5, 15.3, legW - 0.2, isSkaterPants ? 1.8 : 1.4, 0.4);
                         ctx.fill();
                     }
-                } else {
-                    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
-                    ctx.beginPath();
-                    ctx.moveTo(-4.5, 6.4); ctx.lineTo(2.0, 9.8); ctx.lineTo(1.2, 11.2); ctx.lineTo(-5.0, 7.8); ctx.closePath();
-                    ctx.fill();
 
-                    // Kargo Pantolon Yan Cep
-                    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
-                    ctx.beginPath();
-                    ctx.moveTo(-4.0, 8.8); ctx.lineTo(0.5, 11.0); ctx.lineTo(-0.2, 14.2); ctx.lineTo(-4.6, 12.0); ctx.closePath();
-                    ctx.fill();
-                    ctx.fillStyle = "#0f172a";
-                    ctx.fillRect(-3.8, 8.6, 4.4, 1.0);
+                    // Uzak Ayakkabı (2:1 izometrik açılı — NB Runner dahil tüm modeller)
+                    drawSeatedAngledShoe(7.4, 17.8, 0.36, 0.92, true);
+                    ctx.restore();
                 }
 
-                // Yakın Kaval
-                ctx.fillStyle = legFill;
-                ctx.beginPath();
-                ctx.roundRect(-0.2, 10.6, legW, 6.2, [2, 2, 1, 1]);
-                ctx.fill();
-
-                if (isSkirt) {
-                    if (isK2GothDress || isK2GothFishnet) {
-                        ctx.fillStyle = "rgba(24, 17, 36, 0.35)";
-                        ctx.beginPath();
-                        ctx.roundRect(-0.2, 10.6, legW, 6.2, [2, 2, 1, 1]);
-                        ctx.fill();
-                    } else if (isK2CyberChic) {
-                        ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
-                        ctx.beginPath();
-                        ctx.roundRect(-0.2, 10.6, legW, 6.2, [2, 2, 1, 1]);
-                        ctx.fill();
-                    }
-                } else {
-                    if (isSkaterPants) {
-                        ctx.fillStyle = "#18181b";
-                        ctx.fillRect(0.8, 10.2, legW - 1.8, 1.2);
-                    }
-                    ctx.fillStyle = "#0f172a";
+                if (drawNear) {
+                    // 2. ÖN BACAK (NEAR LEG — Pelvis & etek önünde gerçek 3D derinlik!)
+                    ctx.fillStyle = legFill;
                     ctx.beginPath();
-                    ctx.roundRect(-0.4, 16.2, legW + 0.4, 1.4, 0.4);
+                    ctx.moveTo(-4.8, 6.4);
+                    ctx.lineTo(2.6, 10.1);
+                    ctx.lineTo(0.2, 15.2);
+                    ctx.lineTo(-6.6, 11.4);
+                    ctx.closePath();
                     ctx.fill();
-                }
 
-                // Yakın Ayakkabı
-                if (isBarefoot) {
-                    ctx.save();
-                    ctx.translate(2.2, 18.8);
-                    ctx.rotate(0.38);
-                    ctx.fillStyle = skinColor;
-                    ctx.beginPath(); ctx.ellipse(0, -0.8, 4.6, 2.0, 0, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = "rgba(0, 0, 0, 0.12)";
-                    ctx.fillRect(-2.2, 0.4, 4.4, 0.5);
-                    ctx.restore();
-                } else if (isK2GothBoots || isK2CyberChic) {
-                    ctx.save();
-                    ctx.translate(2.2, 18.8);
-                    ctx.rotate(0.38);
-                    ctx.fillStyle = "#09090b";
-                    ctx.beginPath(); ctx.ellipse(0, -1.2, 5.2, 2.4, 0, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = "#000000";
-                    ctx.beginPath(); ctx.roundRect(-5.2, 0.8, 10.4, 2.4, [0.8, 0.8, 0.8, 0.8]); ctx.fill();
-                    ctx.fillStyle = "#cbd5e1";
-                    ctx.fillRect(1.5, -0.6, 1.8, 1.3);
-                    ctx.restore();
-                } else if (isK2HighSneakers) {
-                    const accentCol = highSneakerAccent || '#dc2626';
-                    ctx.save();
-                    ctx.translate(2.5, 18.8);
-                    ctx.rotate(0.38);
-                    ctx.fillStyle = accentCol;
-                    ctx.beginPath(); ctx.ellipse(0, -1.2, 5.0, 2.4, 0, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = '#ffffff';
-                    ctx.beginPath(); ctx.roundRect(-4.8, -0.2, 9.6, 2.2, [1.0, 1.6, 0.6, 0.6]); ctx.fill();
-                    ctx.fillStyle = '#ffffff';
-                    ctx.beginPath(); ctx.roundRect(-5.0, 1.2, 10.0, 1.8, 0.6); ctx.fill();
-                    ctx.fillStyle = '#18181b';
-                    ctx.fillRect(-4.8, 2.6, 9.6, 0.6);
-                    ctx.restore();
-                } else {
-                    ctx.save();
-                    ctx.translate(2.2, 18.8);
-                    ctx.rotate(0.38);
-                    ctx.fillStyle = isSkateShoes ? "#ea580c" : "#0f172a";
-                    ctx.beginPath(); ctx.ellipse(0, -1.2, 5.2, 2.4, 0, 0, Math.PI * 2); ctx.fill();
-                    if (isSkateShoes) {
+                    if (isSkirt) {
+                        if (isK2GothDress || isK2GothFishnet) {
+                            ctx.fillStyle = "rgba(24, 17, 36, 0.35)";
+                            ctx.beginPath();
+                            ctx.moveTo(-4.8, 6.4); ctx.lineTo(2.6, 10.1); ctx.lineTo(0.2, 15.2); ctx.lineTo(-6.6, 11.4); ctx.closePath();
+                            ctx.fill();
+                        } else if (isK2CyberChic) {
+                            ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+                            ctx.beginPath();
+                            ctx.moveTo(-4.8, 6.4); ctx.lineTo(2.6, 10.1); ctx.lineTo(0.2, 15.2); ctx.lineTo(-6.6, 11.4); ctx.closePath();
+                            ctx.fill();
+                        }
+                    } else {
+                        // Üst uyluk güneş parlaması
+                        ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+                        ctx.beginPath();
+                        ctx.moveTo(-4.4, 6.6); ctx.lineTo(2.4, 10.1); ctx.lineTo(1.5, 11.4); ctx.lineTo(-4.8, 8.0); ctx.closePath();
+                        ctx.fill();
+
+                        // Kargo Pantolon Yan Cep
+                        ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+                        ctx.beginPath();
+                        ctx.moveTo(-3.8, 8.9); ctx.lineTo(0.7, 11.2); ctx.lineTo(0.0, 14.3); ctx.lineTo(-4.4, 12.1); ctx.closePath();
+                        ctx.fill();
                         ctx.fillStyle = "#0f172a";
-                        ctx.beginPath(); ctx.arc(3.4, -1.0, 2.0, 0, Math.PI * 2); ctx.fill();
+                        ctx.fillRect(-3.6, 8.7, 4.4, 1.0);
                     }
-                    ctx.fillStyle = sneakerColor;
-                    ctx.beginPath(); ctx.roundRect(-5.2, 0.8, 10.4, 2.0, [0.8, 0.8, 0.8, 0.8]); ctx.fill();
-                    ctx.fillStyle = neonCol;
-                    ctx.fillRect(-5.0, 1.8, 10.0, 0.6);
-                    ctx.fillStyle = isSkateShoes ? "#78350f" : "#0f172a";
-                    ctx.fillRect(-5.0, 2.6, 10.0, 0.5);
+
+                    // Yakın Kaval
+                    ctx.fillStyle = legFill;
+                    ctx.beginPath();
+                    ctx.roundRect(0.0, 10.8, legW, 6.2, [2, 2, 1, 1]);
+                    ctx.fill();
+
+                    if (isSkirt) {
+                        if (isK2GothDress || isK2GothFishnet) {
+                            ctx.fillStyle = "rgba(24, 17, 36, 0.35)";
+                            ctx.beginPath();
+                            ctx.roundRect(0.0, 10.8, legW, 6.2, [2, 2, 1, 1]);
+                            ctx.fill();
+                        } else if (isK2CyberChic) {
+                            ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+                            ctx.beginPath();
+                            ctx.roundRect(0.0, 10.8, legW, 6.2, [2, 2, 1, 1]);
+                            ctx.fill();
+                        }
+                    } else {
+                        if (isSkaterPants) {
+                            ctx.fillStyle = "#18181b";
+                            ctx.fillRect(1.0, 10.4, legW - 1.8, 1.2);
+                            ctx.fillStyle = cargoColor;
+                            ctx.beginPath();
+                            ctx.roundRect(-0.5, 15.8, legW + 1.0, 2.0, [0.4, 0.4, 1.0, 1.0]);
+                            ctx.fill();
+                        } else {
+                            ctx.fillStyle = "#0f172a";
+                            ctx.beginPath();
+                            ctx.roundRect(-0.2, 16.3, legW + 0.4, 1.4, 0.4);
+                            ctx.fill();
+                        }
+                    }
+
+                    // Yakın Ayakkabı (2:1 izometrik açılı — NB Runner dahil tüm modeller)
+                    drawSeatedAngledShoe(2.5, 18.9, 0.38, 1.02, false);
+                }
+
+            } else if (facing === 'up-right') {
+                // 3/4 ARKA-ÇAPRAZ OTURMA (Güney bankları: fıskiyeye/masaya doğru arkası dönük oturuş!)
+                // İki bacak da Katman 2'de (sırt & pelvisin arkasında) ileri-yukarı (+x, -y) uzanır.
+                if (drawFar) {
+                    // 1. Uzak Bacak (sağ-üst bacak, hafif ileri-yukarı uzanır)
+                    ctx.save();
+                    ctx.fillStyle = legFill;
+                    ctx.beginPath();
+                    ctx.moveTo(2.4, 5.8);
+                    ctx.lineTo(8.8, 4.6);
+                    ctx.lineTo(9.4, 9.2);
+                    ctx.lineTo(3.2, 10.2);
+                    ctx.closePath();
+                    ctx.fill();
+                    // Uzak kaval aşağı iner
+                    ctx.beginPath();
+                    ctx.roundRect(5.2, 8.2, legW - 1.0, 6.0, [1, 2, 1, 1]);
+                    ctx.fill();
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.26)";
+                    ctx.beginPath();
+                    ctx.moveTo(2.4, 5.8); ctx.lineTo(8.8, 4.6); ctx.lineTo(9.4, 9.2); ctx.lineTo(3.2, 10.2); ctx.closePath();
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.roundRect(5.2, 8.2, legW - 1.0, 6.0, [1, 2, 1, 1]);
+                    ctx.fill();
+                    if (!isSkirt) {
+                        ctx.fillStyle = "#0f172a";
+                        ctx.fillRect(5.0, 13.6, legW - 0.6, 1.3);
+                    }
+                    // Uzak ayakkabı (arkadan-çapraz topuk/yan görünümü, yukarı-sağa dönük)
+                    drawSeatedAngledShoe(8.6, 15.6, -0.26, 0.88, true);
                     ctx.restore();
                 }
+
+                if (drawNear) {
+                    // 2. Yakın Arka Bacak (sol-alt bacak, bank altında hafif çapraz)
+                    ctx.save();
+                    ctx.fillStyle = legFill;
+                    ctx.beginPath();
+                    ctx.moveTo(-4.4, 6.4);
+                    ctx.lineTo(2.6, 5.8);
+                    ctx.lineTo(3.2, 10.6);
+                    ctx.lineTo(-3.8, 11.4);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.roundRect(-0.8, 9.4, legW - 0.4, 6.4, [1, 2, 1, 1]);
+                    ctx.fill();
+
+                    if (isSkirt && (isK2GothDress || isK2GothFishnet || isK2CyberChic)) {
+                        ctx.fillStyle = isK2CyberChic ? "rgba(15, 23, 42, 0.60)" : "rgba(24, 17, 36, 0.35)";
+                        ctx.beginPath();
+                        ctx.roundRect(-0.8, 9.4, legW - 0.4, 6.4, [1, 2, 1, 1]);
+                        ctx.fill();
+                    } else if (!isSkirt) {
+                        ctx.fillStyle = isSkaterPants ? cargoColor : "#0f172a";
+                        ctx.fillRect(-1.0, 15.0, legW, 1.4);
+                    }
+                    // Yakın ayakkabı (arka-çapraz topuk görünümü)
+                    drawSeatedAngledShoe(2.4, 17.0, -0.24, 0.94, true);
+                    ctx.restore();
+                }
+
+            } else if (facing === 'up') {
+                // TAM ARKA OTURMA (Kuzeye dönük sırt oturuşu — topuklar & kaval arkası görünür)
+                [-4.3, 4.3].forEach(lx => {
+                    ctx.fillStyle = legFill;
+                    ctx.beginPath();
+                    ctx.roundRect(lx - legW / 2, 7.2, legW, 8.2, [1.5, 1.5, 1, 1]);
+                    ctx.fill();
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
+                    ctx.fill();
+
+                    if (!isSkirt) {
+                        ctx.fillStyle = "#0f172a";
+                        ctx.fillRect(lx - legW / 2 + 0.3, 14.8, legW - 0.6, 1.3);
+                    }
+
+                    // Arkadan ayakkabı topuğu & tabanı (burun/bağcık değil!)
+                    if (isBarefoot) {
+                        ctx.fillStyle = skinColor;
+                        ctx.beginPath();
+                        ctx.roundRect(lx - legW / 2 + 0.2, 16.0, legW - 0.4, 1.8, 0.7);
+                        ctx.fill();
+                    } else if (isK2GothBoots || isK2CyberChic) {
+                        ctx.fillStyle = "#09090b";
+                        ctx.beginPath(); ctx.roundRect(lx - legW / 2 - 0.2, 15.6, legW + 0.4, 2.2, 0.6); ctx.fill();
+                        ctx.fillStyle = "#000000";
+                        ctx.beginPath(); ctx.roundRect(lx - legW / 2 - 0.4, 17.6, legW + 0.8, 1.8, 0.6); ctx.fill();
+                    } else {
+                        ctx.fillStyle = isK2NbRunner ? nbCol : (isK2HighSneakers ? (highSneakerAccent || '#dc2626') : (isSkateShoes ? '#ea580c' : '#0f172a'));
+                        ctx.beginPath(); ctx.roundRect(lx - legW / 2 - 0.1, 15.8, legW + 0.2, 1.9, 0.7); ctx.fill();
+                        ctx.fillStyle = sneakerColor;
+                        ctx.beginPath(); ctx.roundRect(lx - legW / 2 - 0.3, 17.4, legW + 0.6, 1.5, 0.5); ctx.fill();
+                        ctx.fillStyle = "#0f172a";
+                        ctx.fillRect(lx - legW / 2 - 0.2, 18.7, legW + 0.4, 0.5);
+                    }
+                });
 
             } else {
                 // Tam öne oturma (down)
@@ -3009,6 +3376,19 @@
                         ctx.fill();
                         ctx.fillStyle = '#18181b';
                         ctx.fillRect(lx - legW / 2 - 0.3, 20.4, legW + 0.6, 0.5);
+                    } else if (isK2NbRunner) {
+                        ctx.fillStyle = nbCol;
+                        ctx.beginPath();
+                        ctx.roundRect(lx - legW / 2 - 0.2, 16.8, legW + 0.4, 2.1, [1.4, 1.4, 0.6, 0.6]);
+                        ctx.fill();
+                        ctx.fillStyle = '#e2e8f0';
+                        ctx.fillRect(lx - legW / 2 + 0.4, 17.2, legW - 0.8, 0.9);
+                        ctx.fillStyle = '#f8fafc';
+                        ctx.beginPath();
+                        ctx.roundRect(lx - legW / 2 - 0.4, 18.8, legW + 0.8, 1.7, [0.6, 0.6, 0.8, 0.8]);
+                        ctx.fill();
+                        ctx.fillStyle = '#1e293b';
+                        ctx.fillRect(lx - legW / 2 - 0.3, 20.3, legW + 0.6, 0.5);
                     } else {
                         ctx.fillStyle = isSkateShoes ? "#ea580c" : "#0f172a";
                         ctx.beginPath();

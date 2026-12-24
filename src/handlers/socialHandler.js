@@ -1,7 +1,10 @@
 const dataManager = require('../dataManager');
 const fatherPetManager = require('../fatherPetManager');
-const { checkRateLimit } = require('../utils/securityUtils');
+const tableManager = require('../tableManager');
+const { getActiveGames } = require('../coordinators/gameState');
+const { checkRateLimit, getOwn } = require('../utils/securityUtils');
 const { calculateLevel, getRequiredTotalXP, getDeltaXP } = require('../utils/levelSystem');
+const { canTransferMoney, MIN_TRANSFER_LEVEL, TRANSFER_LEVEL_MESSAGE } = require('../utils/transferRules');
 const PROP_NAMES = {
     'baglama': 'Oyma Dut Bağlama',
     'gitar': 'Akustik Gitar',
@@ -80,7 +83,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
             return;
         }
 
-        // Jammer (Sinyal Kesici) Susturma Kontrolü (3 dakika boyunca konuşamaz)
+        // Jammer (Sinyal Kesici) Susturma Kontrolü (1 dakika boyunca konuşamaz)
         const jammerExp = (players[socket.id] && players[socket.id].jammerExpiresAt) || (uData && uData.jammerExpiresAt) || 0;
         if (jammerExp > Date.now()) {
             let remainingSec = Math.ceil((jammerExp - Date.now()) / 1000);
@@ -129,6 +132,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
             return;
         }
         socket.chatTimestamps.push(now);
+        dataManager.markOnboardingStep(senderName, 'greet');
 
         let cleanMsg = dataManager.sanitizeString(rawMsg, 50); // Maksimum 50 karakter
         let senderRoom = players[socket.id].room;
@@ -296,6 +300,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
         if (!checkRateLimit(socket, 'playerEmoji', 5, 2000)) return;
         const validEmojis = ['😂', '😡', '❤️', '👋', '🎉', '😎', '☕', '🔥'];
         if (!validEmojis.includes(emoji)) return;
+        dataManager.markOnboardingStep(players[socket.id].name, 'greet');
         io.to(players[socket.id].room).emit('playerEmojiUpdate', {
             id: socket.id,
             emoji: emoji
@@ -318,32 +323,37 @@ function registerSocialHandlers(io, socket, players, helpers) {
             return;
         }
 
-        players[socket.id].action = actionData.action;
+        // Eylem adı herkese yayınlanır: yalnızca kısa ve düz adlar kabul edilir
+        if (typeof actionData.action !== 'string' || !/^[a-z0-9_]{1,24}$/i.test(actionData.action)) return;
+
         if (actionData.action === 'tea') {
             let username = players[socket.id].name;
-            let userData = dataManager.persistentData.users[username];
+            let userData = dataManager.persistentData.users[dataManager.findUserKey(username) || username];
             if (userData) {
-                if (userData.money < 10) {
+                if (!(userData.money >= 10)) {
                     socket.emit('gameError', "Çay 10 TL! Yetersiz bakiye.");
                     return;
                 }
                 userData.money -= 10;
+                players[socket.id].money = userData.money;
                 dataManager.savePersistentData();
                 socket.emit('moneyUpdate', userData.money);
             }
+            players[socket.id].action = 'tea';
             givePlayerTeaWithTimer(socket.id, username, 300000);
             socket.emit('systemMessage', "☕ Çay Ocağı'ndan taze tavşan kanı çay aldın (-10 TL). Afiyet olsun! (5 dakika elinde)");
             return;
         }
 
+        players[socket.id].action = actionData.action;
         io.to(players[socket.id].room).emit('playerActionUpdate', {
             id: socket.id,
             action: actionData.action,
             hasTea: players[socket.id].hasTea
         });
 
-        // 'tea', 'sitting' ve 'afk' dışındaki eylemler (dans, el sallama, alkış) 3.5 sn sonra normale döner
-        if (actionData.action !== 'tea' && actionData.action !== 'sitting' && actionData.action !== 'afk') {
+        // 'tea', 'sitting', 'sit_floor' ve 'afk' dışındaki eylemler (dans, el sallama, alkış) 3.5 sn sonra normale döner
+        if (actionData.action !== 'tea' && actionData.action !== 'sitting' && actionData.action !== 'sit_floor' && actionData.action !== 'afk') {
             setTimeout(() => {
                 if (players[socket.id] && players[socket.id].action === actionData.action) {
                     players[socket.id].action = null;
@@ -424,11 +434,11 @@ function registerSocialHandlers(io, socket, players, helpers) {
         if (!players[socket.id] || !data || !data.targetId) return;
         if (!checkRateLimit(socket, 'buyTea', 3, 2000)) return;
         let sender = players[socket.id];
-        let target = players[data.targetId];
+        let target = getOwn(players, data.targetId);
         if (!target) return;
 
         let senderData = dataManager.persistentData.users[sender.name];
-        if (!senderData || senderData.money < 10) {
+        if (!senderData || !(senderData.money >= 10)) {
             socket.emit('gameError', "Çay ısmarlamak için en az 10 TL gerekiyor! Bakiyeniz yetersiz.");
             return;
         }
@@ -452,6 +462,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
         let sender = players[socket.id];
         let senderKey = (dataManager.findUserKey ? dataManager.findUserKey(sender.name) : null) || sender.name;
         let senderData = dataManager.persistentData.users[senderKey];
+        if (typeof data.targetUsername !== 'string') return;
         let targetUser = dataManager.sanitizeString(data.targetUsername, 30);
         let amount = dataManager.sanitizeAmount(data.amount, 1, 100000000);
 
@@ -463,8 +474,16 @@ function registerSocialHandlers(io, socket, players, helpers) {
             socket.emit('gameError', "Kendinize para gönderemezsiniz!");
             return;
         }
-        if (!senderData || senderData.money < amount) {
-            socket.emit('gameError', `Yetersiz bakiye! Bakiyeniz: ${senderData?.money || 0} TL.`);
+
+        // Bot / Multi-Hesap Sifon Engeli: en az 3. seviye (hesap yaşına bakılmaz)
+        if (!canTransferMoney(senderData)) {
+            socket.emit('gameError', `💸 ${TRANSFER_LEVEL_MESSAGE}`);
+            return;
+        }
+
+        const senderMoney = Number.isFinite(Number(senderData?.money)) ? Number(senderData.money) : 0;
+        if (!senderData || senderMoney < amount) {
+            socket.emit('gameError', `Yetersiz bakiye! Bakiyeniz: ${senderMoney} TL.`);
             return;
         }
 
@@ -474,9 +493,10 @@ function registerSocialHandlers(io, socket, players, helpers) {
             return;
         }
 
-        senderData.money -= amount;
+        senderData.money = senderMoney - amount;
         sender.money = senderData.money;
-        dataManager.persistentData.users[targetKey].money = (dataManager.persistentData.users[targetKey].money || 0) + amount;
+        const targetCurMoney = Number.isFinite(Number(dataManager.persistentData.users[targetKey].money)) ? Number(dataManager.persistentData.users[targetKey].money) : 0;
+        dataManager.persistentData.users[targetKey].money = targetCurMoney + amount;
         dataManager.savePersistentData();
 
         socket.emit('moneyUpdate', senderData.money);
@@ -496,7 +516,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
     socket.on('equipPropItem', (data) => {
         if (!players[socket.id] || !data) return;
         let itemKey = data.itemKey || data.propId || data.propKey || '';
-        if (!itemKey) return;
+        if (!itemKey || typeof itemKey !== 'string') return;
         let username = players[socket.id].name;
         let uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
         let userData = dataManager.persistentData.users[uKey];
@@ -539,7 +559,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
                 userData.teaExpiresAt = null;
                 socket.emit('systemMessage', `✋ ${getPropDisplayName(propId)} eşyasını çantana kaldırdın.`);
             } else {
-                if (!userData.propInventory || !userData.propInventory[itemKey] || userData.propInventory[itemKey] <= 0) {
+                if (!userData.propInventory || !(getOwn(userData.propInventory, itemKey) > 0)) {
                     socket.emit('gameError', "Bu eşyaya çantanızda sahip değilsiniz!");
                     return;
                 }
@@ -568,11 +588,24 @@ function registerSocialHandlers(io, socket, players, helpers) {
         if (!players[socket.id] || !data || !data.targetUsername || !data.itemKey) return;
         if (!checkRateLimit(socket, 'giftProp', 3, 2000)) return;
         let sender = players[socket.id];
-        let senderData = dataManager.persistentData.users[sender.name];
+        let senderKey = (dataManager.findUserKey ? dataManager.findUserKey(sender.name) : null) || sender.name;
+        let senderData = dataManager.persistentData.users[senderKey];
+        if (!senderData || typeof data.targetUsername !== 'string' || typeof data.itemKey !== 'string') return;
         let targetUser = dataManager.sanitizeString(data.targetUsername, 30);
         let itemKey = data.itemKey;
         let propId = itemKey.replace('props_', '');
         let propDisplayName = getPropDisplayName(propId);
+
+        if (sender.name.toLowerCase() === targetUser.toLowerCase()) {
+            socket.emit('gameError', "Kendinize eşya hediye edemezsiniz!");
+            return;
+        }
+
+        // Eşya hediyesi de değer aktarımıdır: para transferiyle aynı seviye kuralı
+        if (!canTransferMoney(senderData)) {
+            socket.emit('gameError', `🎁 Eşya hediye etmek için en az ${MIN_TRANSFER_LEVEL}. seviye olmalısın.`);
+            return;
+        }
 
         if (!itemKey.startsWith('props_') || itemKey === 'props_none') {
             socket.emit('gameError', "Sadece elde taşınabilen aksesuarlar hediye edilebilir!");
@@ -637,7 +670,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
 
     // 7. ARKADAŞLIK İSTEĞİ GÖNDERME
     socket.on('sendFriendRequest', (data) => {
-        if (!players[socket.id] || !data || !data.targetUsername) return;
+        if (!players[socket.id] || !data || typeof data.targetUsername !== 'string' || !data.targetUsername) return;
         if (!checkRateLimit(socket, 'friendReq', 4, 3000)) return;
         let sender = players[socket.id];
         let senderKey = dataManager.findUserKey(sender.name) || sender.name;
@@ -709,15 +742,25 @@ function registerSocialHandlers(io, socket, players, helpers) {
 
     // 8. ARKADAŞLIK İSTEĞİNE YANIT VERME
     socket.on('respondFriendRequest', (data) => {
-        if (!players[socket.id] || !data || !data.fromUsername) return;
+        if (!players[socket.id] || !data || typeof data.fromUsername !== 'string') return;
         let responder = players[socket.id];
         let responderKey = dataManager.findUserKey(responder.name) || responder.name;
         let responderData = dataManager.persistentData.users[responderKey];
-        let fromUser = (data.fromUsername || "").trim();
+        if (!responderData) return;
+        let fromUser = data.fromUsername.trim();
+        if (!fromUser) return;
 
         let fromKey = dataManager.findUserKey(fromUser);
-        if (!fromKey) return;
+        if (!fromKey || fromKey.toLowerCase() === responderKey.toLowerCase()) return;
         let fromData = dataManager.persistentData.users[fromKey];
+        if (!fromData) return;
+
+        const hasPendingReq = Array.isArray(responderData.friendRequests) &&
+            responderData.friendRequests.some(u => typeof u === 'string' && u.toLowerCase() === fromKey.toLowerCase());
+        if (!hasPendingReq) {
+            socket.emit('gameError', 'Bu kullanıcıdan bekleyen bir arkadaşlık isteği bulunmuyor!');
+            return;
+        }
 
         if (responderData.friendRequests) {
             responderData.friendRequests = responderData.friendRequests.filter(u => u.toLowerCase() !== fromKey.toLowerCase());
@@ -755,7 +798,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
 
     // 9. ARKADAŞ SİLME
     socket.on('removeFriend', (data) => {
-        if (!players[socket.id] || !data || !data.username) return;
+        if (!players[socket.id] || !data || typeof data.username !== 'string' || !data.username) return;
         let username = players[socket.id].name;
         let userKey = dataManager.findUserKey(username) || username;
         let targetKey = dataManager.findUserKey((data.username || "").trim());
@@ -831,7 +874,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
                     username: '???',
                     isAnon: true,
                     gender: p.gender || uData.gender || 'male',
-                    room: p.room || 'sokak',
+                    room: 'hidden',
                     location: '🎭 Gizli Lokasyon',
                     isAdmin: false,
                     isMod: false,
@@ -852,9 +895,9 @@ function registerSocialHandlers(io, socket, players, helpers) {
                     gender: p.gender || uData.gender || 'male',
                     room: p.room || 'sokak',
                     location: friendlyLoc || '🌳 Meydan',
-                    isAdmin: !!(p.isAdmin || (p.name && p.name.toLowerCase() === 'elyesa')),
-                    isMod: !p.isAdmin && p.name && p.name.toLowerCase() !== 'elyesa' && (p.isMod || p.role === 'mod' || p.role === 'moderator'),
-                    role: p.role || ((p.isAdmin || (p.name && p.name.toLowerCase() === 'elyesa')) ? 'admin' : (p.isMod ? 'mod' : 'user')),
+                    isAdmin: dataManager.normalizeRole(p.role) === 'admin',
+                    isMod: dataManager.normalizeRole(p.role) === 'mod',
+                    role: dataManager.normalizeRole(p.role),
                     isVip: !!(uData.isVip || (p.money && p.money >= 50000)),
                     isFishing: !!p.isFishing,
                     hasTea: !!p.hasTea,
@@ -880,15 +923,153 @@ function registerSocialHandlers(io, socket, players, helpers) {
         });
     });
 
+    // 11.5 CANLI DÜNYA RADARI (Paket B: Oda Dolulukları + Açık/Bekleyen Oyun Masaları + Çevrimiçi Arkadaşlar)
+    socket.on('getWorldRadar', () => {
+        if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'getWorldRadar', 12, 3000)) return;
+
+        const now = Date.now();
+        const requester = players[socket.id];
+        const requesterName = requester.name;
+        const requesterKey = (dataManager.findUserKey ? dataManager.findUserKey(requesterName) : null) || requesterName;
+        const requesterData = dataManager.persistentData.users[requesterKey] || {};
+        const requesterFriends = Array.isArray(requesterData.friends)
+            ? requesterData.friends.map(f => (typeof f === 'string' ? f : (f.name || f.username || '')).toLowerCase())
+            : [];
+
+        const roomCounts = { housing_portal: 0 };
+        let totalOnline = 0;
+        let fishingCount = 0;
+        const onlineFriends = [];
+
+        for (const sid in players) {
+            const p = players[sid];
+            if (!p || !p.name || sid.startsWith('bot_') || p.isBot || p.name.startsWith('🤖')) continue;
+            totalOnline++;
+
+            const pKey = (dataManager.findUserKey ? dataManager.findUserKey(p.name) : null) || p.name;
+            const uData = dataManager.persistentData.users[pKey] || {};
+            const isMasked = !!((p.anonMaskExpiresAt && p.anonMaskExpiresAt > now) || (uData.anonMaskExpiresAt && uData.anonMaskExpiresAt > now));
+            if (isMasked && sid !== socket.id) continue;
+
+            const r = p.room || 'sokak';
+            roomCounts[r] = (roomCounts[r] || 0) + 1;
+            if (r.startsWith('house_')) roomCounts.housing_portal += 1;
+            if (p.isFishing && (r === 'sahil' || r === 'sahilv2' || r === 'sahil_yolu')) fishingCount++;
+
+            if (sid !== socket.id && requesterFriends.includes(p.name.toLowerCase())) {
+                onlineFriends.push({
+                    id: sid,
+                    username: p.name,
+                    room: r,
+                    isInSameRoom: r === (requester.room || 'sokak')
+                });
+            }
+        }
+
+        // Aktif & Oyuncu Bekleyen Oyun Masaları
+        const openTables = [];
+        const allTables = (typeof tableManager.getTables === 'function') ? tableManager.getTables() : {};
+        const activeGames = (typeof getActiveGames === 'function') ? getActiveGames() : {};
+
+        for (const tid in allTables) {
+            const t = allTables[tid];
+            if (!t) continue;
+            const g = activeGames[tid];
+            const isActive = !!g;
+            const minP = Number(t.min) || 2;
+            const category = (typeof tableManager.getGameCategory === 'function') ? tableManager.getGameCategory(t.baseType) : (t.baseType || '');
+            const targetRoom = (category === 'okey101' || category === 'batak' || category === 'tavla' || category === 'dost_kazigi')
+                ? 'dostlar_kiraathanesi'
+                : 'kafe';
+
+            if (!isActive) {
+                const humanSeated = Array.isArray(t.players)
+                    ? t.players.filter(pid => pid && !String(pid).startsWith('bot_') && !(players[pid]?.isBot)).length
+                    : 0;
+                const seated = Array.isArray(t.players) ? t.players.length : 0;
+                if (humanSeated > 0 && seated < minP) {
+                    openTables.push({
+                        id: t.id,
+                        name: t.name || t.baseType,
+                        baseType: t.baseType,
+                        category,
+                        seated,
+                        min: minP,
+                        waitingFor: minP - seated,
+                        bet: Number(t.bet) || 0,
+                        isActive: false,
+                        hasBotSeat: false,
+                        targetRoom
+                    });
+                }
+            } else {
+                const realPlayers = (g.players || []).filter(pid => pid && !String(pid).startsWith('bot_') && !(g.playerProfiles?.[pid]?.isBot) && !(players[pid]?.isBot));
+                const botSeats = (g.players || []).filter(pid => pid && (String(pid).startsWith('bot_') || g.playerProfiles?.[pid]?.isBot || players[pid]?.isBot));
+                if (realPlayers.length > 0 && botSeats.length > 0) {
+                    openTables.push({
+                        id: t.id,
+                        name: t.name || t.baseType,
+                        baseType: t.baseType,
+                        category,
+                        seated: realPlayers.length,
+                        min: minP,
+                        waitingFor: botSeats.length,
+                        bet: Number(t.bet) || 0,
+                        isActive: true,
+                        hasBotSeat: true,
+                        targetRoom
+                    });
+                }
+            }
+        }
+
+        // Öncelik: Oyuncu bekleyen masalar en üstte (en az eksik koltuklu önce), sonra bot koltuğu devralınabilir canlı masalar
+        openTables.sort((a, b) => {
+            if (a.isActive !== b.isActive) return a.isActive ? 1 : -1;
+            if (a.waitingFor !== b.waitingFor) return a.waitingFor - b.waitingFor;
+            return b.seated - a.seated;
+        });
+
+        // En hareketli açık mekan (Beni Eğlenceye Götür için)
+        const PUBLIC_HUBS = ['dostlar_kiraathanesi', 'kafe', 'sokak', 'meydan_neon', 'sahilv2', 'sahil_yolu', 'avm_kat1', 'star_caddesi', 'dedenin_yeri', 'kultur_merkezi_lobi', 'cadde2'];
+        let hottestRoom = null;
+        let hottestCount = 0;
+        const myCurRoom = requester.room || 'sokak';
+        for (const r of PUBLIC_HUBS) {
+            const c = roomCounts[r] || 0;
+            // Kendi odamdan farklı kalabalık bir oda varsa öncelik ver
+            const effective = (r === myCurRoom) ? Math.max(0, c - 1) : c;
+            if (effective > hottestCount) {
+                hottestCount = effective;
+                hottestRoom = r;
+            }
+        }
+        if (!hottestRoom) {
+            hottestRoom = (myCurRoom === 'dostlar_kiraathanesi') ? 'sahilv2' : 'dostlar_kiraathanesi';
+        }
+
+        socket.emit('worldRadarUpdate', {
+            totalOnline,
+            roomCounts,
+            fishingCount,
+            openTables: openTables.slice(0, 6),
+            onlineFriends: onlineFriends.slice(0, 8),
+            hottestRoom,
+            hottestCount,
+            ts: now
+        });
+    });
+
     // 12. OYUNCU PROFİL DETAYLARI SORGULAMA (BEĞENİ, ROZET & İSTATİSTİKLER)
     socket.on('getProfileDetails', (data) => {
         if (!players[socket.id] || !data) return;
-        let targetName = (data.targetName || "").trim();
-        let targetSid = data.targetId || null;
+        let targetName = (typeof data.targetName === 'string' ? data.targetName : "").trim();
+        let targetSid = typeof data.targetId === 'string' ? data.targetId : null;
 
         // Hedef soket veya isim üzerinden hedef oyuncuyu çözümle
         let targetSocketPlayer = null;
-        if (targetSid && players[targetSid]) {
+        if (targetSid && getOwn(players, targetSid)) {
             targetSocketPlayer = players[targetSid];
             if (!targetName || targetName === '???') {
                 targetName = targetSocketPlayer.name;
@@ -904,8 +1085,9 @@ function registerSocialHandlers(io, socket, players, helpers) {
         }
 
         const tKey = (dataManager.findUserKey ? dataManager.findUserKey(targetName) : null) || targetName;
-        const tData = dataManager.persistentData.users[tKey];
-        if (!tData && !targetSocketPlayer) return;
+        const tRecord = dataManager.persistentData.users[tKey];
+        if (!tRecord && !targetSocketPlayer) return;
+        const tData = tRecord || {}; // Bot gibi kaydı olmayan hedefler için boş profil
 
         const callerName = players[socket.id].name;
         const callerKey = (dataManager.findUserKey ? dataManager.findUserKey(callerName) : null) || callerName;
@@ -961,7 +1143,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
         let unlockOrder = [];
         let gamerAdded = false;
 
-        const rawUnlockOrder = Array.isArray(tData.badgeUnlockOrder) ? tData.badgeUnlockOrder : [];
+        const rawUnlockOrder = Array.isArray(tData?.badgeUnlockOrder) ? tData.badgeUnlockOrder : [];
         rawUnlockOrder.forEach(k => {
             let normalizedK = k;
             if (k === 'fish') normalizedK = 'fishing';
@@ -1162,7 +1344,9 @@ function registerSocialHandlers(io, socket, players, helpers) {
 
     // 13. OYUNCUYA BEĞENİ VEYA BEĞENMEME VERME (ratePlayer)
     socket.on('ratePlayer', async (data) => {
-        if (!players[socket.id] || !data || !data.targetName || !data.action) return;
+        try {
+            if (!players[socket.id] || !data || typeof data.targetName !== 'string' || !data.targetName || !data.action) return;
+        if (data.action !== 'like' && data.action !== 'dislike') return;
         if (!checkRateLimit(socket, 'ratePlayer', 5, 2000)) return;
 
         const callerName = players[socket.id].name;
@@ -1219,12 +1403,58 @@ function registerSocialHandlers(io, socket, players, helpers) {
             userRating: newRating
         });
 
-        // Tüm odaya güncel beğeni sayısını yayınla
-        io.emit('playerRatingUpdated', {
-            targetName: targetName,
-            likes: tData.likes,
-            dislikes: tData.dislikes
-        });
+            // Tüm odaya güncel beğeni sayısını yayınla
+            io.emit('playerRatingUpdated', {
+                targetName: targetName,
+                likes: tData.likes,
+                dislikes: tData.dislikes
+            });
+        } catch (err) {
+            console.error('[Social] ratePlayer hatası:', err);
+        }
+    });
+
+    // 14. OYUNCU ŞİKAYET / RAPORLAMA (YÖNETİCİ & MODERATÖRLERE CANLI BİLDİRİM)
+    socket.on('reportPlayer', (data) => {
+        const caller = players[socket.id];
+        if (!caller || !data) return;
+
+        const targetName = dataManager.sanitizeString(String(data.targetUsername || ''), 30);
+        const reason = dataManager.sanitizeString(String(data.reason || 'Belirtilmedi'), 150);
+        const room = dataManager.sanitizeString(String(data.room || caller.room || 'sokak'), 40);
+
+        if (!targetName) return;
+        if (targetName.toLowerCase() === caller.name.toLowerCase()) {
+            socket.emit('gameError', 'Kendinizi şikayet edemezsiniz.');
+            return;
+        }
+        if (!checkRateLimit(socket, 'reportPlayer', 1, 15000)) {
+            socket.emit('gameError', 'Çok sık şikayet gönderiyorsunuz! Lütfen 15 saniye bekleyin.');
+            return;
+        }
+
+        if (!Array.isArray(global.playerReports)) global.playerReports = [];
+        const reportEntry = {
+            id: 'rep_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            reporter: caller.name,
+            target: targetName,
+            reason: reason || 'Belirtilmedi',
+            room: room,
+            createdAt: new Date().toISOString()
+        };
+        global.playerReports.unshift(reportEntry);
+        if (global.playerReports.length > 100) global.playerReports.length = 100;
+
+        // Çevrimiçi tüm Admin ve Moderatörlere anlık bildirim gönder
+        for (const sid in players) {
+            const p = players[sid];
+            if (p && (p.isAdmin || p.isMod || p.role === 'admin' || p.role === 'mod')) {
+                io.to(sid).emit('newPlayerReport', reportEntry);
+                io.to(sid).emit('systemMessage', `🚩 [ŞİKAYET] ${caller.name} -> ${targetName} (${room}): "${reportEntry.reason}"`);
+            }
+        }
+
+        socket.emit('systemMessage', `🚩 ${targetName} hakkındaki şikayetin yetkililere iletildi. Teşekkürler!`);
     });
 }
 

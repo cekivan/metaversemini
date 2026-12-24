@@ -8,44 +8,96 @@ const User = require('./models/User');
 const DATA_FILE = config.DATA_FILE;
 const BACKUP_FILE = config.BACKUP_FILE;
 
-// --- 0. DIRTY TRACKING (SADECE DEĞİŞEN VERİLERİ YAZMA) & PROXY MOTORU ---
+// --- 0. DIRTY TRACKING (SADECE DEĞİŞEN VERİLERİ YAZMA) & WEAKMAP ÖNBELLEKLİ PROXY MOTORU ---
 const dirtyUsers = new Set();
+const dirtyVersions = new Map();
+const usernameLowerMap = new Map();
+const ARRAY_MUTATORS = new Set(['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin']);
+const RAW_TARGET = Symbol('rawTarget');
+const proxyCache = new WeakMap();
+
+function bumpDirty(uKey) {
+    if (!uKey || typeof uKey !== 'string') return;
+    dirtyUsers.add(uKey);
+    dirtyVersions.set(uKey, (dirtyVersions.get(uKey) || 0) + 1);
+}
+
+function unwrapProxy(val) {
+    while (val && typeof val === 'object' && val[RAW_TARGET]) {
+        val = val[RAW_TARGET];
+    }
+    return val;
+}
 
 function markUserDirty(username) {
     if (!username || typeof username !== 'string') return;
     const uKey = findUserKey(username) || username;
-    dirtyUsers.add(uKey);
+    bumpDirty(uKey);
 }
 
 function createDeepDirtyProxy(targetObj, rootUsername) {
-    if (!targetObj || typeof targetObj !== 'object' || targetObj instanceof Date || targetObj instanceof RegExp || Buffer.isBuffer(targetObj)) return targetObj;
-    return new Proxy(targetObj, {
+    targetObj = unwrapProxy(targetObj);
+    if (!targetObj || typeof targetObj !== 'object' || targetObj instanceof Date || targetObj instanceof RegExp || Buffer.isBuffer(targetObj)) {
+        return targetObj;
+    }
+    const existing = proxyCache.get(targetObj);
+    if (existing) return existing;
+
+    const proxy = new Proxy(targetObj, {
         get(target, prop) {
+            if (prop === RAW_TARGET) return target;
             const val = target[prop];
             if (val && typeof val === 'object' && !(val instanceof Date) && !(val instanceof RegExp) && !Buffer.isBuffer(val)) {
                 return createDeepDirtyProxy(val, rootUsername);
             }
             if (typeof val === 'function') {
+                if (Array.isArray(target) && typeof prop === 'string' && ARRAY_MUTATORS.has(prop)) {
+                    return function (...args) {
+                        const cleanArgs = args.map(unwrapProxy);
+                        const res = val.apply(target, cleanArgs);
+                        bumpDirty(rootUsername);
+                        return res;
+                    };
+                }
                 return val.bind(target);
             }
             return val;
         },
         set(target, prop, value) {
-            target[prop] = value;
-            dirtyUsers.add(rootUsername);
+            const cleanVal = unwrapProxy(value);
+            if (target[prop] !== cleanVal || prop === 'length') {
+                target[prop] = cleanVal;
+                bumpDirty(rootUsername);
+            }
             return true;
         },
         deleteProperty(target, prop) {
-            delete target[prop];
-            dirtyUsers.add(rootUsername);
+            if (prop in target) {
+                delete target[prop];
+                bumpDirty(rootUsername);
+            }
             return true;
         }
     });
+
+    proxyCache.set(targetObj, proxy);
+    return proxy;
 }
 
 function createUsersProxy(rawObj = {}) {
-    return new Proxy(rawObj, {
+    rawObj = unwrapProxy(rawObj);
+    const nullProtoObj = Object.create(null);
+    for (const k of Object.keys(rawObj)) {
+        nullProtoObj[k] = rawObj[k];
+    }
+    usernameLowerMap.clear();
+    for (const k of Object.keys(nullProtoObj)) {
+        usernameLowerMap.set(k.toLowerCase().trim(), k);
+    }
+    return new Proxy(nullProtoObj, {
         get(target, prop) {
+            if (prop === RAW_TARGET) return target;
+            if (typeof prop === 'string' && !Object.prototype.hasOwnProperty.call(target, prop)) return undefined;
             const val = target[prop];
             if (val && typeof val === 'object' && typeof prop === 'string' && !(val instanceof Date)) {
                 return createDeepDirtyProxy(val, prop);
@@ -53,9 +105,11 @@ function createUsersProxy(rawObj = {}) {
             return val;
         },
         set(target, prop, value) {
-            target[prop] = value;
+            if (typeof prop === 'string' && ['__proto__', 'constructor', 'prototype'].includes(prop)) return true;
+            target[prop] = unwrapProxy(value);
             if (typeof prop === 'string') {
-                dirtyUsers.add(prop);
+                bumpDirty(prop);
+                usernameLowerMap.set(prop.toLowerCase().trim(), prop);
             }
             return true;
         },
@@ -63,6 +117,8 @@ function createUsersProxy(rawObj = {}) {
             delete target[prop];
             if (typeof prop === 'string') {
                 dirtyUsers.delete(prop);
+                dirtyVersions.delete(prop);
+                usernameLowerMap.delete(prop.toLowerCase().trim());
             }
             return true;
         }
@@ -91,22 +147,56 @@ let persistentData = {
 };
 
 let diskBackupTimer = null;
+let isAsyncFlushing = false;
+function buildSavePayload() {
+    const rawUsers = (persistentData.users && persistentData.users[RAW_TARGET]) ? persistentData.users[RAW_TARGET] : persistentData.users;
+    const persistUsers = {};
+    if (rawUsers && typeof rawUsers === 'object') {
+        for (const k of Object.keys(rawUsers)) {
+            if (rawUsers[k] && !rawUsers[k].isGuest) persistUsers[k] = rawUsers[k];
+        }
+    }
+    return {
+        users: persistUsers,
+        leaderboard: persistentData.leaderboard,
+        botanicMarketStock: persistentData.botanicMarketStock || { papatya: 20, lale: 20, gul: 20, lavanta: 20, orkide: 20, aycicegi: 20 }
+    };
+}
+
+let pendingAsyncFlush = false;
 function flushNowSync() {
     if (diskBackupTimer) {
         clearTimeout(diskBackupTimer);
         diskBackupTimer = null;
     }
     try {
-        const dataToSave = {
-            users: persistentData.users,
-            leaderboard: persistentData.leaderboard,
-            botanicMarketStock: persistentData.botanicMarketStock || { papatya: 20, lale: 20, gul: 20, lavanta: 20, orkide: 20, aycicegi: 20 }
-        };
-        const tempFile = DATA_FILE + '.tmp';
-        fs.writeFileSync(tempFile, JSON.stringify(dataToSave, null, 2), 'utf-8');
+        const tempFile = `${DATA_FILE}.sync.${process.pid}.${Date.now()}.tmp`;
+        fs.writeFileSync(tempFile, JSON.stringify(buildSavePayload(), null, 2), 'utf-8');
         fs.renameSync(tempFile, DATA_FILE);
     } catch (e) {
         console.warn('Disk backup sync hatası:', e.message);
+    }
+}
+
+async function flushAsync() {
+    if (isAsyncFlushing) {
+        pendingAsyncFlush = true;
+        return;
+    }
+    isAsyncFlushing = true;
+    try {
+        const tempFile = `${DATA_FILE}.async.${process.pid}.${Date.now()}.tmp`;
+        const serialized = JSON.stringify(buildSavePayload(), null, 2);
+        await fs.promises.writeFile(tempFile, serialized, 'utf-8');
+        await fs.promises.rename(tempFile, DATA_FILE);
+    } catch (e) {
+        console.warn('Disk backup async hatası:', e.message);
+    } finally {
+        isAsyncFlushing = false;
+        if (pendingAsyncFlush) {
+            pendingAsyncFlush = false;
+            setImmediate(() => flushAsync());
+        }
     }
 }
 
@@ -118,22 +208,30 @@ function scheduleDiskBackup(immediate = false) {
     if (diskBackupTimer) return;
     diskBackupTimer = setTimeout(() => {
         diskBackupTimer = null;
-        flushNowSync();
-    }, 400); // 1500ms'den 400ms'ye indirilerek veri kaybı riski minimize edildi
+        flushAsync();
+    }, 2500); // Ana thread'i bloklamayan asenkron disk yedeği
 }
 
-// Süreç aniden kapansa bile verileri diske kesin kaydet
+// Süreç kapanırken (process.exit) kalan önbelleği diske yaz; SIGINT/SIGTERM async MongoDB kaydı server.js tarafından yönetilir
 process.on('exit', () => flushNowSync());
-process.on('SIGINT', () => { flushNowSync(); process.exit(0); });
-process.on('SIGTERM', () => { flushNowSync(); process.exit(0); });
 
-// --- 1. KRİPTOGRAFİK ŞİFRELEME (SCRYPT İLE GÜVENLİ HASH) ---
+// --- 1. KRİPTOGRAFİK ŞİFRELEME (SCRYPT İLE GÜVENLİ HASH - ASENKRON + SENKRON) ---
 function hashPassword(password, salt) {
     if (!salt) {
         salt = crypto.randomBytes(16).toString('hex');
     }
     const hash = crypto.scryptSync(password, salt, 32).toString('hex');
     return { hash, salt };
+}
+
+function hashPasswordAsync(password, salt) {
+    return new Promise((resolve, reject) => {
+        const usedSalt = salt || crypto.randomBytes(16).toString('hex');
+        crypto.scrypt(password, usedSalt, 32, (err, derivedKey) => {
+            if (err) return reject(err);
+            resolve({ hash: derivedKey.toString('hex'), salt: usedSalt });
+        });
+    });
 }
 
 function verifyPassword(password, storedHash, salt) {
@@ -149,6 +247,22 @@ function verifyPassword(password, storedHash, salt) {
     }
 }
 
+function verifyPasswordAsync(password, storedHash, salt) {
+    if (!storedHash || !salt || typeof password !== 'string') return Promise.resolve(false);
+    return new Promise((resolve) => {
+        crypto.scrypt(password, salt, 32, (err, derivedKey) => {
+            if (err) return resolve(false);
+            try {
+                const bufB = Buffer.from(storedHash, 'hex');
+                if (derivedKey.length !== bufB.length) return resolve(false);
+                resolve(crypto.timingSafeEqual(derivedKey, bufB));
+            } catch (e) {
+                resolve(false);
+            }
+        });
+    });
+}
+
 function escapeRegex(str) {
     if (typeof str !== 'string') return '';
     return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -161,10 +275,16 @@ async function saveUserData(username, updateFields = null) {
     if (updateFields && persistentData.users[uKey]) {
         Object.assign(persistentData.users[uKey], updateFields);
     }
-    const dataToSave = updateFields || persistentData.users[uKey];
+    // Sahiplenilmemiş geçici misafir hesapları diske / MongoDB'ye yazılmaz
+    if (persistentData.users[uKey] && persistentData.users[uKey].isGuest) {
+        return;
+    }
+    const isPartial = !!updateFields;
+    const dataToSave = updateFields || (persistentData.users[uKey] ? unwrapProxy(persistentData.users[uKey]) : null);
     if (!dataToSave) return;
 
     if (mongoose.connection.readyState === 1) {
+        const versionSnapshot = dirtyVersions.get(uKey) || 0;
         try {
             const updateDoc = { ...dataToSave };
             delete updateDoc._id;
@@ -177,7 +297,10 @@ async function saveUserData(username, updateFields = null) {
                 { $set: updateDoc },
                 { upsert: true }
             );
-            dirtyUsers.delete(uKey);
+            // Kısmi güncelleme (updateFields) diğer kirli alanları silmemelidir; tam kayıtta yalnızca yazım sırasında yeni değişiklik olmadıysa temizle
+            if (!isPartial && (dirtyVersions.get(uKey) || 0) === versionSnapshot) {
+                dirtyUsers.delete(uKey);
+            }
         } catch (err) {
             console.error(`❌ [MONGODB HATA]: ${username} kullanıcısı kaydedilemedi:`, err.message);
         }
@@ -200,11 +323,13 @@ async function savePersistentData(targetUsername = null, forceAll = false) {
             // Yalnızca verisi değişen ("dirty") kullanıcıları kaydet, değişmemiş yüzlerce kullanıcıyı yazma
             const usersToSave = forceAll ? Object.keys(persistentData.users) : Array.from(dirtyUsers);
             if (usersToSave.length > 0) {
+                const versionSnapshots = new Map();
                 const bulkOps = [];
                 for (const uname of usersToSave) {
                     const uData = persistentData.users[uname];
                     if (!uData) continue;
-                    const doc = { ...uData };
+                    versionSnapshots.set(uname, dirtyVersions.get(uname) || 0);
+                    const doc = { ...unwrapProxy(uData) };
                     delete doc._id;
                     delete doc.__v;
                     doc.username = uname;
@@ -220,9 +345,25 @@ async function savePersistentData(targetUsername = null, forceAll = false) {
                 if (bulkOps.length > 0) {
                     await User.bulkWrite(bulkOps, { ordered: false });
                 }
-                for (const u of usersToSave) {
-                    dirtyUsers.delete(u);
+                for (const [u, snapVer] of versionSnapshots.entries()) {
+                    if ((dirtyVersions.get(u) || 0) === snapVer) {
+                        dirtyUsers.delete(u);
+                    }
                 }
+            }
+            // Global sistem durumunu (leaderboard & botanicMarketStock) MongoDB'de kalıcı tut
+            if (mongoose.connection.db) {
+                await mongoose.connection.db.collection('system_state').updateOne(
+                    { _id: 'global_state' },
+                    {
+                        $set: {
+                            leaderboard: persistentData.leaderboard || { billiard: {}, batak: {}, tavla: {}, okey101: {}, xox: {}, amiral: {} },
+                            botanicMarketStock: persistentData.botanicMarketStock || { papatya: 20, lale: 20, gul: 20, lavanta: 20, orkide: 20, aycicegi: 20 },
+                            updatedAt: new Date()
+                        }
+                    },
+                    { upsert: true }
+                ).catch(() => { });
             }
         } catch (err) {
             console.error('❌ [MONGODB HATA]: Toplu kayıt hatası:', err.message);
@@ -255,6 +396,13 @@ async function loadPersistentData() {
             }
             persistentData.users = createUsersProxy(rawMap);
             dirtyUsers.clear();
+            if (mongoose.connection.db) {
+                const sysDoc = await mongoose.connection.db.collection('system_state').findOne({ _id: 'global_state' }).catch(() => null);
+                if (sysDoc) {
+                    if (sysDoc.leaderboard) persistentData.leaderboard = sysDoc.leaderboard;
+                    if (sysDoc.botanicMarketStock) persistentData.botanicMarketStock = sysDoc.botanicMarketStock;
+                }
+            }
             console.log(`🍃 [MONGODB]: Kalıcı veriler MongoDB'den yüklendi (${users.length} kullanıcı).`);
             return;
         } catch (err) {
@@ -324,12 +472,26 @@ async function syncDataJsonToMongo() {
         persistentData.users = createUsersProxy(rawMap);
         dirtyUsers.clear();
 
-        // Canlı moderatör rolü güvencesi (Elyesa)
-        let elyesaKey = findUserKey('elyesa') || 'Elyesa';
-        if (persistentData.users[elyesaKey]) {
-            persistentData.users[elyesaKey].role = 'mod';
-            persistentData.users[elyesaKey].isMod = true;
-            await User.updateOne({ username: /^elyesa$/i }, { $set: { role: 'mod', isMod: true } }).catch(() => { });
+        // Global sistem durumunu (leaderboard & botanicMarketStock) MongoDB'den yükle veya ilk kurulumda aktar
+        if (mongoose.connection.db) {
+            const sysCol = mongoose.connection.db.collection('system_state');
+            const sysDoc = await sysCol.findOne({ _id: 'global_state' }).catch(() => null);
+            if (sysDoc) {
+                if (sysDoc.leaderboard) persistentData.leaderboard = sysDoc.leaderboard;
+                if (sysDoc.botanicMarketStock) persistentData.botanicMarketStock = sysDoc.botanicMarketStock;
+            } else {
+                await sysCol.updateOne(
+                    { _id: 'global_state' },
+                    {
+                        $set: {
+                            leaderboard: persistentData.leaderboard || { billiard: {}, batak: {}, tavla: {}, okey101: {}, xox: {}, amiral: {} },
+                            botanicMarketStock: persistentData.botanicMarketStock || { papatya: 20, lale: 20, gul: 20, lavanta: 20, orkide: 20, aycicegi: 20 },
+                            updatedAt: new Date()
+                        }
+                    },
+                    { upsert: true }
+                ).catch(() => { });
+            }
         }
 
         // 3. Yerel data.json dosyasını da MongoDB'deki gerçek verilerle güncelle (MongoDB öncelikli tam senkronizasyon)
@@ -343,29 +505,47 @@ async function syncDataJsonToMongo() {
 // İlk başlatma
 loadPersistentData();
 
-// --- 3.1 ADMİN KULLANICILARI VE YETKİ KONTROLÜ ---
-const ADMIN_USERS = ['yasin', 'maltoroz', 'elyesa'];
-const MOD_USERS = [];
-
-function isUserAdmin(name) {
-    if (!name || typeof name !== 'string') return false;
-    return ADMIN_USERS.includes(name.toLowerCase().trim());
+// --- 3.1 YETKİ KONTROLÜ ---
+// Yetki YALNIZCA veritabanındaki `role` alanından okunur. Kullanıcı adı listeleri ve
+// isAdmin / isMod bayrakları yetki vermez (bayraklar yalnızca role'den türetilen görüntü alanlarıdır).
+// Rol değiştirmek için MongoDB'de ilgili kullanıcının `role` alanını 'admin' | 'mod' | 'user' yapın.
+function normalizeRole(role) {
+    if (role === 'admin') return 'admin';
+    if (role === 'mod' || role === 'moderator') return 'mod';
+    return 'user';
 }
 
+function getUserRole(name) {
+    if (!name || typeof name !== 'string') return 'user';
+    const uKey = findUserKey(name.trim());
+    const u = uKey ? persistentData.users[uKey] : null;
+    return u ? normalizeRole(u.role) : 'user';
+}
+
+function isUserAdmin(name) {
+    return getUserRole(name) === 'admin';
+}
+
+// Yalnızca moderatörler için true döner (adminler için false); "admin veya mod" için isUserStaff kullanın.
 function isUserMod(name) {
-    if (!name || typeof name !== 'string') return false;
-    let lower = name.toLowerCase().trim();
-    if (MOD_USERS.includes(lower)) return true;
-    let uKey = findUserKey(name);
-    let u = uKey ? persistentData.users[uKey] : null;
-    return !!(u && (u.role === 'mod' || u.role === 'moderator' || u.isMod === true));
+    return getUserRole(name) === 'mod';
+}
+
+function isUserStaff(name) {
+    return getUserRole(name) !== 'user';
 }
 
 // --- 4. KULLANICI ARAMA & EV / ODA AYRIŞTIRICILARI ---
 function findUserKey(name) {
     if (!name || typeof name !== 'string') return null;
-    let lower = name.toLowerCase().trim();
-    return Object.keys(persistentData.users).find(k => k.toLowerCase() === lower) || null;
+    const lower = name.toLowerCase().trim();
+    const mapped = usernameLowerMap.get(lower);
+    if (mapped && Object.prototype.hasOwnProperty.call(persistentData.users, mapped)) {
+        return mapped;
+    }
+    const found = Object.keys(persistentData.users).find(k => k.toLowerCase() === lower) || null;
+    if (found) usernameLowerMap.set(lower, found);
+    return found;
 }
 
 function parseHouseRoom(roomName) {
@@ -396,17 +576,34 @@ function getFriendListData(username, playersOnline = {}) {
 }
 
 // --- 5. GÜVENLİ GİRİŞ, KAYIT VE ŞİFRE DEĞİŞTİRME (ASYNC / MONGOOSE) ---
+// Yeni şifreler (kayıt, şifre değiştirme) için alt sınır. Girişte eski kısa şifreler engellenmez,
+// yalnızca "şifreni güçlendir" uyarısı gösterilir (LEGACY_MIN_PASSWORD_LENGTH).
+const MIN_NEW_PASSWORD_LENGTH = 6;
+const LEGACY_MIN_PASSWORD_LENGTH = 3;
+
 async function loginUser(rawName, password, playersOnline = {}) {
     if (!rawName || typeof rawName !== 'string') {
         return { success: false, message: "❌ Kullanıcı adı boş olamaz!" };
     }
     const cleanName = rawName.trim();
-    if (!password || typeof password !== 'string' || password.length < 3) {
-        return { success: false, message: "❌ Şifre en az 3 karakter olmalıdır!" };
+    if (!password || typeof password !== 'string' || password.length < LEGACY_MIN_PASSWORD_LENGTH) {
+        return { success: false, message: `❌ Şifre en az ${LEGACY_MIN_PASSWORD_LENGTH} karakter olmalıdır!` };
+    }
+
+    // Çevrimiçi Çift Giriş Kontrolü: DB sorgusu veya RAM yazımı yapmadan ÖNCE engelle (pre-auth state overwrite koruması)
+    const isAlreadyOnlineEarly = Object.values(playersOnline).some(
+        p => p && p.name && p.name.toLowerCase() === cleanName.toLowerCase()
+    );
+    if (isAlreadyOnlineEarly) {
+        return {
+            success: false,
+            message: "⚠️ Bu hesap şu anda oyunda aktif! Eğer bu sizseniz diğer sekmeyi kapatın veya birkaç saniye bekleyin."
+        };
     }
 
     let uData = null;
     let existingKey = null;
+    let loadedFromMongo = false;
 
     if (mongoose.connection.readyState === 1) {
         try {
@@ -414,7 +611,7 @@ async function loginUser(rawName, password, playersOnline = {}) {
             if (dbUser) {
                 uData = dbUser.toObject ? dbUser.toObject() : dbUser;
                 existingKey = uData.username;
-                persistentData.users[existingKey] = uData;
+                loadedFromMongo = true;
             }
         } catch (e) {
             console.error('MongoDB loginUser sorgu hatası:', e.message);
@@ -435,7 +632,7 @@ async function loginUser(rawName, password, playersOnline = {}) {
         };
     }
 
-    // Çevrimiçi Çift Giriş Kontrolü (Aynı hesapla 2. giriş engeli)
+    // Çevrimiçi Çift Giriş Kontrolü (Asenkron DB sorgusu sonrası tekrar teyit)
     const isAlreadyOnline = Object.values(playersOnline).some(
         p => p && p.name && p.name.toLowerCase() === existingKey.toLowerCase()
     );
@@ -446,85 +643,49 @@ async function loginUser(rawName, password, playersOnline = {}) {
         };
     }
 
-    // Şifre Doğrulama
+    // Şifre Doğrulama (Asenkron non-blocking scrypt)
     if (uData.auth && uData.auth.hash && uData.auth.salt) {
-        const isValid = verifyPassword(password, uData.auth.hash, uData.auth.salt);
+        const isValid = await verifyPasswordAsync(password, uData.auth.hash, uData.auth.salt);
         if (!isValid) {
             return { success: false, message: "❌ Şifre hatalı!" };
         }
-        if (isUserAdmin(existingKey)) {
-            uData.role = 'admin';
-            uData.isAdmin = true;
-        } else if (isUserMod(existingKey)) {
-            uData.role = 'mod';
-            uData.isMod = true;
+        if (loadedFromMongo && !dirtyUsers.has(existingKey)) {
+            persistentData.users[existingKey] = uData;
         }
+        const proxiedUser = persistentData.users[existingKey] || uData;
+        // Görüntü bayraklarını veritabanındaki role ile eşitle (yetki vermezler; eski tutarsız kayıtları düzeltir)
+        const role = normalizeRole(proxiedUser.role);
+        if (proxiedUser.isAdmin !== (role === 'admin')) proxiedUser.isAdmin = (role === 'admin');
+        if (proxiedUser.isMod !== (role === 'mod')) proxiedUser.isMod = (role === 'mod');
         return {
             success: true,
             username: existingKey,
-            userData: uData,
-            isNew: false
+            userData: proxiedUser,
+            isNew: false,
+            weakPassword: password.length < MIN_NEW_PASSWORD_LENGTH
         };
     }
 
-    // Eski (legacy) hesap ilk girişte şifresini bağlar
-    const { hash, salt } = hashPassword(password);
-    uData.auth = { hash, salt };
-    if (isUserAdmin(existingKey)) {
-        uData.role = 'admin';
-        uData.isAdmin = true;
-    } else if (isUserMod(existingKey)) {
-        uData.role = 'mod';
-        uData.isMod = true;
-    }
-    persistentData.users[existingKey] = uData;
-    await saveUserData(existingKey, uData);
-
+    // Eski (legacy) veya şifresiz hesap koruması: Rastgele birinin hesaba şifre bağlayıp ele geçirmesini engelle
+    console.warn(`⚠️ [GÜVENLİK]: Şifresiz legacy hesaba yetkisiz giriş engellendi: ${existingKey}`);
     return {
-        success: true,
-        username: existingKey,
-        userData: uData,
-        isNew: false,
-        upgraded: true
+        success: false,
+        message: "❌ Bu hesap eski veya kilitlidir. Güvenlik nedeniyle giriş yapılamaz. Lütfen yöneticiyle iletişime geçin."
     };
 }
 
-async function registerUser(rawName, password, gender = 'male') {
-    if (!rawName || typeof rawName !== 'string') {
-        return { success: false, message: "❌ Kullanıcı adı boş olamaz!" };
-    }
-    const cleanName = rawName.trim();
-    if (cleanName.length < 2 || cleanName.length > 20) {
-        return { success: false, message: "❌ Kullanıcı adı 2-20 karakter arasında olmalıdır!" };
-    }
-    const USERNAME_REGEX = /^[a-zA-Z0-9_çÇğĞıİöÖşŞüÜ-]+( [a-zA-Z0-9_çÇğĞıİöÖşŞüÜ-]+)*$/;
-    if (!USERNAME_REGEX.test(cleanName)) {
-        return { success: false, message: "❌ Kullanıcı adı yalnızca harf, rakam, boşluk, tire ve alt çizgi içerebilir!" };
-    }
-    if (!password || typeof password !== 'string' || password.length < 3) {
-        return { success: false, message: "❌ Şifre en az 3 karakter olmalıdır!" };
-    }
+const RESERVED_PROTOTYPE_USERNAMES = new Set(['__proto__', 'constructor', 'prototype', 'tostring', 'valueof', 'hasownproperty']);
 
-    if (mongoose.connection.readyState === 1) {
-        const existing = await User.findByUsername(cleanName);
-        if (existing) {
-            return {
-                success: false,
-                message: "❌ Bu kullanıcı adı zaten alınmış! Lütfen başka bir ad seçin veya 'Giriş Yap' sekmesini kullanın."
-            };
-        }
-    } else if (findUserKey(cleanName)) {
-        return {
-            success: false,
-            message: "❌ Bu kullanıcı adı zaten alınmış! Lütfen başka bir ad seçin veya 'Giriş Yap' sekmesini kullanın."
-        };
-    }
+const ALLOWED_QUICK_SKINS = new Set(['#ffd1a4', '#f6c8a0', '#e0ac69', '#c68642', '#8d5524']);
+const ALLOWED_QUICK_HAIRS = new Set(['#1e1b18', '#4a2e1f', '#8d5524', '#d4a359', '#9f1239']);
 
+function buildStarterUserProfile(cleanName, gender, authObj, options = {}) {
     const isFem = (gender === 'female');
-    const { hash, salt } = hashPassword(password);
-
-    const newUser = {
+    const skin = (options.skinColor && ALLOWED_QUICK_SKINS.has(options.skinColor)) ? options.skinColor : '#ffd1a4';
+    const hairCol = (options.hairColor && ALLOWED_QUICK_HAIRS.has(options.hairColor)) ? options.hairColor : null;
+    return {
         username: cleanName,
+        isGuest: !!options.isGuest,
         money: 1000,
         diamonds: 0,
         level: 1,
@@ -536,10 +697,10 @@ async function registerUser(rawName, password, gender = 'male') {
             totalClaims: 0
         },
         gender: gender || 'male',
-        auth: { hash, salt },
-        role: isUserAdmin(cleanName) ? 'admin' : (isUserMod(cleanName) ? 'mod' : 'user'),
-        isAdmin: isUserAdmin(cleanName),
-        isMod: isUserMod(cleanName),
+        auth: authObj || null,
+        role: 'user',
+        isAdmin: false,
+        isMod: false,
         badgeUnlockOrder: ['resident'],
         minedRocksCount: 0,
         botanicHarvestCount: 0,
@@ -548,8 +709,9 @@ async function registerUser(rawName, password, gender = 'male') {
             model: 'karakter_2',
             hat: 'none',
             hair: isFem ? 'hair_k2_hime_cut' : 'hair_k2_fade_pompadour',
+            hairColor: hairCol,
             face: 'none',
-            skinColor: '#ffd1a4',
+            skinColor: skin,
             shirtColor: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
             color: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
             shirt: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
@@ -558,8 +720,8 @@ async function registerUser(rawName, password, gender = 'male') {
             heldItem: 'none'
         },
         inventory: isFem
-            ? ['hair_k2_hime_cut', 'hair_hair_k2_hime_cut', 'skins_#ffd1a4', 'shirts_top_k2_pastel_hoodie', 'top_k2_pastel_hoodie', 'pants_pants_k2_cargo_mini', 'pants_k2_cargo_mini', 'shoes_shoes_k2_chunky_sneaker', 'shoes_k2_chunky_sneaker', 'face_none', 'props_none']
-            : ['hair_k2_fade_pompadour', 'hair_hair_k2_fade_pompadour', 'skins_#ffd1a4', 'shirts_k2_cyber_street', 'k2_cyber_street', 'pants_pants_k2_tactical_jogger', 'pants_k2_tactical_jogger', 'shoes_shoes_k2_skate_pro', 'shoes_k2_skate_pro', 'face_none', 'props_none'],
+            ? ['hair_k2_hime_cut', 'hair_hair_k2_hime_cut', 'skins_' + skin, 'skins_#ffd1a4', 'shirts_top_k2_pastel_hoodie', 'top_k2_pastel_hoodie', 'pants_pants_k2_cargo_mini', 'pants_k2_cargo_mini', 'shoes_shoes_k2_chunky_sneaker', 'shoes_k2_chunky_sneaker', 'face_none', 'props_none']
+            : ['hair_k2_fade_pompadour', 'hair_hair_k2_fade_pompadour', 'skins_' + skin, 'skins_#ffd1a4', 'shirts_k2_cyber_street', 'k2_cyber_street', 'pants_pants_k2_tactical_jogger', 'pants_k2_tactical_jogger', 'shoes_shoes_k2_skate_pro', 'shoes_k2_skate_pro', 'face_none', 'props_none'],
         friends: [],
         friendRequests: [],
         house: null,
@@ -585,6 +747,179 @@ async function registerUser(rawName, password, gender = 'male') {
         ganyanBetsCount: 0,
         createdAt: Date.now()
     };
+}
+
+function createGuestUser(gender = 'male', playersOnline = {}, options = {}) {
+    const cleanGender = (gender === 'female') ? 'female' : 'male';
+    let guestName = '';
+    for (let attempt = 0; attempt < 40; attempt++) {
+        const num = Math.floor(1000 + Math.random() * 9000);
+        const candidate = `Misafir_${num}`;
+        const takenOnline = Object.values(playersOnline || {}).some(p => p && p.name && p.name.toLowerCase() === candidate.toLowerCase());
+        if (!findUserKey(candidate) && !takenOnline) {
+            guestName = candidate;
+            break;
+        }
+    }
+    if (!guestName) guestName = `Misafir_${Date.now().toString().slice(-5)}`;
+
+    const guestObj = buildStarterUserProfile(guestName, cleanGender, null, { ...options, isGuest: true });
+    persistentData.users[guestName] = guestObj;
+    dirtyUsers.delete(guestName);
+    return { success: true, username: guestName, userData: persistentData.users[guestName] };
+}
+
+function cleanupGuestUser(guestName) {
+    if (!guestName) return;
+    const uKey = findUserKey(guestName) || guestName;
+    if (persistentData.users[uKey] && persistentData.users[uKey].isGuest) {
+        delete persistentData.users[uKey];
+        dirtyUsers.delete(uKey);
+        dirtyVersions.delete(uKey);
+    }
+}
+
+// Sürmekte olan misafir kayıtları: aynı misafir (ya da aynı yeni ad) için ikinci istek beklerken reddedilir.
+// Kilit olmadan eşzamanlı iki istek aynı bakiyeden iki kalıcı hesap üretiyordu.
+const pendingGuestClaims = new Set();
+
+async function claimGuestAccount(oldGuestName, rawNewName, password, playersOnline = {}) {
+    const guestLock = 'misafir:' + String(oldGuestName || '').toLowerCase().trim();
+    const nameLock = 'ad:' + (typeof rawNewName === 'string' ? rawNewName.toLowerCase().trim() : '');
+    if (pendingGuestClaims.has(guestLock) || pendingGuestClaims.has(nameLock)) {
+        return { success: false, message: "⏳ Hesap kaydı zaten sürüyor, lütfen bekle." };
+    }
+    pendingGuestClaims.add(guestLock);
+    pendingGuestClaims.add(nameLock);
+    try {
+        return await claimGuestAccountLocked(oldGuestName, rawNewName, password, playersOnline);
+    } finally {
+        pendingGuestClaims.delete(guestLock);
+        pendingGuestClaims.delete(nameLock);
+    }
+}
+
+async function claimGuestAccountLocked(oldGuestName, rawNewName, password, playersOnline) {
+    const oldKey = findUserKey(oldGuestName) || oldGuestName;
+    const oldData = persistentData.users[oldKey];
+    if (!oldData || !oldData.isGuest) {
+        return { success: false, message: "❌ Aktif bir misafir oturumu bulunamadı!" };
+    }
+    if (!rawNewName || typeof rawNewName !== 'string') {
+        return { success: false, message: "❌ Yeni kullanıcı adı boş olamaz!" };
+    }
+    const cleanName = rawNewName.trim();
+    if (cleanName.length < 2 || cleanName.length > 20) {
+        return { success: false, message: "❌ Kullanıcı adı 2-20 karakter arasında olmalıdır!" };
+    }
+    if (RESERVED_PROTOTYPE_USERNAMES.has(cleanName.toLowerCase())) {
+        return { success: false, message: "❌ Bu kullanıcı adı sistem tarafından ayrılmıştır!" };
+    }
+    const USERNAME_REGEX = /^[a-zA-Z0-9_çÇğĞıİöÖşŞüÜ-]+( [a-zA-Z0-9_çÇğĞıİöÖşŞüÜ-]+)*$/;
+    if (!USERNAME_REGEX.test(cleanName)) {
+        return { success: false, message: "❌ Kullanıcı adı yalnızca harf, rakam, boşluk, tire ve alt çizgi içerebilir!" };
+    }
+    if (!password || typeof password !== 'string' || password.length < MIN_NEW_PASSWORD_LENGTH) {
+        return { success: false, message: `❌ Şifre en az ${MIN_NEW_PASSWORD_LENGTH} karakter olmalıdır!` };
+    }
+
+    // Çakışma kontrolü (MongoDB + Yerel Önbellek + Çevrimiçi Oyuncular)
+    const takenOnline = Object.values(playersOnline || {}).some(p => p && p.name && p.name.toLowerCase() === cleanName.toLowerCase());
+    if (takenOnline) {
+        return { success: false, message: "❌ Bu kullanıcı adı şu an başka bir oyuncu tarafından kullanılıyor! Farklı bir nick seç." };
+    }
+    if (mongoose.connection.readyState === 1) {
+        const existing = await User.findByUsername(cleanName);
+        if (existing) {
+            return { success: false, message: "❌ Bu kullanıcı adı zaten alınmış! Lütfen farklı bir nick seç." };
+        }
+    } else if (findUserKey(cleanName)) {
+        return { success: false, message: "❌ Bu kullanıcı adı zaten alınmış! Lütfen farklı bir nick seç." };
+    }
+
+    const { hash, salt } = await hashPasswordAsync(password);
+    // Şifre hesaplanırken ad başkası tarafından alınmış olabilir
+    if (findUserKey(cleanName)) {
+        return { success: false, message: "❌ Bu kullanıcı adı zaten alınmış! Lütfen farklı bir nick seç." };
+    }
+    const buildClaimed = (source) => {
+        const doc = JSON.parse(JSON.stringify(unwrapProxy(source)));
+        delete doc._id;
+        delete doc.__v;
+        doc.username = cleanName;
+        doc.isGuest = false;
+        doc.auth = { hash, salt };
+        doc.role = 'user';
+        doc.isAdmin = false;
+        doc.isMod = false;
+        return doc;
+    };
+    let snapshot = buildClaimed(oldData);
+
+    if (mongoose.connection.readyState === 1) {
+        try {
+            await User.create(snapshot);
+        } catch (dbErr) {
+            console.error('MongoDB claimGuestAccount hatası:', dbErr.message);
+            return { success: false, message: "❌ Hesap kaydedilirken veritabanı hatası oluştu!" };
+        }
+    }
+
+    // Veritabanı beklenirken misafirin harcadığı/kazandığı para kaybolmasın: son hali al
+    const liveGuest = persistentData.users[oldKey];
+    if (liveGuest && liveGuest.isGuest) snapshot = buildClaimed(liveGuest);
+
+    delete persistentData.users[oldKey];
+    dirtyUsers.delete(oldKey);
+    dirtyVersions.delete(oldKey);
+
+    persistentData.users[cleanName] = snapshot;
+    savePersistentData();
+
+    return {
+        success: true,
+        username: cleanName,
+        userData: persistentData.users[cleanName],
+        message: `🎉 Harika! Hesabın "${cleanName}" adıyla kalıcı olarak kaydedildi!`
+    };
+}
+
+async function registerUser(rawName, password, gender = 'male', options = {}) {
+    if (!rawName || typeof rawName !== 'string') {
+        return { success: false, message: "❌ Kullanıcı adı boş olamaz!" };
+    }
+    const cleanName = rawName.trim();
+    if (cleanName.length < 2 || cleanName.length > 20) {
+        return { success: false, message: "❌ Kullanıcı adı 2-20 karakter arasında olmalıdır!" };
+    }
+    if (RESERVED_PROTOTYPE_USERNAMES.has(cleanName.toLowerCase())) {
+        return { success: false, message: "❌ Bu kullanıcı adı sistem tarafından ayrılmıştır, lütfen başka bir ad seçin!" };
+    }
+    const USERNAME_REGEX = /^[a-zA-Z0-9_çÇğĞıİöÖşŞüÜ-]+( [a-zA-Z0-9_çÇğĞıİöÖşŞüÜ-]+)*$/;
+    if (!USERNAME_REGEX.test(cleanName)) {
+        return { success: false, message: "❌ Kullanıcı adı yalnızca harf, rakam, boşluk, tire ve alt çizgi içerebilir!" };
+    }
+    if (!password || typeof password !== 'string' || password.length < MIN_NEW_PASSWORD_LENGTH) {
+        return { success: false, message: `❌ Şifre en az ${MIN_NEW_PASSWORD_LENGTH} karakter olmalıdır!` };
+    }
+
+    if (mongoose.connection.readyState === 1) {
+        const existing = await User.findByUsername(cleanName);
+        if (existing) {
+            return {
+                success: false,
+                message: "❌ Bu kullanıcı adı zaten alınmış! Lütfen başka bir ad seçin veya 'Giriş Yap' sekmesini kullanın."
+            };
+        }
+    } else if (findUserKey(cleanName)) {
+        return {
+            success: false,
+            message: "❌ Bu kullanıcı adı zaten alınmış! Lütfen başka bir ad seçin veya 'Giriş Yap' sekmesini kullanın."
+        };
+    }
+
+    const { hash, salt } = await hashPasswordAsync(password);
+    const newUser = buildStarterUserProfile(cleanName, gender, { hash, salt }, { ...options, isGuest: false });
 
     if (mongoose.connection.readyState === 1) {
         try {
@@ -600,13 +935,14 @@ async function registerUser(rawName, password, gender = 'male') {
     return {
         success: true,
         username: cleanName,
-        userData: newUser,
+        userData: persistentData.users[cleanName],
         isNew: true
     };
 }
 
 async function changeUserPassword(username, oldPassword, newPassword) {
-    if (!username || !oldPassword || !newPassword) {
+    if (!username || !oldPassword || !newPassword ||
+        typeof username !== 'string' || typeof oldPassword !== 'string' || typeof newPassword !== 'string') {
         return { success: false, message: "❌ Lütfen tüm şifre alanlarını doldurun!" };
     }
     const cleanName = username.trim();
@@ -634,20 +970,20 @@ async function changeUserPassword(username, oldPassword, newPassword) {
         return { success: false, message: "❌ Hesabın şifresi doğrulanamadı!" };
     }
 
-    const isOldValid = verifyPassword(oldPassword, uData.auth.hash, uData.auth.salt);
+    const isOldValid = await verifyPasswordAsync(oldPassword, uData.auth.hash, uData.auth.salt);
     if (!isOldValid) {
         return { success: false, message: "❌ Mevcut eski şifrenizi yanlış girdiniz!" };
     }
 
-    if (newPassword.length < 3) {
-        return { success: false, message: "❌ Yeni şifre en az 3 karakter olmalıdır!" };
+    if (newPassword.length < MIN_NEW_PASSWORD_LENGTH) {
+        return { success: false, message: `❌ Yeni şifre en az ${MIN_NEW_PASSWORD_LENGTH} karakter olmalıdır!` };
     }
 
     if (oldPassword === newPassword) {
         return { success: false, message: "❌ Yeni şifre eski şifrenizle aynı olamaz!" };
     }
 
-    const { hash, salt } = hashPassword(newPassword);
+    const { hash, salt } = await hashPasswordAsync(newPassword);
     uData.auth = { hash, salt };
 
     if (persistentData.users[uKey]) {
@@ -763,9 +1099,80 @@ async function recordQuestProgress(username, questId, amount = 1) {
     if (quest.current < quest.target) {
         quest.current = Math.min(quest.target, quest.current + amount);
         await saveUserData(uKey, { dailyQuests: uData.dailyQuests });
+
+        // Paket C2: Görev ilerlediği an oyuncunun ekranındaki Aktif Görev Hapını anında güncelle!
+        try {
+            if (serverContext.players && serverContext.io && serverContext.io.sockets && serverContext.io.sockets.sockets) {
+                for (const sId in serverContext.players) {
+                    const p = serverContext.players[sId];
+                    if (p && p.name && p.name.toLowerCase() === uKey.toLowerCase()) {
+                        const sock = serverContext.io.sockets.sockets.get(sId);
+                        if (sock) sock.emit('dailyQuestsData', uData.dailyQuests.quests);
+                        break;
+                    }
+                }
+            }
+        } catch (_) {}
+
         return quest;
     }
     return null;
+}
+
+const ONBOARDING_REWARD_TL = 250;
+
+const ONBOARDING_STEP_KEYS = ['greet', 'style', 'explore'];
+
+function readOnboardingSteps(uData) {
+    const saved = (uData && uData.onboardingSteps) || {};
+    return Object.fromEntries(ONBOARDING_STEP_KEYS.map(k => [k, saved[k] === true]));
+}
+
+// Rehber adımını sunucuda işaretler. greet ve explore gerçek sohbet/oda olaylarından,
+// style istemcinin dolabı açtığını bildirmesinden gelir (dolap sunucuya istek göndermez).
+function markOnboardingStep(username, step) {
+    if (!ONBOARDING_STEP_KEYS.includes(step)) return false;
+    const uKey = findUserKey(username);
+    const uData = uKey ? persistentData.users[uKey] : null;
+    if (!uData || uData.onboardingClaimed) return false;
+    const steps = readOnboardingSteps(uData);
+    if (steps[step]) return false;
+    steps[step] = true;
+    uData.onboardingSteps = steps;
+    return true;
+}
+
+function getOnboardingStatus(username) {
+    const uKey = findUserKey(username) || username;
+    const uData = persistentData.users[uKey];
+    return {
+        claimed: !!(uData && uData.onboardingClaimed),
+        reward: ONBOARDING_REWARD_TL,
+        steps: readOnboardingSteps(uData)
+    };
+}
+
+async function claimOnboardingReward(username) {
+    const uKey = findUserKey(username) || username;
+    const uData = persistentData.users[uKey];
+    if (!uData) return { success: false, msg: "Kullanıcı bulunamadı!" };
+    if (uData.onboardingClaimed) {
+        return { success: false, alreadyClaimed: true, msg: "Hoş geldin ödülünü zaten aldın!" };
+    }
+    const steps = readOnboardingSteps(uData);
+    if (!ONBOARDING_STEP_KEYS.every(k => steps[k])) {
+        return { success: false, steps, msg: "Önce hoş geldin adımlarını tamamlamalısın!" };
+    }
+    uData.onboardingClaimed = true;
+    const curMoney = Number.isFinite(Number(uData.money)) ? Number(uData.money) : 0;
+    uData.money = curMoney + ONBOARDING_REWARD_TL;
+    await saveUserData(uKey, { money: uData.money, onboardingClaimed: true });
+    return {
+        success: true,
+        reward: ONBOARDING_REWARD_TL,
+        newMoney: uData.money,
+        msg: `🎉 Hoş geldin rehberi tamamlandı! +${ONBOARDING_REWARD_TL} TL hesabına eklendi!`
+    };
 }
 
 async function claimQuestReward(username, questId) {
@@ -780,7 +1187,8 @@ async function claimQuestReward(username, questId) {
     if (quest.claimed) return { success: false, msg: "Bu görevin ödülünü zaten aldınız!" };
 
     quest.claimed = true;
-    uData.money = (uData.money || 100) + quest.reward;
+    const curMoney = Number.isFinite(Number(uData.money)) ? Number(uData.money) : 0;
+    uData.money = curMoney + quest.reward;
     await saveUserData(uKey, { money: uData.money, dailyQuests: uData.dailyQuests });
 
     return {
@@ -1181,6 +1589,7 @@ function recordGamePlayed(username, gameKey, countMultiplier = 1) {
 module.exports = {
     dirtyUsers,
     markUserDirty,
+    serverContext,
     recordGamePlayed,
     setServerContext,
     checkAndAwardBadgeLevelUp,
@@ -1201,7 +1610,11 @@ module.exports = {
     getFriendListData,
     loginUser,
     registerUser,
+    createGuestUser,
+    cleanupGuestUser,
+    claimGuestAccount,
     changeUserPassword,
+    MIN_NEW_PASSWORD_LENGTH,
     authenticateOrRegister,
     hashPassword,
     verifyPassword,
@@ -1211,9 +1624,13 @@ module.exports = {
     getUserDailyQuests,
     recordQuestProgress,
     claimQuestReward,
+    getOnboardingStatus,
+    markOnboardingStep,
+    claimOnboardingReward,
     isUserAdmin,
-    ADMIN_USERS,
     isUserMod,
-    MOD_USERS,
+    isUserStaff,
+    getUserRole,
+    normalizeRole,
     escapeRegex
 };

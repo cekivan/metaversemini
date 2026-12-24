@@ -579,9 +579,8 @@ function handleDisconnect(ownerId) {
                 reason: 'Oyuncu ayrıldı'
             });
         }
-        // Eğer petin/korumanın süresi henüz bitmediyse veya kalıcıysa aktif hafızada tut,
-        // sadece socket bağlantısını sıfırla; oyuncu tekrar bağlandığında petini geri alır!
-        if (pet.isPermanent || (pet.expiresAt && pet.expiresAt > now)) {
+        // Süreli petin süresi dolmadıysa hafızada tut; kalıcı VIP petler zaten oyuncu tekrar giriş yaptığında DB'den yeniden doğurulur (RAM sızıntısı önlenir)
+        if (!pet.isPermanent && pet.expiresAt && pet.expiresAt > now) {
             pet.ownerId = null;
         } else {
             delete activeCompanionPets[pet.id];

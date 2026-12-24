@@ -614,12 +614,24 @@
             ctx.restore();
         }
 
-        static drawStreetwearTorso(ctx, y, teeColor, teeAccent, isCyberTee, facing, isFemale, breathScaleX = 1.0, isGraffitiTee = false, isDress = false, isK2CyberDress = false, isK2GothDress = false, isK2CyberCrop = false, isK2GrungeOversize = false, isK2PastelHoodie = false, skinColor = '#ffd1a4', isK2Tuxedo = false, isK2Overcoat = false, isK2ScarletGala = false, isK2KpopRebel = false, isK2TechwearBomber = false, isK2CyberChic = false, isK2Y2KCrop = false, isK2BoxyTee = false, isK2CorsetBustier = false, isK2AsymmCutout = false, isK2CatCostume = false, isK2UrbanHoodie = false) {
+        static drawStreetwearTorso(ctx, y, teeColor, teeAccent, isCyberTee, facing, isFemale, breathScaleX = 1.0, isGraffitiTee = false, isDress = false, isK2CyberDress = false, isK2GothDress = false, isK2CyberCrop = false, isK2GrungeOversize = false, isK2PastelHoodie = false, skinColor = '#ffd1a4', isK2Tuxedo = false, isK2Overcoat = false, isK2ScarletGala = false, isK2KpopRebel = false, isK2TechwearBomber = false, isK2CyberChic = false, isK2Y2KCrop = false, isK2BoxyTee = false, isK2CorsetBustier = false, isK2AsymmCutout = false, isK2CatCostume = false, isK2UrbanHoodie = false, isMirrored = false) {
             ctx.save();
             ctx.translate(0, y);
             if (breathScaleX !== 1.0) {
                 ctx.scale(breathScaleX, 1.0);
             }
+            // Sol yönler (↖, ←, ↙) ctx.scale(-1, 1) ile aynalandığından sırt/göğüs yazılarının ters (S0) çıkmasını önler
+            const drawUprightText = (text, tx, ty) => {
+                if (isMirrored) {
+                    ctx.save();
+                    ctx.translate(tx, ty);
+                    ctx.scale(-1, 1);
+                    ctx.fillText(text, 0, 0);
+                    ctx.restore();
+                } else {
+                    ctx.fillText(text, tx, ty);
+                }
+            };
             const isK2ReflectorVest = (typeof teeColor === 'string' && (teeColor.includes('vest_reflector_')));
             if (isK2ReflectorVest) {
                 ctx.fillStyle = "#334155"; // Kömür Antrasit İş Gömleği
@@ -807,14 +819,14 @@
                         ctx.fillStyle = "#38bdf8";
                         ctx.font = "bold 6px sans-serif";
                         ctx.textAlign = "center";
-                        ctx.fillText("02", 1.8, 2.0);
+                        drawUprightText("02", 1.8, 2.0);
                     } else if (isGraffitiTee) {
                         ctx.fillStyle = "#22c55e";
                         ctx.fillRect(-2.5, -4.0, 8.5, 2.0);
                         ctx.fillStyle = "#ec4899";
                         ctx.font = "bold 5px sans-serif";
                         ctx.textAlign = "center";
-                        ctx.fillText("SK8", 1.8, 1.5);
+                        drawUprightText("SK8", 1.8, 1.5);
                         ctx.fillStyle = "#facc15";
                         ctx.beginPath(); ctx.arc(4.5, 0.5, 0.8, 0, Math.PI * 2); ctx.fill();
                     } else if (isK2CyberCrop) {
@@ -1292,7 +1304,7 @@
                         ctx.fillStyle = "#ffffff";
                         ctx.font = "bold 4px sans-serif";
                         ctx.textAlign = "center";
-                        ctx.fillText("SK8", 3.8, -2.0);
+                        drawUprightText("SK8", 3.8, -2.0);
 
                         // Sprey damlacıkları (Bağımsız damlacıklar)
                         ctx.fillStyle = "#ec4899";
@@ -1480,7 +1492,7 @@
                     ctx.fillStyle = "rgba(249, 115, 22, 0.85)";
                     ctx.font = "bold 4.5px sans-serif";
                     ctx.textAlign = "center";
-                    ctx.fillText("TK-02", 0, -3.2);
+                    drawUprightText("TK-02", 0, -3.2);
                 }
 
             } else if (isK2CyberChic) {

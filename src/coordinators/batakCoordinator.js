@@ -8,7 +8,7 @@ const { activeGames } = require('./gameState');
 const batakAfkTimers = {};
 
 function startBatakAfkTimer(game, io, players) {
-    if (!game || game.gameOver || game.waitingTrickClear) return;
+    if (!game || game.gameOver || game.setEnded || game.waitingTrickClear || activeGames[game.tableId] !== game) return;
     let gid = game.tableId;
     if (batakAfkTimers[gid]) {
         clearTimeout(batakAfkTimers[gid]);
@@ -25,7 +25,8 @@ function startBatakAfkTimer(game, io, players) {
 }
 
 function makeBatakAiMove(game, pid, isBot, io, players) {
-    if (!game || game.gameOver || game.waitingTrickClear) return;
+    if (!game || game.gameOver || game.setEnded || game.waitingTrickClear || activeGames[game.tableId] !== game) return;
+    if (game.players[game.turnIndex] !== pid) return;
     let engine = game.isBatak4 ? batak4Engine : batakEngine;
 
     if (game.phase === 'ihale') {
@@ -95,8 +96,10 @@ function handleBatakCardPlayed(game, engine, result, io, players) {
         }
 
         setTimeout(() => {
+            if (activeGames[game.tableId] !== game) return; // Masa bu arada kapandı
             game.tableCards = [];
             game.waitingTrickClear = false;
+            if (result.roundEnded) game.roundTransition = true; // Yeni el dağıtılana dek el bozma vb. kapalı
 
             if (result.roundEnded) {
                 // 1. Bu elde alınan net puanları hesapla
@@ -163,6 +166,7 @@ function handleBatakCardPlayed(game, engine, result, io, players) {
                     if (game.spectators) game.spectators.forEach(sid => io.to(sid).emit('systemMessage', roundMsg));
 
                     setTimeout(() => {
+                        if (activeGames[game.tableId] !== game) return; // Masa bu arada kapandı
                         let oldScores = game.scores;
                         let nextRound = (game.roundNumber || 1) + 1;
 
@@ -207,6 +211,7 @@ function handleBatakCardPlayed(game, engine, result, io, players) {
                         if (game.spectators) game.spectators.forEach(sid => io.to(sid).emit('systemMessage', tieMsg));
 
                         setTimeout(() => {
+                            if (activeGames[game.tableId] !== game) return; // Masa bu arada kapandı
                             let oldScores = game.scores;
                             let nextRound = (game.roundNumber || 1) + 1;
 
@@ -348,7 +353,7 @@ function finalizeBatakSet(game, engine, io, players) {
 }
 
 function handleBatakVoteRematch(game, pid, vote, io, players) {
-    if (!game || !game.setEnded) return;
+    if (!game || !game.setEnded || activeGames[game.tableId] !== game || !game.players.includes(pid)) return;
     if (!game.rematchVotes) game.rematchVotes = {};
     game.rematchVotes[pid] = !!vote;
 
@@ -405,12 +410,13 @@ function handleBatakVoteRematch(game, pid, vote, io, players) {
                     let uKey = dataManager.findUserKey(uName) || uName;
                     let uData = dataManager.persistentData.users[uKey];
                     if (uData) {
-                        uData.money = Math.max(0, (uData.money || 0) - bet);
+                        const curM = Number.isFinite(Number(uData.money)) ? Number(uData.money) : 0;
+                        uData.money = Math.max(0, curM - bet);
                         players[p].money = uData.money;
                         io.to(p).emit('moneyUpdate', players[p].money);
+                        newPot += bet;
                     }
                 }
-                newPot += bet;
             });
             dataManager.savePersistentData();
             game.pot = newPot;
@@ -539,6 +545,11 @@ function sendBatakUpdate(game, io, players) {
 }
 
 function executeVoidHandBatak(game, io, players) {
+    if (!game || game.waitingTrickClear || game.roundTransition || game.setEnded || activeGames[game.tableId] !== game) {
+        // Oylama sürerken el kendiliğinden bitti: yeni el zaten dağıtılacak
+        if (game && game.players) game.players.forEach(pid => io.to(pid).emit('systemMessage', 'ℹ️ El bu sırada tamamlandığı için el bozma uygulanmadı.'));
+        return;
+    }
     if (batakAfkTimers[game.tableId]) {
         clearTimeout(batakAfkTimers[game.tableId]);
         delete batakAfkTimers[game.tableId];

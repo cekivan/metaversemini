@@ -131,8 +131,9 @@ function registerDailyRewardHandlers(io, socket, players, helpers) {
 
     // 2. Ödülü Talep Etme
     socket.on('dailyReward:claim', async (data) => {
-        if (!players[socket.id]) return;
-        if (!checkRateLimit(socket, 'dailyRewardClaim', 3, 2000)) return;
+        try {
+            if (!players[socket.id]) return;
+            if (!checkRateLimit(socket, 'dailyRewardClaim', 3, 2000)) return;
 
         const username = players[socket.id].name || players[socket.id].username;
         if (!username) return;
@@ -224,7 +225,11 @@ function registerDailyRewardHandlers(io, socket, players, helpers) {
             today
         });
 
-        socket.emit('systemMessage', `🎁 TEBRİKLER! ${targetDay}. Gün Ödülünüzü aldınız: +${rewardMoney.toLocaleString('tr-TR')} TL & +${rewardDiamonds} Elmas!`);
+            socket.emit('systemMessage', `🎁 TEBRİKLER! ${targetDay}. Gün Ödülünüzü aldınız: +${rewardMoney.toLocaleString('tr-TR')} TL & +${rewardDiamonds} Elmas!`);
+        } catch (err) {
+            console.error('[DailyReward] dailyReward:claim hatası:', err);
+            socket.emit('dailyReward:error', { message: 'Ödül talep edilirken bir hata oluştu.' });
+        }
     });
 }
 

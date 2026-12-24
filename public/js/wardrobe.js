@@ -441,7 +441,7 @@ const WARDROBE_CATALOG = {
         { id: 'bayrak_fb', name: 'Fenerbahçe Taraftar Bayrağı', cost: 250, icon: '🚩', model: 'all', description: 'Sarı-lacivert çubuklu dalgalanan Fenerbahçe bayrağı' },
         { id: 'bayrak_bjk', name: 'Beşiktaş Taraftar Bayrağı', cost: 250, icon: '🚩', model: 'all', description: 'Siyah-beyaz kartal armalı dalgalanan Beşiktaş bayrağı' },
         { id: 'bayrak_ts', name: 'Trabzonspor Taraftar Bayrağı', cost: 250, icon: '🚩', model: 'all', description: 'Bordo-mavi çubuklu dalgalanan Trabzonspor bayrağı' },
-        { id: 'zeus_yildirimi', name: "Zeus'un İlahi Yıldırımı", cost: 5000, icon: '⚡', model: 'all', description: 'Eldeyken elektrik enerjisi dönen kudretli Olimpos mızrağı. Günde 3 kez istediğiniz oyuncunun üstüne yıldırımı çarptırıp 30 saniye kül edebilirsiniz!' }
+        { id: 'zeus_yildirimi', name: "Zeus'un İlahi Yıldırımı", cost: 5000, icon: '⚡', model: 'all', description: 'Eldeyken elektrik enerjisi dönen kudretli Olimpos mızrağı. Sahip olduğunuz adet kadar istediğiniz oyuncunun üstüne yıldırımı çarptırıp 30 saniye kül edebilirsiniz!' }
     ],
     costumes: [
         { id: 'costume_zombie_1', name: 'Yürüyen Zombi', cost: 4000, icon: '🧟', model: 'all', description: 'Craftpix zombi sprite seti; beklerken ve yürürken animasyonlu.' },
@@ -946,12 +946,16 @@ function openWardrobe() {
     }
 
     const _prevLoop = (typeof avatarPreviewLoop === 'function') ? avatarPreviewLoop : (typeof window.avatarPreviewLoop === 'function' ? window.avatarPreviewLoop : null);
-    if (_prevLoop) requestAnimationFrame(_prevLoop);
+    if (_prevLoop) {
+        if (typeof window.stopAvatarPreviewLoop === 'function') window.stopAvatarPreviewLoop();
+        window._avatarPreviewRafId = requestAnimationFrame(_prevLoop);
+    }
 }
 
 function closeWardrobe() {
     isWardrobeOpen = false;
     window.isWardrobeOpen = false;
+    if (typeof window.stopAvatarPreviewLoop === 'function') window.stopAvatarPreviewLoop();
     previewAvatar = { ...myAvatar };
     window.previewAvatar = previewAvatar;
     const modal = document.getElementById('wardrobeModal');
@@ -1979,7 +1983,7 @@ function saveCurrentSkinSet() {
     let setName = (mySkinSets && mySkinSets[slot] && mySkinSets[slot].name) || defaultNames[slot] || ('Set ' + slot);
 
     let setPayload = {
-        model: 'classic_2',
+        model: avToSave.model || (myAvatar && myAvatar.model) || 'karakter_2',
         hat: avToSave.hat || 'bere',
         hair: avToSave.hair || 'none',
         face: avToSave.face || 'none',
@@ -2090,17 +2094,6 @@ socket.on('loginSuccess', (data) => {
     if (data && data.skinSets) {
         mySkinSets = { ...mySkinSets, ...data.skinSets };
         window.mySkinSets = mySkinSets;
-        updateSkinSetsUI();
-    }
-});
-
-socket.on('skinSetsUpdate', (data) => {
-    if (data && data.skinSets) {
-        mySkinSets = data.skinSets;
-        window.mySkinSets = mySkinSets;
-        if (data.activeSlot !== undefined) {
-            currentSkinSlot = data.activeSlot;
-        }
         updateSkinSetsUI();
     }
 });

@@ -206,11 +206,17 @@ function rollDice(gameData, playerId) {
 }
 
 function makeMove(gameData, playerId, fromPoint, toPoint, usedDie, options = {}) {
+    if (!gameData || gameData.gameOver) return false;
     let color = gameData.playerColors[playerId];
     if (!color || gameData.players[gameData.turnIndex] !== playerId || !gameData.hasRolled) return false;
 
     let dieIndex = gameData.remainingMoves.indexOf(usedDie);
     if (dieIndex === -1) return false;
+
+    // Sunucu otoriteli tam Tavla kural doğrulaması (kırık taş önceliği, kapalı kapı, toplama şartı, hedef sınırları)
+    const validMoves = getValidMovesForPoint(gameData, playerId, fromPoint);
+    const isLegal = validMoves.some(m => m.die === usedDie && m.target === toPoint);
+    if (!isLegal) return false;
 
     let opp = color === 'white' ? 'black' : 'white';
     let wasHit = false;

@@ -713,12 +713,17 @@
     }
     window.leaveChessGame = leaveChessGame;
 
-    // Modal Sürükleme Mantığı
-    window.addEventListener('DOMContentLoaded', () => {
+    // Modal Sürükleme Mantığı (Lazy load ile DOMContentLoaded sonrası yüklenirse de hemen çalışır)
+    function initChessDraggable() {
         const header = document.getElementById('chessModalHeader');
         const modal = document.getElementById('chessModalContent');
         if (header && modal && typeof makeModalDraggable === 'function') {
             makeModalDraggable(modal, header);
         }
-    });
+    }
+    if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', initChessDraggable);
+    } else {
+        initChessDraggable();
+    }
 })();

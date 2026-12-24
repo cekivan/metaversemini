@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Karakter 4C — Claude'un Kendi Tasarımı (K4C vs K3C vs K2)</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at top, #2a1d17 0%, #120c09 78%);
+            color: #f5ede6;
+            min-height: 100vh;
+            padding: 16px 20px 26px;
+        }
+        .header { text-align: center; margin-bottom: 14px; }
+        .header h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+        .header h1 span { color: #e8916f; }
+        .header p { font-size: 12.5px; color: #b9a89b; margin-top: 4px; }
+        .controls {
+            max-width: 1240px; margin: 0 auto 14px;
+            background: rgba(32, 22, 17, 0.88); border: 1px solid rgba(217, 119, 87, 0.28);
+            border-radius: 14px; padding: 12px 14px;
+            display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: center;
+        }
+        .ctrl-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .ctrl-label { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #b9a89b; margin-right: 2px; }
+        select, button {
+            background: #33241c; color: #f5ede6; border: 1px solid #5a4134; border-radius: 8px;
+            padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+        }
+        select { padding: 5px 8px; }
+        button:hover { background: #4a3328; border-color: #8a6450; }
+        button.active { background: linear-gradient(135deg, #e8916f, #c4613f); border-color: #f5c2ab; color: #fff; box-shadow: 0 0 12px rgba(217, 119, 87, 0.4); }
+        button.dir-btn.active { background: linear-gradient(135deg, #f2e3cf, #d9b894); border-color: #fff4e6; color: #2a1d17; }
+        button.toggle-on { background: linear-gradient(135deg, #6f9a7a, #4d7a5a); border-color: #b5d6bd; color: #fff; }
+        .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); padding: 0; }
+        .swatch.active { border-color: #f5c2ab; transform: scale(1.12); box-shadow: 0 0 8px rgba(232, 145, 111, 0.75); }
+        .range-wrap { display: inline-flex; align-items: center; gap: 5px; background: #261a14; border: 1px solid #4c3529; border-radius: 8px; padding: 3px 8px; font-size: 11px; color: #e2d5ca; }
+        .range-wrap input[type="range"] { width: 68px; accent-color: #e8916f; cursor: pointer; }
+        .range-val { font-variant-numeric: tabular-nums; font-weight: 800; color: #f5c2ab; min-width: 30px; text-align: right; }
+        .controls-sub { margin-top: -6px; border-color: rgba(56, 189, 248, 0.28); }
+        .stage-grid { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 16px; }
+        @media (max-width: 1000px) { .stage-grid { grid-template-columns: 1fr; } }
+        .card { background: #1c1410; border-radius: 16px; border: 1px solid rgba(185, 168, 155, 0.22); overflow: hidden; box-shadow: 0 16px 38px rgba(0, 0, 0, 0.45); }
+        .card.main { border-color: rgba(232, 145, 111, 0.65); box-shadow: 0 16px 38px rgba(217, 119, 87, 0.18); }
+        .card-head { padding: 11px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(185, 168, 155, 0.14); }
+        .card.main .card-head { background: rgba(217, 119, 87, 0.14); }
+        .card.ref .card-head { background: rgba(120, 100, 90, 0.12); }
+        .card-title { font-size: 14.5px; font-weight: 800; }
+        .badge { font-size: 10.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.4px; }
+        .main .badge { background: rgba(232, 145, 111, 0.22); color: #f5c2ab; border: 1px solid rgba(232, 145, 111, 0.55); }
+        .ref .badge { background: rgba(185, 168, 155, 0.18); color: #d6c8bd; border: 1px solid rgba(185, 168, 155, 0.35); }
+        .canvas-wrap { position: relative; background: #e9dcc6; }
+        canvas { display: block; width: 100%; height: 340px; }
+        #cvGrid { height: 210px; }
+        .hud-pill { position: absolute; left: 12px; bottom: 10px; background: rgba(28, 20, 16, 0.84); color: #f5ede6; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(185, 168, 155, 0.25); }
+        .grid-card { max-width: 1240px; margin: 16px auto 0; }
+        .map-card { max-width: 1240px; margin: 16px auto 0; }
+        .map-card .card-head { flex-wrap: wrap; gap: 8px; }
+        .map-ctrls { display: flex; gap: 6px; flex-wrap: wrap; }
+        .map-wrap { overflow-x: auto; background: #0e0a08; padding: 10px 0; }
+        #cvMap { width: 1000px; height: 625px; margin: 0 auto; }
+        .map-note { font-size: 11.5px; color: #cbbcae; padding: 8px 16px 12px; line-height: 1.6; }
+        .notes { max-width: 1240px; margin: 14px auto 0; font-size: 12px; color: #e2d5ca; line-height: 1.7;
+            background: rgba(32, 22, 17, 0.88); border: 1px solid rgba(217, 119, 87, 0.28); border-radius: 14px; padding: 12px 16px; }
+        .notes b { color: #f5c2ab; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Karakter 4C — <span>Claude'un kendi tasarımı</span></h1>
+        <p>K4C sıfırdan yazıldı: K2, K3 ya da K3C kodu kullanmıyor. Ortada K3C, sağda K2 ölçek için duruyor. Ayak noktası ve ölçek oyundakiyle aynı.</p>
+    </div>
+
+    <div class="controls">
+        <div class="ctrl-group">
+            <span class="ctrl-label">Cinsiyet</span>
+            <button id="gMale" class="active" onclick="setGender('male')">Erkek</button>
+            <button id="gFemale" onclick="setGender('female')">Kadın</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Ten</span>
+            <button class="swatch" data-skin="#ffe3cc" style="background:#ffe3cc" onclick="setSkin('#ffe3cc', this)" title="Çok Açık"></button>
+            <button class="swatch active" data-skin="#f6c8a0" style="background:#f6c8a0" onclick="setSkin('#f6c8a0', this)" title="Şeftali"></button>
+            <button class="swatch" data-skin="#f1c27d" style="background:#f1c27d" onclick="setSkin('#f1c27d', this)" title="Buğday"></button>
+            <button class="swatch" data-skin="#d2996c" style="background:#d2996c" onclick="setSkin('#d2996c', this)" title="Bronz"></button>
+            <button class="swatch" data-skin="#8d5524" style="background:#8d5524" onclick="setSkin('#8d5524', this)" title="Esmer"></button>
+            <button class="swatch" data-skin="#5c3a1e" style="background:#5c3a1e" onclick="setSkin('#5c3a1e', this)" title="Koyu"></button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Göz</span>
+            <button class="swatch active" data-eye="#6b4423" style="background:#6b4423" onclick="setEye('#6b4423', this)" title="Kahve"></button>
+            <button class="swatch" data-eye="#8a6a2e" style="background:#8a6a2e" onclick="setEye('#8a6a2e', this)" title="Ela"></button>
+            <button class="swatch" data-eye="#3f7a4a" style="background:#3f7a4a" onclick="setEye('#3f7a4a', this)" title="Yeşil"></button>
+            <button class="swatch" data-eye="#3a6ea5" style="background:#3a6ea5" onclick="setEye('#3a6ea5', this)" title="Mavi"></button>
+            <button class="swatch" data-eye="#6b7280" style="background:#6b7280" onclick="setEye('#6b7280', this)" title="Gri"></button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">İfade</span>
+            <select id="exprSelect" onchange="expression = this.value">
+                <option value="">Nötr</option>
+                <option value="mutlu">😄 Mutlu</option>
+                <option value="saskin">😮 Şaşkın</option>
+                <option value="kizgin">😠 Kızgın</option>
+                <option value="uzgun">😢 Üzgün</option>
+                <option value="goz_kirp">😉 Göz Kırp</option>
+            </select>
+            <button id="btnTalk" onclick="toggleTalk()">Konuş: KAPALI</button>
+            <button id="btnLook" onclick="toggleLook()">Bakış: fareyi takip KAPALI</button>
+            <button id="btnBasewear" class="toggle-on" onclick="toggleBasewear()">İçlik: AÇIK</button>
+            <button id="btnAnchors" onclick="toggleAnchors()">Çapalar: KAPALI</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Saç (evrensel &amp; eşya)</span>
+            <select id="hairSelect" onchange="hair = this.value">
+                <option value="">Kel (taban)</option>
+                <optgroup label="Evrensel Saç (Oransal / Yeni)">
+                    <option value="hair_fade_quiff" selected>Modern Fade &amp; Tepe</option>
+                    <option value="hair_wolf_messy">Katlı Wolf Cut</option>
+                    <option value="hair_long_waves">Uzun Dalgalı</option>
+                </optgroup>
+                <optgroup label="Eski K4C Kalıp Saçları">
+                    <option value="k4c_hair_swoop">Kısa Dalga</option>
+                    <option value="k4c_hair_bob">Küt Kesim</option>
+                    <option value="k4c_hair_pony">At Kuyruğu</option>
+                </optgroup>
+            </select>
+            <button class="swatch" data-hair="" style="background:conic-gradient(#4a2e1f 0 33%, #2b211c 0 66%, #b8462e 0)" onclick="setHairColor('', this)" title="Stilin kendi rengi"></button>
+            <button class="swatch" data-hair="#2b211c" style="background:#2b211c" onclick="setHairColor('#2b211c', this)" title="Siyah"></button>
+            <button class="swatch" data-hair="#6b3f22" style="background:#6b3f22" onclick="setHairColor('#6b3f22', this)" title="Kestane"></button>
+            <button class="swatch" data-hair="#d9a85b" style="background:#d9a85b" onclick="setHairColor('#d9a85b', this)" title="Sarı"></button>
+            <button class="swatch" data-hair="#b8462e" style="background:#b8462e" onclick="setHairColor('#b8462e', this)" title="Kızıl"></button>
+            <button class="swatch" data-hair="#7b8bd6" style="background:#7b8bd6" onclick="setHairColor('#7b8bd6', this)" title="Lila"></button>
+            <button id="btnHat" onclick="toggleHat()">Bere: YOK</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Mod</span>
+            <button id="mWalk" onclick="setMode('walk')">Yürü</button>
+            <button id="mSprint" onclick="setMode('sprint')">Koş</button>
+            <button id="mSit" onclick="setMode('sit')">Bankta Otur</button>
+            <button id="mFloor" onclick="setMode('floor')">Yerde Otur</button>
+            <button id="mIdle" class="active" onclick="setMode('idle')">Dur</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Hareket</span>
+            <button id="mWave" onclick="setMode('wave')">👋 El Salla</button>
+            <button id="mClap" onclick="setMode('clap')">👏 Alkış</button>
+            <button id="mDance" onclick="setMode('dance')">💃 Dans</button>
+            <button id="mAfk" onclick="setMode('afk')">💤 AFK</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Hız</span>
+            <button id="spNormal" class="active" onclick="setSpeed(1.0)">1.0x</button>
+            <button id="spSlow" onclick="setSpeed(0.35)">0.35x Ağır</button>
+            <button id="spPause" onclick="togglePause()">Duraklat</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">8 Yön</span>
+            <button class="dir-btn active" data-dir="down" onclick="setDir('down')">↓</button>
+            <button class="dir-btn" data-dir="down-right" onclick="setDir('down-right')">↘</button>
+            <button class="dir-btn" data-dir="right" onclick="setDir('right')">→</button>
+            <button class="dir-btn" data-dir="up-right" onclick="setDir('up-right')">↗</button>
+            <button class="dir-btn" data-dir="up" onclick="setDir('up')">↑</button>
+            <button class="dir-btn" data-dir="up-left" onclick="setDir('up-left')">↖</button>
+            <button class="dir-btn" data-dir="left" onclick="setDir('left')">←</button>
+            <button class="dir-btn" data-dir="down-left" onclick="setDir('down-left')">↙</button>
+            <button id="btnSpin" onclick="toggleSpin()">🔄 Tur</button>
+        </div>
+    </div>
+
+    <div class="controls controls-sub">
+        <div class="ctrl-group">
+            <span class="ctrl-label">Kombin (C)</span>
+            <button id="prNone" onclick="applyPreset('none')">İçlik</button>
+            <button id="prStreet" class="active" onclick="applyPreset('street')">Sokak Takımı</button>
+            <button id="prUrban" onclick="applyPreset('urban')">Urban Hoodie</button>
+            <button id="prSport" onclick="applyPreset('sport')">Spor</button>
+            <button id="prChic" onclick="applyPreset('chic')">Etek &amp; Gömlek</button>
+            <button id="prBomber" onclick="applyPreset('bomber')">Bomber</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Üst</span>
+            <select id="topSelect" onchange="onManualGarment('top', this.value)">
+                <option value="">Yok (İçlik)</option>
+                <option value="tee_street_04" selected>Sokak Tişörtü 04</option>
+                <option value="hoodie_urban">Urban Hoodie</option>
+                <option value="crop_sport">Spor Crop</option>
+                <option value="shirt_classic">Klasik Gömlek</option>
+                <option value="jacket_bomber">Bomber Ceket</option>
+            </select>
+            <button class="swatch active" data-topc="" style="background:conic-gradient(#1e293b 0 33%, #27272a 0 66%, #3f4f3c 0)" onclick="setTopColor('', this)" title="Parçanın kendi rengi"></button>
+            <button class="swatch" data-topc="#1e293b" style="background:#1e293b" onclick="setTopColor('#1e293b', this)" title="Gece Lacivert"></button>
+            <button class="swatch" data-topc="#b91c1c" style="background:#b91c1c" onclick="setTopColor('#b91c1c', this)" title="Kırmızı"></button>
+            <button class="swatch" data-topc="#0f766e" style="background:#0f766e" onclick="setTopColor('#0f766e', this)" title="Zümrüt"></button>
+            <button class="swatch" data-topc="#f8fafc" style="background:#f8fafc" onclick="setTopColor('#f8fafc', this)" title="Beyaz"></button>
+            <button class="swatch" data-topc="#6d28d9" style="background:#6d28d9" onclick="setTopColor('#6d28d9', this)" title="Mor"></button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Alt</span>
+            <select id="bottomSelect" onchange="onManualGarment('bottom', this.value)">
+                <option value="">Yok (İçlik)</option>
+                <option value="pants_cargo" selected>Kargo Pantolon</option>
+                <option value="jeans_classic">Klasik Kot</option>
+                <option value="shorts_street">Sokak Şortu</option>
+                <option value="skirt_pleated">Pilili Etek</option>
+            </select>
+            <button class="swatch active" data-botc="" style="background:conic-gradient(#273142 0 33%, #2b5288 0 66%, #6b2140 0)" onclick="setBottomColor('', this)" title="Parçanın kendi rengi"></button>
+            <button class="swatch" data-botc="#18181b" style="background:#18181b" onclick="setBottomColor('#18181b', this)" title="Siyah"></button>
+            <button class="swatch" data-botc="#2b5288" style="background:#2b5288" onclick="setBottomColor('#2b5288', this)" title="Denim"></button>
+            <button class="swatch" data-botc="#57534e" style="background:#57534e" onclick="setBottomColor('#57534e', this)" title="Haki Gri"></button>
+            <button class="swatch" data-botc="#6b2140" style="background:#6b2140" onclick="setBottomColor('#6b2140', this)" title="Bordo"></button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Ayakkabı</span>
+            <select id="shoesSelect" onchange="onManualGarment('shoes', this.value)">
+                <option value="">Çıplak Ayak</option>
+                <option value="sneaker_street" selected>Street Sneaker</option>
+                <option value="sneaker_runner">Sport Runner</option>
+                <option value="boot_urban">Urban Bot</option>
+            </select>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Oran Testi (Evrensel Uyum)</span>
+            <label class="range-wrap">Bacak <input id="rngLeg" type="range" min="0.85" max="1.30" step="0.05" value="1.00" oninput="onBodyScale()" /><span class="range-val" id="valLeg">1.00x</span></label>
+            <label class="range-wrap">Gövde <input id="rngTorso" type="range" min="0.85" max="1.25" step="0.05" value="1.00" oninput="onBodyScale()" /><span class="range-val" id="valTorso">1.00x</span></label>
+            <label class="range-wrap">En <input id="rngWidth" type="range" min="0.85" max="1.25" step="0.05" value="1.00" oninput="onBodyScale()" /><span class="range-val" id="valWidth">1.00x</span></label>
+            <button onclick="resetBodyScale()">Sıfırla</button>
+        </div>
+    </div>
+
+    <div class="stage-grid">
+        <div class="card main">
+            <div class="card-head">
+                <div class="card-title">K4C — CLAUDE'UN KENDİ TASARIMI</div>
+                <span class="badge">YENİ</span>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="cvK4C" width="480" height="340"></canvas>
+                <div class="hud-pill" id="hudK4C">-</div>
+            </div>
+        </div>
+        <div class="card ref">
+            <div class="card-head">
+                <div class="card-title">K3C — KIYAS</div>
+                <span class="badge">KEL TABAN</span>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="cvK3C" width="380" height="340"></canvas>
+                <div class="hud-pill">karakter 3C</div>
+            </div>
+        </div>
+        <div class="card ref">
+            <div class="card-head">
+                <div class="card-title">K2 — REFERANS</div>
+                <span class="badge">ÖLÇEK</span>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="cvK2" width="380" height="340"></canvas>
+                <div class="hud-pill">karakter 2</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card main grid-card">
+        <div class="card-head">
+            <div class="card-title">K4C — 8 YÖN IZGARASI</div>
+            <span class="badge">HEPSİ AYNI ANDA</span>
+        </div>
+        <div class="canvas-wrap">
+            <canvas id="cvGrid" width="1240" height="210"></canvas>
+        </div>
+    </div>
+
+    <div class="card main map-card">
+        <div class="card-head">
+            <div class="card-title">1x HARİTA ÖNİZLEMESİ — YENİ MEYDAN 1 (1000×625, oyundaki gibi 1:1)</div>
+            <div class="map-ctrls">
+                <button id="btnCheek" class="toggle-on" onclick="toggleCheek()">Yanak: YENİ</button>
+                <button id="btnGloss" class="toggle-on" onclick="toggleGloss()">Alın: YENİ</button>
+                <button id="btnHead" class="toggle-on" onclick="cycleHead()">Kafa: %92</button>
+                <button id="btnNight" onclick="toggleNight()">Gece: KAPALI</button>
+                <button id="btnTags" class="toggle-on" onclick="toggleTags()">Etiket: AÇIK</button>
+            </div>
+        </div>
+        <div class="map-wrap">
+            <canvas id="cvMap" width="1000" height="625"></canvas>
+        </div>
+        <div class="map-note">
+            Arka plan, çeşme, banklar ve derinlik sıralaması oyunun kendi Yeni Meydan 1 kodundan geliyor; karakterler oyundaki gibi ölçeksiz (1x) çiziliyor ve bankta oyundaki oturma kaydırması uygulanıyor.
+            Sağdaki sırada soldan sağa: K2 erkek, <b>seçili K4C</b> (üstteki ayarları izler), K4C kadın, K2 kadın. Sol üst bankta iki K4C; sağ üst bankta K2 ve K4C yan yana.
+            "Kafa" ve "Yanak" düğmeleri yeni hali (kafa %92, hafif yanak) önceki haliyle karşılaştırır; karşılaştırma yalnızca bu önizlemeyi etkiler, "Yanak" tüm sayfayı.
+        </div>
+    </div>
+
+    <div class="notes">
+        <b>K4C'nin fikri — "yumuşak vinil oyuncak":</b>
+        ① <b>İki tonlu gölge:</b> Degrade yok; ışık sol üstten geliyor, gölge sağ altta net bir hilal olarak duruyor. Küçük boyutta bile okunur ve oyunun izometrik zeminine oturur.
+        ② <b>Tek renk, ince kontur:</b> Siyah değil, tenin koyu tonu. Kontur sadece dış hatta var; iç çizgi yok.
+        ③ <b>Anatomi (v4) ve kauçuk uzuvlar:</b> Eğimli omuzlar ve kısa bir boyun var; erkekte V, kadında kum saati gövde; leğen ve bacak kökleri gövdeye bağlı. Kollar omuz başından bileğe, bacaklar uyluktan bileğe inceliyor; dururken kollar gövdeden hafif açık, dirsek hafif kırık. Önden X bacak yok; bankta önden diz kapakları görünüyor. Kontur her yerde aynı kalınlıkta. Dirsek ve diz yuvarlak bükülüyor, eklem dikişi yok. Eller yuvarlak eldiven ve başparmak; kıvrık parmak çizgisi var, el sallarken el açılıyor. Kol, bacak ve çıplak gövdede vinil parlaması var (kumaşta yok).
+        ④ <b>Kafa ve yüz (v5, çeneli + K2 netliğinde göz):</b> Kafa elmacıktan çeneye daralan tek parça Bezier silüet (erkekte hafif köşeli, kadında yumuşak çene), yan ve çaprazda tek akışlı alın–burun–çene hattı, derli toplu kulaklar ve hafifletilmiş alın parlaması ("Alın" düğmesi eski parlak vinille karşılaştırır). Gözler K2 gibi çerçevesiz yüksek kontrastlı 3 katmanlı <code>roundRect</code> (saf beyaz ak + derin renkli iris + tek keskin ışıltı), kaşlar net dolgulu çubuk; 5 göz rengi, 5 ifade, konuşma ve fare takibi desteklenir.
+        ⑤ <b>Hareket &amp; Atletik Koşu (v2):</b> Ayak yere bastığında gövde hafifçe ezilip esniyor, baş gövdeyi gecikmeli takip ediyor. Koşuda (<code>sprint</code>) havada süzülme kaldırıldı: basışta kalça darbe emip diz esniyor, arkada topuk ~95° katlanıyor, önden/arkadan koşuda ileri-geri derinlik ölçeği (<code>0.94x–1.06x</code>) ve arkadan koşuda ayakkabı tabanı (<code>sole flip</code>) görünüyor. Ön ve arka görünüşlerde kollar dış omuz altından (<code>armLayer: behind</code>, <code>armRootX: +1.3</code>, <code>armRootY: +1.2</code>, <code>outAngle: 0.36</code>) doğal yan açıklıkla salınıyor.
+        ⑥ <b>Hareketler (oyun emote'ları):</b> El Salla, Alkış, Dans ve AFK, K4C'nin kendi kollarıyla 5 yönde çiziliyor. Dansta dizler bükülüyor ve nota çıkıyor, alkışta kıvılcım, AFK'da Zzz var. Yürümeye başlayınca hareket yumuşakça sönüyor.
+        ⑦ <b>Kel taban + eşya altyapısı:</b> Saç ve şapka ayrı eşya dosyasından (<code>k4cItems.js</code>) geliyor ve başın arkasına, altına, üstüne ya da en üste katman olarak çiziliyor. Örnek olarak 3 saç (Kısa Dalga, Küt Kesim, At Kuyruğu) ve 1 bere var; yeni çeneli kafa hattına ve daha yumuşak parlak banda uyarlandı, saç rengi değiştirilebiliyor. "Çapalar" açılınca isim etiketi, baş, boyun, el ve ayak noktaları görünüyor; ileride eşya ve efektler bu noktalara takılacak.
+        ⑧ <b>İçlik (v2):</b> Erkekte atlet: derin kol oyuntusu, ince askılar, krem biye; etek ucu şortun lastiğine biniyor. Kadında kısa spor üst: alt lastik bandı var, göbek açık, arkadan sporcu sırtı. Şort tek parça: lastikli bel, bağcık, ağ dikişi, iki ayrı paça ve yan şerit; erkekte paça uzun, kadında kısa. Oturunca uyluk kökü şortun altında kalıyor. İçlik kapatılınca çıplak taban görünür.
+        ⑨ <b>Oran ve oturuş (B):</b> Kafa varsayılan olarak %92 (önizlemedeki "Kafa" düğmesi eski %100 ile karşılaştırır). Oyun oturana bankta +7, yerde +6.5 px ekliyor; K4C buna göre ayarlı: bankta uyluk ve ayak hizası K2 ile aynı, yerde bağdaş K2'nin bağdaş zeminine oturuyor. K2 otururken gövdesini ayaktaki yükseklikte tutuyor; K4C gerçekten oturuyor, bu yüzden oturan K4C'nin başı K2'ninkinden aşağıda. Bankta gölge yalnızca ayakların altında.
+        ⑩ <b>Evrensel Kıyafet &amp; Saç Motoru (C):</b> <code>garmentCatalog.js</code> / <code>garmentEngine.js</code> ve <code>hairCatalog.js</code> / <code>hairEngine.js</code> hiçbir sabit avatar piksel ölçüsü kullanmaz; avatarın sunduğu standart <b>İskelet &amp; Kafa Sözleşmesi (Universal Rig Contract)</b> kemiklerine ve kafa oranlarına (<code>rx</code>, <code>ry</code>, <code>botY</code>, <code>sway</code>) göre kıyafet ve katmanlı saçları (Modern Fade &amp; Tepe, Katlı Wolf Cut, Uzun Dalgalı) canlı örer. Yukarıdaki <b>Oran Testi</b> kaydırıcılarıyla K4C'nin bacağını/gövdesini uzatıp genişlettiğinizde kıyafetler zemin çizgisini (<code>GROUND=21.5</code>) bozmadan ve yeniden çizilmeden otomatik oturur; ↖/←/↙ yönlerinde göğüs/sırt baskıları (<code>04</code>, <code>K4</code>, <code>TK</code>) ayna-korumalı olarak düz okunur.
+        <br><b>Not:</b> Bu bir deneme. Oyuna bağlı değil; yalnızca bu sayfada çalışıyor.
+    </div>
+
+    <script>
+        window.currentRoom = 'meydan_neon';
+        window.normalize8WayFacing = function (f) { return f || 'down'; };
+    </script>
+    <script src="js/renderers/k3c/k3cSkeleton.js?v=k4c1"></script>
+    <script src="js/renderers/k3c/k3cBaseBody.js?v=k4c1"></script>
+    <script src="js/renderers/k3c/k3cHeadAdapter.js?v=k4c1"></script>
+    <script src="js/renderers/k3c/k3cHead.js?v=k4c1"></script>
+    <script src="js/renderers/k3c/karakter3cRenderer.js?v=k4c1"></script>
+    <script src="js/renderers/karakter2Renderer.js?v=k4c1"></script>
+    <script src="js/renderers/k2/k2Fx.js?v=k4c1"></script>
+    <script src="js/renderers/k2/k2Limbs.js?v=k4c1"></script>
+    <script src="js/renderers/k2/k2Torso.js?v=k4c1"></script>
+    <script src="js/renderers/k2/k2Head.js?v=k4c1"></script>
+    <script src="js/renderers/wardrobe/garmentCatalog.js?v=k4c24"></script>
+    <script src="js/renderers/wardrobe/garmentEngine.js?v=k4c24"></script>
+    <script src="js/renderers/wardrobe/hairCatalog.js?v=k4c24"></script>
+    <script src="js/renderers/wardrobe/hairEngine.js?v=k4c24"></script>
+    <script src="js/renderers/k4c/karakter4cRenderer.js?v=k4c24"></script>
+    <script src="js/renderers/k4c/k4cItems.js?v=k4c24"></script>
+    <script>window.isNightMode = false;</script>
+    <script src="js/renderers/renderMeydanNeon.js?v=20261204_kati2"></script>
+
+    <script>
+        const cv = { k4c: document.getElementById('cvK4C'), k3c: document.getElementById('cvK3C'), k2: document.getElementById('cvK2'), grid: document.getElementById('cvGrid') };
+        const cx = {}; for (const k in cv) cx[k] = cv[k].getContext('2d');
+
+        const DIRS = ['down', 'down-right', 'right', 'up-right', 'up', 'up-left', 'left', 'down-left'];
+        let gender = 'male', skinColor = '#f6c8a0', eyeColor = '#6b4423', expression = '';
+        let isTalking = false, showBasewear = true, mode = 'idle', facing = 'down';
+        let speedScale = 1.0, paused = false, autoSpin = false, walkCycle = 0, lastFrame = performance.now(), spinTimer = 0;
+        let followMouse = false, mouse = null;
+        let hair = 'hair_fade_quiff', hairColor = '', hat = '', showAnchors = false;
+        let topId = 'tee_street_04', topColor = '', bottomId = 'pants_cargo', bottomColor = '', shoesId = 'sneaker_street', shoesColor = '';
+        let bodyScale = { leg: 1, torso: 1, width: 1 };
+        const EMOTE_MODES = ['wave', 'clap', 'dance', 'afk'];
+        document.getElementById('hairSelect').value = hair;
+        function setHairColor(hex, el) { hairColor = hex; document.querySelectorAll('[data-hair]').forEach(b => b.classList.remove('active')); if (el) el.classList.add('active'); }
+        function setTopColor(hex, el) { topColor = hex; document.querySelectorAll('[data-topc]').forEach(b => b.classList.remove('active')); if (el) el.classList.add('active'); }
+        function setBottomColor(hex, el) { bottomColor = hex; document.querySelectorAll('[data-botc]').forEach(b => b.classList.remove('active')); if (el) el.classList.add('active'); }
+        function _markPreset(id) {
+            [['prNone', 'none'], ['prStreet', 'street'], ['prUrban', 'urban'], ['prSport', 'sport'], ['prChic', 'chic'], ['prBomber', 'bomber']]
+                .forEach(([bid, key]) => { const b = document.getElementById(bid); if (b) b.classList.toggle('active', key === id); });
+        }
+        function applyPreset(id) {
+            if (id === 'none') {
+                topId = ''; bottomId = ''; shoesId = '';
+            } else if (window.GarmentCatalog && window.GarmentCatalog.presets[id]) {
+                const pr = window.GarmentCatalog.presets[id];
+                topId = pr.top || ''; bottomId = pr.bottom || ''; shoesId = pr.shoes || '';
+            }
+            topColor = ''; bottomColor = ''; shoesColor = '';
+            document.getElementById('topSelect').value = topId;
+            document.getElementById('bottomSelect').value = bottomId;
+            document.getElementById('shoesSelect').value = shoesId;
+            document.querySelectorAll('[data-topc]').forEach(b => b.classList.toggle('active', b.dataset.topc === ''));
+            document.querySelectorAll('[data-botc]').forEach(b => b.classList.toggle('active', b.dataset.botc === ''));
+            _markPreset(id);
+        }
+        function onManualGarment(slot, val) {
+            if (slot === 'top') topId = val;
+            else if (slot === 'bottom') bottomId = val;
+            else if (slot === 'shoes') shoesId = val;
+            _markPreset(!topId && !bottomId && !shoesId ? 'none' : '');
+        }
+        function onBodyScale() {
+            bodyScale = {
+                leg: parseFloat(document.getElementById('rngLeg').value) || 1,
+                torso: parseFloat(document.getElementById('rngTorso').value) || 1,
+                width: parseFloat(document.getElementById('rngWidth').value) || 1
+            };
+            document.getElementById('valLeg').textContent = bodyScale.leg.toFixed(2) + 'x';
+            document.getElementById('valTorso').textContent = bodyScale.torso.toFixed(2) + 'x';
+            document.getElementById('valWidth').textContent = bodyScale.width.toFixed(2) + 'x';
+        }
+        function resetBodyScale() {
+            document.getElementById('rngLeg').value = '1.00';
+            document.getElementById('rngTorso').value = '1.00';
+            document.getElementById('rngWidth').value = '1.00';
+            onBodyScale();
+        }
+        function toggleHat() { hat = hat ? '' : 'k4c_hat_beanie'; const b = document.getElementById('btnHat'); b.textContent = hat ? 'Bere: VAR' : 'Bere: YOK'; b.classList.toggle('toggle-on', !!hat); }
+        function toggleAnchors() { showAnchors = !showAnchors; const b = document.getElementById('btnAnchors'); b.textContent = showAnchors ? 'Çapalar: AÇIK' : 'Çapalar: KAPALI'; b.classList.toggle('toggle-on', showAnchors); }
+
+        function setGender(g) { gender = g; document.getElementById('gMale').classList.toggle('active', g === 'male'); document.getElementById('gFemale').classList.toggle('active', g === 'female'); }
+        function setSkin(hex, el) { skinColor = hex; document.querySelectorAll('[data-skin]').forEach(b => b.classList.remove('active')); if (el) el.classList.add('active'); }
+        function setEye(hex, el) { eyeColor = hex; document.querySelectorAll('[data-eye]').forEach(b => b.classList.remove('active')); if (el) el.classList.add('active'); }
+        function toggleTalk() { isTalking = !isTalking; const b = document.getElementById('btnTalk'); b.textContent = isTalking ? 'Konuş: AÇIK' : 'Konuş: KAPALI'; b.classList.toggle('toggle-on', isTalking); }
+        function toggleLook() { followMouse = !followMouse; const b = document.getElementById('btnLook'); b.textContent = followMouse ? 'Bakış: fareyi takip AÇIK' : 'Bakış: fareyi takip KAPALI'; b.classList.toggle('toggle-on', followMouse); }
+        function toggleBasewear() { showBasewear = !showBasewear; const b = document.getElementById('btnBasewear'); b.textContent = showBasewear ? 'İçlik: AÇIK' : 'İçlik: KAPALI'; b.classList.toggle('toggle-on', showBasewear); }
+        function setMode(m) { mode = m; [['mWalk', 'walk'], ['mSprint', 'sprint'], ['mSit', 'sit'], ['mFloor', 'floor'], ['mIdle', 'idle'], ['mWave', 'wave'], ['mClap', 'clap'], ['mDance', 'dance'], ['mAfk', 'afk']].forEach(([id, v]) => document.getElementById(id).classList.toggle('active', v === m)); }
+        function setSpeed(s) { speedScale = s; paused = false; document.getElementById('spNormal').classList.toggle('active', s === 1.0); document.getElementById('spSlow').classList.toggle('active', s !== 1.0); document.getElementById('spPause').classList.remove('active'); }
+        function togglePause() { paused = !paused; document.getElementById('spPause').classList.toggle('active', paused); }
+        function setDir(d) { facing = d; autoSpin = false; document.getElementById('btnSpin').classList.remove('active'); document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', b.dataset.dir === d)); }
+        function toggleSpin() { autoSpin = !autoSpin; document.getElementById('btnSpin').classList.toggle('active', autoSpin); }
+
+        const ZOOM = 3.2, GRID_ZOOM = 2.1, ANCHOR_Y = 0.52;
+        cv.k4c.addEventListener('mousemove', (e) => {
+            const r = cv.k4c.getBoundingClientRect();
+            const sx = (e.clientX - r.left) * (cv.k4c.width / r.width);
+            const sy = (e.clientY - r.top) * (cv.k4c.height / r.height);
+            const s = ZOOM * 1.11;
+            mouse = { x: (sx - cv.k4c.width / 2) / s, y: (sy - cv.k4c.height * ANCHOR_Y - 21.5 * ZOOM) / s + 21.5 };
+        });
+        cv.k4c.addEventListener('mouseleave', () => { mouse = null; });
+
+        function drawStage(ctx, w, h, scrollX, scrollY, zoom) {
+            const bg = ctx.createLinearGradient(0, 0, 0, h);
+            bg.addColorStop(0, '#f0e6d4'); bg.addColorStop(1, '#dccbaf');
+            ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(130, 106, 74, 0.2)'; ctx.lineWidth = 1;
+            const tileW = 48, tileH = 24;
+            const ox = ((scrollX % tileW) + tileW) % tileW, oy = ((scrollY % tileH) + tileH) % tileH;
+            for (let gx = -tileW * 6; gx < w + tileW * 6; gx += tileW) {
+                ctx.beginPath(); ctx.moveTo(gx - ox, -tileH * 2 - oy); ctx.lineTo(gx - ox + h * 2, h + tileH * 2 - oy); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(gx - ox, -tileH * 2 - oy); ctx.lineTo(gx - ox - h * 2, h + tileH * 2 - oy); ctx.stroke();
+            }
+            const footY = h * ANCHOR_Y + 21.5 * zoom;
+            ctx.strokeStyle = 'rgba(42, 29, 23, 0.14)'; ctx.setLineDash([5, 5]);
+            ctx.beginPath(); ctx.moveTo(16, footY); ctx.lineTo(w - 16, footY); ctx.stroke(); ctx.setLineDash([]);
+            ctx.restore();
+        }
+        function drawBench(ctx, x, y, f, zoom) {
+            ctx.save(); ctx.translate(x, y + 8 * zoom);
+            ctx.fillStyle = 'rgba(120, 74, 42, 0.35)'; ctx.strokeStyle = 'rgba(78, 46, 24, 0.45)'; ctx.lineWidth = 2;
+            const k = zoom / 3.4; ctx.scale(k, k);
+            ctx.beginPath();
+            if (f.includes('-')) { const s = f.includes('left') ? -1 : 1; ctx.moveTo(-48, -14 * s); ctx.lineTo(48, 14 * s); ctx.lineTo(48, 28 + 14 * s); ctx.lineTo(-48, 28 - 14 * s); }
+            else ctx.roundRect(-52, 0, 104, 24, 6);
+            ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+        }
+
+        // --- 1x harita önizlemesi (Yeni Meydan 1) -------------------------------------------
+        // Oyunun kendi arka plan + Y-sıralı ön plan kodu kullanılır; oyuncular drawAnimatedPlayer ile çizilir.
+        const mapCv = document.getElementById('cvMap'), mapCtx = mapCv.getContext('2d');
+        const mapBg = document.createElement('canvas'); mapBg.width = 1000; mapBg.height = 625;
+        let mapBgDirty = true, mapHead = 0, mapTags = true;   // mapHead 0: renderer varsayılanı (%92); 1: eski oran
+        const k2Look = g => ({ model: 'karakter_2', gender: g, skinColor: '#f6c8a0', hat: 'none', hair: g === 'female' ? 'hair_k2_hime_cut' : 'hair_k2_fade_pompadour', hairColor: '#1e1b18',
+            pants: 'pants_k2_tactical_jogger', shirt: g === 'female' ? undefined : 'k2_cyber_street', outfit: g === 'female' ? 'dress_k2_cyber_street' : undefined,
+            shoes: g === 'female' ? 'shoes_k2_goth_boots' : 'shoes_k2_high_sneakers', shoesColor: '#dc2626' });
+        // x, y: oyundaki oyuncu konumu (ayak = y + 21). Bank koltukları seatRegistry meydan_neon listesinden.
+        const MAP_CAST = [
+            { id: 'm_k2m', kind: 'k2', x: 632, y: 452, f: 'down', p: k2Look('male'), tag: 'K2' },
+            { id: 'm_sel', kind: 'sel', x: 664, y: 452, tag: 'Seçili' },
+            { id: 'm_k4f', kind: 'k4', x: 696, y: 452, f: 'down', p: { gender: 'female', skinColor: '#f6c8a0', eyeColor: '#3f7d4e', hair: 'hair_long_waves', hairColor: '#2a1d17', top: 'shirt_classic', bottom: 'skirt_pleated', shoes: 'boot_urban' }, tag: 'K4C' },
+            { id: 'm_k2f', kind: 'k2', x: 728, y: 452, f: 'down', p: k2Look('female'), tag: 'K2' },
+            { id: 'm_nw1', kind: 'k4', x: 433, y: 271, f: 'down-right', sit: true, p: { gender: 'female', skinColor: '#d9a066', hair: 'hair_wolf_messy', hat: 'k4c_hat_beanie', top: 'hoodie_urban', topColor: '#6d28d9', bottom: 'jeans_classic', shoes: 'sneaker_runner' }, tag: 'K4C' },
+            { id: 'm_nw2', kind: 'k4', x: 416, y: 280, f: 'down-right', sit: true, p: { gender: 'male', skinColor: '#c68642', hair: 'hair_fade_quiff', top: 'tee_street_04', topColor: '#0f766e', bottom: 'shorts_street', shoes: 'sneaker_street' }, tag: 'K4C' },
+            { id: 'm_ne1', kind: 'k2', x: 567, y: 271, f: 'down-left', sit: true, p: k2Look('male'), tag: 'K2' },
+            { id: 'm_ne2', kind: 'k4', x: 584, y: 280, f: 'down-left', sit: true, p: { gender: 'male', skinColor: '#f6c8a0', hair: 'hair_fade_quiff', hairColor: '#6b3e26', top: 'tee_street_04', bottom: 'pants_cargo', shoes: 'sneaker_street' }, tag: 'K4C' },
+            { id: 'm_wave', kind: 'k4', x: 468, y: 452, f: 'down-right', p: { gender: 'female', skinColor: '#8d5524', hair: 'hair_long_waves', hairColor: '#1e1b18', action: 'wave', top: 'crop_sport', bottom: 'shorts_street', shoes: 'sneaker_street' }, tag: 'K4C' },
+            { id: 'm_dance', kind: 'k4', x: 345, y: 400, f: 'down-right', p: { gender: 'male', skinColor: '#e0ac69', hair: 'hair_wolf_messy', action: 'dance', top: 'jacket_bomber', bottom: 'pants_cargo', shoes: 'boot_urban' }, tag: 'K4C' },
+            { id: 'm_walk', kind: 'k4', x: 320, y: 309, f: 'right', walk: 1, p: { gender: 'male', skinColor: '#5a3825', hair: 'hair_wolf_messy', hairColor: '#1e1b18', top: 'hoodie_urban', bottom: 'jeans_classic', shoes: 'sneaker_runner' }, tag: 'K4C' }
+        ];
+        MAP_CAST.forEach(e => { e.wc = 0; });
+        function toggleNight() { window.isNightMode = !window.isNightMode; mapBgDirty = true; const b = document.getElementById('btnNight'); b.textContent = window.isNightMode ? 'Gece: AÇIK' : 'Gece: KAPALI'; b.classList.toggle('toggle-on', window.isNightMode); }
+        function toggleCheek() { const toClassic = Karakter4CRenderer.cheekStyle !== 'classic'; Karakter4CRenderer.cheekStyle = toClassic ? 'classic' : 'soft'; const b = document.getElementById('btnCheek'); b.textContent = toClassic ? 'Yanak: ESKİ' : 'Yanak: YENİ'; b.classList.toggle('toggle-on', !toClassic); }
+        function toggleGloss() { const toClassic = Karakter4CRenderer.foreheadGloss !== 'classic'; Karakter4CRenderer.foreheadGloss = toClassic ? 'classic' : 'soft'; const b = document.getElementById('btnGloss'); b.textContent = toClassic ? 'Alın: ESKİ' : 'Alın: YENİ'; b.classList.toggle('toggle-on', !toClassic); }
+        function cycleHead() { mapHead = mapHead ? 0 : 1; const b = document.getElementById('btnHead'); b.textContent = mapHead ? 'Kafa: %100 (ESKİ)' : 'Kafa: %92'; b.classList.toggle('toggle-on', !mapHead); }
+        function toggleTags() { mapTags = !mapTags; const b = document.getElementById('btnTags'); b.textContent = mapTags ? 'Etiket: AÇIK' : 'Etiket: KAPALI'; b.classList.toggle('toggle-on', mapTags); }
+
+        window.drawAnimatedPlayer = function (p) {
+            const e = p.__cast;
+            const sit = !!e.sitNow;
+            // Oyundaki gibi: bankta +7, yerde +6.5 (avatarRenderer drawAnimatedPlayer)
+            const pY = p.y + (sit ? (p.action === 'sit_floor' ? 6.5 : 7) : 0);
+            if (e.kind === 'k2') {
+                Karakter2Renderer.USE_LEGACY_WALK_MODE = false;
+                Karakter2Renderer.drawSkeletalAvatar(mapCtx, p.x, pY, p, e.faceNow, sit, 0, e.wc, !!e.movNow, false);
+            } else {
+                const pose = Karakter4CRenderer.draw(mapCtx, p.x, pY, p, e.faceNow, sit, 0, e.wc, !!e.movNow, false,
+                    { showBasewear: e.kind === 'sel' ? showBasewear : true, now: e.tNow, headScale: mapHead || undefined, bodyScale: e.kind === 'sel' ? bodyScale : undefined });
+                e.tagY = pose && pose.anchors && pose.anchors.nameTag ? pose.anchors.nameTag.y : null;
+            }
+        };
+
+        function drawMapPreview(dt, tNow, pK4C, selMode) {
+            if (typeof window.renderStaticMeydanNeonTo !== 'function') return;
+            if (mapBgDirty) { window.renderStaticMeydanNeonTo(mapBg.getContext('2d'), 1000, 625); mapBgDirty = false; }
+            mapCtx.drawImage(mapBg, 0, 0);
+            const pool = MAP_CAST.map(e => {
+                let p;
+                e.tNow = tNow;
+                if (e.kind === 'sel') {
+                    p = Object.assign({}, pK4C, { id: e.id });
+                    e.faceNow = facing; e.movNow = selMode.moving; e.sitNow = selMode.floor; e.wc = walkCycle;
+                } else {
+                    p = Object.assign({ id: e.id }, e.p);
+                    e.faceNow = e.f; e.sitNow = !!e.sit; e.movNow = false;
+                    if (e.sit) p.action = 'sitting';
+                    if (e.walk && !paused) {
+                        // Sağ-sol volta (çeşmenin arkasından geçer → derinlik sıralaması görünür)
+                        e.x += e.walk * 62 * speedScale * dt;
+                        if (e.x > 680) { e.x = 680; e.walk = -1; } else if (e.x < 320) { e.x = 320; e.walk = 1; }
+                        e.wc = (e.wc + dt * 9.4 * speedScale) % (Math.PI * 2);
+                    }
+                    if (e.walk) { e.faceNow = e.walk > 0 ? 'right' : 'left'; e.movNow = true; }
+                }
+                p.x = e.x; p.y = e.y; p.__cast = e;
+                return { p, id: e.id, y: e.y };
+            });
+            window.drawMeydanNeonForegroundAndPlayers(mapCtx, Date.now(), pool);
+            if (mapTags) {
+                mapCtx.save();
+                mapCtx.font = 'bold 9px Segoe UI'; mapCtx.textAlign = 'center';
+                MAP_CAST.forEach(e => {
+                    const w = mapCtx.measureText(e.tag).width + 8;
+                    const y = (typeof e.tagY === 'number') ? (e.tagY - 2) : (e.y - (e.sitNow ? 36 : 43));
+                    mapCtx.fillStyle = e.kind === 'k2' ? 'rgba(30, 41, 59, 0.78)' : 'rgba(196, 97, 63, 0.85)';
+                    mapCtx.beginPath(); mapCtx.roundRect(e.x - w / 2, y - 8, w, 11, 4); mapCtx.fill();
+                    mapCtx.fillStyle = '#fff'; mapCtx.fillText(e.tag, e.x, y);
+                });
+                mapCtx.restore();
+            }
+        }
+
+        let scrollX = 0, scrollY = 0;
+        function tick(now) {
+            const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+            const moving = (mode === 'walk' || mode === 'sprint');
+            const sprint = (mode === 'sprint');
+            const sit = (mode === 'sit' || mode === 'floor');
+            const action = (mode === 'floor') ? 'sit_floor' : (EMOTE_MODES.includes(mode) ? mode : null);
+            if (autoSpin && !paused) {
+                spinTimer += dt;
+                if (spinTimer > 1.55) { spinTimer = 0; facing = DIRS[(DIRS.indexOf(facing) + 1) % 8]; document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', b.dataset.dir === facing)); }
+            }
+            if (moving && !paused) {
+                walkCycle = (walkCycle + dt * (sprint ? 13.4 : 9.4) * speedScale) % (Math.PI * 2);
+                let vx = 0, vy = 0;
+                if (facing.includes('right')) vx = 1; if (facing.includes('left')) vx = -1;
+                if (facing.includes('down')) vy = 1; if (facing.includes('up')) vy = -1;
+                const len = Math.hypot(vx, vy) || 1, spd = (sprint ? 95 : 62) * speedScale;
+                scrollX += (vx / len) * spd * dt; scrollY += (vy / len) * spd * 0.55 * dt;
+            }
+            const tNow = paused ? (window.__pausedAt || (window.__pausedAt = Date.now())) : (window.__pausedAt = 0, Date.now());
+            const base = { gender, skinColor, isTalking, isSprinting: sprint, action };
+            const pK4C = Object.assign({
+                id: 'studio_k4c', eyeColor, expression, hair, hairColor: hairColor || undefined, hat,
+                top: topId || undefined, topColor: topColor || undefined,
+                bottom: bottomId || undefined, bottomColor: bottomColor || undefined,
+                shoes: shoesId || undefined, shoesColor: shoesColor || undefined
+            }, base);
+            const pK3C = Object.assign({ id: 'studio_k3c', expression: expression === 'goz_kirp' ? 'goz_kirp' : expression }, base);
+            const pK2 = Object.assign({ id: 'studio_k2', model: 'karakter_2', hat: 'none', hair: gender === 'female' ? 'hair_k2_hime_cut' : 'hair_k2_fade_pompadour', hairColor: '#1e1b18',
+                pants: 'pants_k2_tactical_jogger', shirt: gender === 'female' ? undefined : 'k2_cyber_street', outfit: gender === 'female' ? 'dress_k2_cyber_street' : undefined,
+                shoes: gender === 'female' ? 'shoes_k2_goth_boots' : 'shoes_k2_high_sneakers', shoesColor: '#dc2626' }, base);
+
+            const panel = (key, fn) => {
+                const c = cv[key], ctx = cx[key];
+                drawStage(ctx, c.width, c.height, scrollX, scrollY, ZOOM);
+                if (mode === 'sit') drawBench(ctx, c.width / 2, c.height * ANCHOR_Y, facing, ZOOM);
+                ctx.save(); ctx.translate(c.width / 2, c.height * ANCHOR_Y); ctx.scale(ZOOM, ZOOM);
+                fn(ctx); ctx.restore();
+            };
+            panel('k4c', ctx => Karakter4CRenderer.draw(ctx, 0, 0, pK4C, facing, sit, 0, walkCycle, moving, false,
+                { showBasewear, now: tNow, showAnchors, bodyScale, lookAt: (followMouse && mouse) ? mouse : null }));
+            panel('k3c', ctx => Karakter3CRenderer.draw(ctx, 0, 0, pK3C, facing, sit, 0, walkCycle, moving, false, { showBasewear, headMode: 'k3c', now: tNow }));
+            panel('k2', ctx => { Karakter2Renderer.USE_LEGACY_WALK_MODE = false; Karakter2Renderer.drawSkeletalAvatar(ctx, 0, 0, pK2, facing, sit, 0, walkCycle, moving, false); });
+
+            const g = cx.grid, W = cv.grid.width, H = cv.grid.height;
+            drawStage(g, W, H, scrollX, scrollY, GRID_ZOOM);
+            DIRS.forEach((d, i) => {
+                const x = W * (i + 0.5) / 8;
+                g.save(); g.translate(x, H * 0.47); g.scale(GRID_ZOOM, GRID_ZOOM);
+                Karakter4CRenderer.draw(g, 0, 0, Object.assign({}, pK4C, { id: 'grid4_' + d }), d, sit, 0, walkCycle, moving, false, { showBasewear, now: tNow, bodyScale });
+                g.restore();
+                g.fillStyle = 'rgba(42,29,23,0.65)'; g.font = 'bold 11px Segoe UI'; g.textAlign = 'center'; g.fillText(d, x, H - 8);
+            });
+
+            drawMapPreview(dt, tNow, pK4C, { moving, floor: mode === 'floor' });
+
+            const label = action === 'sit_floor' ? 'yerde' : (sit ? 'bankta' : (sprint ? 'koş' : (moving ? 'yürü' : (action ? action : 'dur'))));
+            document.getElementById('hudK4C').textContent = `${facing} | ${label} | ${gender === 'female' ? 'kadın' : 'erkek'}${expression ? ' | ' + expression : ''}`;
+            requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+    </script>
+</body>
+</html>

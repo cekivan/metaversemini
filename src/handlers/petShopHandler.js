@@ -65,6 +65,10 @@ function registerPetShopHandlers(io, socket, players) {
 
         const currentPet = petManager.getPetByUsername(player.name);
         if (currentPet) {
+            if (currentPet.petType === 'izbandut' || currentPet.petType === 'doberman') {
+                socket.emit('gameError', 'VİP korumalar ve Doberman buradan bırakılamaz; eşya çantanızdan çıkarabilirsiniz.');
+                return;
+            }
             petManager.despawnPet(player.name, 'abandoned');
             socket.emit('systemMessage', `🐾 ${currentPet.name} sevgiyle yuvasına uğurlandı.`);
         }
@@ -72,14 +76,18 @@ function registerPetShopHandlers(io, socket, players) {
 }
 
 function handleBuyPet(io, socket, players, data, legacyResponse = false) {
-    if (!data || !data.petType) {
+    if (!data || typeof data.petType !== 'string') {
         socket.emit('gameError', "Geçersiz evcil hayvan seçimi!");
         return;
     }
 
     const petType = data.petType.toLowerCase().trim();
-    const config = petManager.PET_CONFIGS[petType];
-    if (!config) {
+    if (petType === 'izbandut' || petType === 'doberman') {
+        socket.emit('gameError', "İzbandut ve Doberman yalnızca VİP CLUB karaborsasından sahiplenilebilir!");
+        return;
+    }
+    const config = Object.prototype.hasOwnProperty.call(petManager.PET_CONFIGS, petType) ? petManager.PET_CONFIGS[petType] : null;
+    if (!config || typeof config.price !== 'number' || !Number.isFinite(config.price)) {
         socket.emit('gameError', "Böyle bir evcil hayvan Pet Shop'ta bulunmuyor!");
         return;
     }
@@ -98,12 +106,19 @@ function handleBuyPet(io, socket, players, data, legacyResponse = false) {
         return;
     }
 
-    const userMoney = uData.money !== undefined ? uData.money : (player.money || 0);
+    const userMoney = Number.isFinite(Number(uData.money)) ? Number(uData.money) : (Number(player.money) || 0);
     const cost = config.price;
 
     // Bakiye kontrolü
     if (userMoney < cost) {
         socket.emit('gameError', `Yetersiz bakiye! ${config.name} sahiplenmek için ${cost.toLocaleString()} TL gerekiyor. (Mevcut: ${userMoney.toLocaleString()} TL)`);
+        return;
+    }
+
+    // Önce evcil hayvanı oluşturmayı dene (spawn başarısız olursa para kesilmesin)
+    const newPet = petManager.spawnPet(socket.id, petType);
+    if (!newPet) {
+        socket.emit('gameError', 'Evcil hayvan şu an oluşturulamadı!');
         return;
     }
 
@@ -114,9 +129,6 @@ function handleBuyPet(io, socket, players, data, legacyResponse = false) {
 
     // Bakiye güncellemesini istemciye bildir
     socket.emit('moneyUpdate', player.money);
-
-    // Evcil hayvanı oluştur ve odaya sal
-    const newPet = petManager.spawnPet(socket.id, petType);
 
     // Başarı bildirimi
     const pet = petManager.toPetDTO(newPet);

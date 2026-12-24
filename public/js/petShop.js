@@ -625,7 +625,10 @@ function updateCompanionPets(dt) {
 }
 
 function updateAndRenderCompanionPets(ctx, dt) {
-    updateCompanionPets(dt);
+    if (!window._companionPetsUpdatedThisFrame) {
+        updateCompanionPets(dt);
+    }
+    window._companionPetsUpdatedThisFrame = false;
     if (window._companionPetsDrawnInDepthPool) {
         window._companionPetsDrawnInDepthPool = false;
         return;

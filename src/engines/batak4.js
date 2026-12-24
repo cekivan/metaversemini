@@ -57,6 +57,9 @@ function handleBid(gameData, playerId, bidValue) {
     if (bidValue === 'pas') {
         if (!gameData.passedPlayers.includes(playerId)) gameData.passedPlayers.push(playerId);
     } else {
+        // Yalnızca tam sayı ihale geçerli ("9" + 1 = "91" gibi bozuk değerler ve kart sayısını aşan ihaleler reddedilir)
+        if (typeof bidValue === 'string' && /^\d{1,2}$/.test(bidValue)) bidValue = Number(bidValue);
+        if (!Number.isInteger(bidValue) || bidValue > 13) return false;
         let minAllowedBid = (gameData.bid.highestBidder === null) ? 4 : gameData.bid.current + 1;
         if (bidValue >= minAllowedBid) {
             gameData.bid.current = bidValue;
@@ -98,6 +101,7 @@ function handleBid(gameData, playerId, bidValue) {
 
 function setTrump(gameData, playerId, suit) {
     if (gameData.phase !== 'koz_secimi' || gameData.bid.highestBidder !== playerId) return false;
+    if (!['♠', '♥', '♦', '♣'].includes(suit)) return false;
     gameData.trump = suit;
     
     // Gömme işlemi YOK. Doğrudan oyuna geçilir.
@@ -180,7 +184,10 @@ function playCard(gameData, playerId, cardIndex, playerColor) {
     if (gameData.phase !== 'oyun' || gameData.players[gameData.turnIndex] !== playerId || gameData.waitingTrickClear || (gameData.tableCards && gameData.tableCards.length >= 4)) return { success: false, msg: "Sıra sende değil!" };
 
     let hand = gameData.hands[playerId];
-    let cardToPlay = hand[cardIndex];
+    const idx = parseInt(cardIndex, 10);
+    if (!Array.isArray(hand) || !Number.isInteger(idx) || idx < 0 || idx >= hand.length) return { success: false, msg: "Geçersiz kart seçimi!" };
+    let cardToPlay = hand[idx];
+    cardIndex = idx;
 
     let moveCheck = isValidMove(gameData, hand, cardToPlay, gameData.tableCards);
     if (!moveCheck.valid) return { success: false, msg: moveCheck.msg };

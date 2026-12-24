@@ -1,0 +1,454 @@
+/* public/css/okey101_3d.css - Canlı 101 Okey WebGL 3D Masa & Ergonomik 2 Raflı Istaka (Kapsam İzole) */
+
+#okey101_3dOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2500; /* #gameModal(2000) üstünde, Victory(3200) / Gösterge(3500) / Yazboz(26000) altında */
+    display: none;
+    overflow: hidden;
+    background: #0c0a09;
+    color: #f5ede6;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+}
+#okey101_3dOverlay.active { display: block; }
+#okey101_3dOverlay * { box-sizing: border-box; }
+
+.ok3d-gl-wrap { position: absolute; inset: 0; z-index: 1; }
+.ok3d-gl-wrap canvas { display: block; width: 100%; height: 100%; }
+.ok3d-gl-wrap.drag-active canvas { outline: 3px solid rgba(56, 189, 248, 0.55); outline-offset: -3px; }
+
+/* Minimalist Köşe HUD */
+.ok3d-top-hud {
+    position: absolute; top: 10px; left: 12px; right: 12px; z-index: 32;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    pointer-events: none;
+}
+.ok3d-hud-group {
+    display: flex; align-items: center; gap: 6px; pointer-events: auto;
+    background: rgba(12, 18, 32, 0.80); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px;
+    padding: 4px 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.ok3d-okey-badge {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; color: #fde68a;
+}
+.ok3d-mini-okey {
+    width: 22px; height: 28px; border-radius: 4px;
+    background: linear-gradient(155deg, #fffbeb, #fde68a);
+    border: 1.5px solid #f59e0b; border-bottom: 3px solid #b45309;
+    font-size: 12px; font-weight: 900; line-height: 1;
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.65); position: relative;
+}
+.ok3d-mini-okey::after { content: '★'; position: absolute; top: -1px; right: 1px; font-size: 6px; color: #b45309; }
+.ok3d-mini-okey.kirmizi { color: #dc2626; }
+.ok3d-mini-okey.siyah { color: #0f172a; }
+.ok3d-mini-okey.mavi { color: #0284c7; }
+.ok3d-mini-okey.sari { color: #d97706; }
+
+.ok3d-round-pill {
+    font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+    background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.48); color: #a7f3d0;
+}
+.ok3d-goal-pill {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 800;
+    color: #cbd5e1; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+.ok3d-goal-pill b { color: #34d399; }
+.ok3d-goal-pill .best-tag { color: #facc15; font-size: 10px; }
+
+.ok3d-icon-btn {
+    width: 30px; height: 30px; border-radius: 50%; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(30, 41, 59, 0.88); border: 1px solid rgba(148, 163, 184, 0.28);
+    color: #f1f5f9; font-size: 13.5px; cursor: pointer; transition: all 0.14s ease;
+    position: relative;
+}
+.ok3d-icon-btn:hover { background: rgba(51, 65, 85, 0.96); transform: translateY(-1px); border-color: rgba(250, 204, 21, 0.5); }
+.ok3d-icon-btn.active { background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #fde68a; color: #fff; box-shadow: 0 0 10px rgba(245, 158, 11, 0.45); }
+.ok3d-icon-btn.danger:hover { background: linear-gradient(135deg, #ef4444, #dc2626); border-color: #fca5a5; }
+.ok3d-voice-dot {
+    position: absolute; bottom: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%;
+    background: #64748b; border: 1px solid #0f172a;
+}
+
+/* Ayarlar Çekmecesi */
+.ok3d-drawer {
+    position: absolute; top: 52px; right: 12px; z-index: 45; width: 296px;
+    background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(14px);
+    border: 1px solid rgba(250, 204, 21, 0.3); border-radius: 14px;
+    padding: 12px; box-shadow: 0 16px 42px rgba(0, 0, 0, 0.72);
+    display: none; flex-direction: column; gap: 10px;
+}
+.ok3d-drawer.open { display: flex; animation: ok3dDrawerIn 0.16s ease-out; }
+@keyframes ok3dDrawerIn { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.ok3d-drawer-sec { display: flex; flex-direction: column; gap: 5px; }
+.ok3d-drawer-title { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #94a3b8; display: flex; justify-content: space-between; }
+.ok3d-drawer-row { display: flex; gap: 5px; flex-wrap: wrap; }
+.ok3d-btn {
+    background: rgba(30, 41, 59, 0.92); color: #f1f5f9; border: 1px solid rgba(148, 163, 184, 0.32);
+    border-radius: 8px; padding: 5px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+    transition: all 0.14s ease; flex: 1; min-width: 72px;
+}
+.ok3d-btn:hover { background: rgba(51, 65, 85, 0.96); transform: translateY(-1px); }
+.ok3d-btn.active { background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #fde68a; color: #fff; box-shadow: 0 0 10px rgba(245, 158, 11, 0.45); }
+.ok3d-btn.info { background: linear-gradient(135deg, #0ea5e9, #0284c7); border-color: #7dd3fc; color: #fff; }
+.ok3d-btn.danger { background: linear-gradient(135deg, #ef4444, #dc2626); border-color: #fca5a5; color: #fff; }
+
+/* Otomatik Sönen Toast & Peak-End Kutlama Şeridi */
+.ok3d-toast {
+    position: absolute; top: 68px; left: 50%; transform: translate(-50%, -6px); z-index: 28;
+    background: rgba(15, 23, 42, 0.90); backdrop-filter: blur(8px);
+    border: 1px solid rgba(52, 211, 153, 0.48);
+    color: #a7f3d0; font-size: 11.5px; font-weight: 800; padding: 5px 14px; border-radius: 999px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); pointer-events: none;
+    max-width: min(88vw, 640px); text-align: center;
+    opacity: 0; transition: opacity 0.24s ease, transform 0.24s ease;
+}
+.ok3d-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.ok3d-toast.warn { border-color: rgba(248, 113, 113, 0.68); color: #fecaca; }
+
+.ok3d-peak-banner {
+    position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%) scale(0.75);
+    z-index: 40; pointer-events: none; text-align: center; opacity: 0;
+    padding: 12px 28px; border-radius: 16px;
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(6, 78, 59, 0.92));
+    border: 2px solid #facc15;
+    box-shadow: 0 0 38px rgba(250, 204, 21, 0.55), 0 14px 34px rgba(0, 0, 0, 0.72);
+    transition: opacity 0.25s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.ok3d-peak-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.ok3d-peak-banner.gold { background: linear-gradient(135deg, rgba(69, 26, 3, 0.94), rgba(180, 83, 9, 0.92)); border-color: #fde047; }
+.ok3d-peak-title { font-size: 22px; font-weight: 900; color: #fef08a; letter-spacing: 0.4px; text-shadow: 0 2px 10px rgba(0,0,0,0.75); }
+.ok3d-peak-sub { font-size: 12px; font-weight: 800; color: #e2e8f0; margin-top: 2px; }
+
+/* Canlı Oyuncu Koltuk Kartları */
+.ok3d-seat {
+    position: absolute; z-index: 22; pointer-events: auto;
+    background: rgba(15, 23, 42, 0.84); backdrop-filter: blur(6px);
+    border: 1.5px solid rgba(255, 255, 255, 0.14); border-radius: 12px;
+    padding: 4px 9px; display: flex; align-items: center; gap: 7px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); transition: border-color 0.2s, box-shadow 0.2s;
+    max-width: 245px;
+}
+.ok3d-seat.turn { border-color: #facc15; box-shadow: 0 0 18px rgba(250, 204, 21, 0.62); }
+.ok3d-seat-av {
+    width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
+    background: radial-gradient(circle, #334155, #0f172a);
+    border: 1.5px solid rgba(255, 255, 255, 0.28);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 14px; color: #f8fafc; overflow: hidden;
+}
+.ok3d-seat-meta { font-size: 10px; line-height: 1.32; min-width: 0; }
+.ok3d-seat-name { display: flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 800; color: #f8fafc; white-space: nowrap; }
+.ok3d-seat-sub { color: #94a3b8; font-weight: 700; white-space: nowrap; }
+.ok3d-seat-sub b { color: #facc15; }
+.ok3d-seat-act {
+    margin-top: 3px; padding: 2px 7px; font-size: 9.5px; font-weight: 800; border-radius: 5px;
+    background: linear-gradient(135deg, #8b5cf6, #6d28d9); color: #fff; border: none; cursor: pointer;
+}
+.ok3d-seat-top { top: 8px; left: 50%; transform: translateX(-50%); }
+.ok3d-seat-left { top: 40%; left: 10px; }
+.ok3d-seat-right { top: 40%; right: 10px; }
+
+/* Bağlamsal Üst Istaka Uyarı Şeritleri (Yandan Alındı / Gösterge Göster) */
+.ok3d-ctx-bar {
+    position: absolute; bottom: 184px; left: 50%; transform: translateX(-50%); z-index: 31;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+    pointer-events: none;
+}
+.ok3d-ctx-pill {
+    pointer-events: auto; display: none; align-items: center; gap: 8px;
+    padding: 5px 12px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6); backdrop-filter: blur(8px);
+}
+.ok3d-ctx-pill.show { display: inline-flex; }
+.ok3d-ctx-pill.warn { background: rgba(127, 29, 29, 0.92); border: 1.5px solid #ef4444; color: #fecaca; }
+.ok3d-ctx-pill.gold { background: rgba(120, 53, 15, 0.92); border: 1.5px solid #facc15; color: #fef08a; }
+.ok3d-ctx-pill button {
+    border: none; border-radius: 999px; padding: 3px 10px; font-size: 10.5px; font-weight: 900; cursor: pointer;
+}
+.ok3d-ctx-pill.warn button { background: #ef4444; color: #fff; }
+.ok3d-ctx-pill.gold button { background: #facc15; color: #0f172a; }
+
+/* GPU Havuz & Yardım Kutuları (Varsayılan Gizli) */
+.ok3d-perf-pill {
+    position: absolute; bottom: 184px; left: 12px; z-index: 24; display: none;
+    background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(6px);
+    border: 1px solid rgba(52, 211, 153, 0.35); border-radius: 10px;
+    padding: 6px 10px; font-size: 10.5px; color: #a7f3d0; line-height: 1.45;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+.ok3d-perf-pill.visible { display: block; }
+.ok3d-perf-pill b { color: #fde68a; }
+
+.ok3d-hint-box {
+    position: absolute; top: 52px; right: 12px; z-index: 44; max-width: 280px; display: none;
+    background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(12px);
+    border: 1px solid rgba(56, 189, 248, 0.38); border-radius: 12px;
+    padding: 10px 12px; font-size: 11px; color: #cbd5e1; line-height: 1.55;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+}
+.ok3d-hint-box.visible { display: block; animation: ok3dDrawerIn 0.16s ease-out; }
+.ok3d-hint-box b { color: #facc15; }
+
+/* Alt Ergonomik Yan Kulakçıklı 2 Raflı 30 Yuvalı Istaka */
+.ok3d-rack-shell {
+    position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); z-index: 30;
+    width: min(1180px, calc(100vw - 14px));
+    display: flex; align-items: stretch; justify-content: center; gap: 7px;
+}
+.ok3d-spectator-bar {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 30;
+    display: none; align-items: center; gap: 10px;
+    background: rgba(15, 23, 42, 0.88); border: 1.5px solid rgba(56, 189, 248, 0.45);
+    color: #bae6fd; font-size: 13px; font-weight: 800; padding: 8px 18px; border-radius: 999px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+}
+.ok3d-spectator-bar.show { display: inline-flex; }
+
+.ok3d-wing {
+    display: flex; flex-direction: column; justify-content: center; gap: 5px;
+    width: 88px; flex-shrink: 0;
+}
+.ok3d-wing-btn {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    background: rgba(15, 23, 42, 0.86); backdrop-filter: blur(8px);
+    border: 1.5px solid rgba(148, 163, 184, 0.26); border-radius: 11px;
+    color: #e2e8f0; font-size: 11px; font-weight: 800; padding: 6px 4px; cursor: pointer;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); transition: all 0.14s ease;
+}
+.ok3d-wing-btn .ic { font-size: 17px; line-height: 1; }
+.ok3d-wing-btn .key { font-size: 8.5px; opacity: 0.65; font-weight: 700; }
+.ok3d-wing-btn:hover { border-color: rgba(250, 204, 21, 0.55); background: rgba(30, 41, 59, 0.96); transform: translateY(-1px); }
+.ok3d-wing-btn.open-cta {
+    display: none;
+    background: linear-gradient(160deg, #10b981, #059669); border-color: #6ee7b7; color: #fff;
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.72), 0 6px 16px rgba(0,0,0,0.55);
+    animation: ok3dReadyPulse 1.2s infinite alternate;
+}
+.ok3d-wing-btn.open-cta.show { display: flex; }
+.ok3d-wing-btn.pair-cta {
+    display: none;
+    background: linear-gradient(160deg, #f59e0b, #d97706); border-color: #fde68a; color: #fff;
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.65);
+}
+.ok3d-wing-btn.pair-cta.show { display: flex; }
+.ok3d-wing-btn.discard-cta {
+    display: none;
+    background: linear-gradient(160deg, #ef4444, #b91c1c); border-color: #fca5a5; color: #fff;
+}
+.ok3d-wing-btn.discard-cta.show { display: flex; }
+@keyframes ok3dReadyPulse {
+    from { transform: translateY(0); box-shadow: 0 0 12px rgba(16, 185, 129, 0.6); }
+    to { transform: translateY(-1px); box-shadow: 0 0 22px rgba(52, 211, 153, 0.95); }
+}
+.ok3d-wing-mini-row { display: flex; gap: 4px; }
+.ok3d-wing-mini-row .ok3d-wing-btn { padding: 4px 2px; font-size: 9px; }
+.ok3d-wing-mini-row .ic { font-size: 13px; }
+.ok3d-wing-btn.disabled { opacity: 0.42; pointer-events: none; }
+
+.ok3d-rack-dock {
+    flex: 1; min-width: 0; position: relative;
+    background:
+        repeating-linear-gradient(180deg, rgba(255,210,155,0.03) 0 2px, rgba(18,7,2,0.10) 2px 6px),
+        linear-gradient(180deg, #6e3d1a 0%, #522b10 38%, #3c1e0a 78%, #261205 100%);
+    border: 2px solid #91592c; border-top-color: #b5743f; border-bottom: 6px solid #170a03;
+    border-radius: 14px 14px 10px 10px; padding: 4px 11px 7px;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.82), inset 0 2px 3px rgba(255,224,178,0.28), inset 0 -3px 6px rgba(0,0,0,0.55);
+    transition: background 0.25s, border-color 0.25s;
+}
+.ok3d-rack-dock.wood-mahogany {
+    background:
+        repeating-linear-gradient(180deg, rgba(255,180,160,0.035) 0 2px, rgba(20,4,4,0.12) 2px 6px),
+        linear-gradient(180deg, #6b1d24 0%, #4c1218 42%, #330b10 80%, #1d0508 100%);
+    border-color: #9f333e; border-top-color: #c24b57; border-bottom-color: #160305;
+}
+.ok3d-rack-dock.wood-mahogany .ok3d-rack-body { background: #1e070a; }
+.ok3d-rack-dock.wood-mahogany .ok3d-ledge-mid { background: linear-gradient(180deg, #a83c47 0%, #6d1c24 38%, #3d0d12 80%, #1a0406 100%); }
+.ok3d-rack-dock.wood-mahogany .ok3d-ledge-front { background: linear-gradient(180deg, #8e2d37 0%, #57151c 48%, #29070b 100%); }
+
+.ok3d-rack-dock.wood-ebony {
+    background:
+        repeating-linear-gradient(180deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.18) 2px 6px),
+        linear-gradient(180deg, #27303f 0%, #18202c 42%, #0f151e 80%, #090d14 100%);
+    border-color: #475569; border-top-color: #64748b; border-bottom-color: #020617;
+}
+.ok3d-rack-dock.wood-ebony .ok3d-rack-body { background: #090d14; }
+.ok3d-rack-dock.wood-ebony .ok3d-ledge-mid { background: linear-gradient(180deg, #475569 0%, #273244 40%, #151c27 80%, #090d14 100%); }
+.ok3d-rack-dock.wood-ebony .ok3d-ledge-front { background: linear-gradient(180deg, #334155 0%, #1e293b 50%, #0b111c 100%); }
+.ok3d-rack-dock.wood-ebony::before, .ok3d-rack-dock.wood-ebony::after {
+    background: radial-gradient(circle at 35% 35%, #f8fafc, #94a3b8 60%, #334155 100%);
+}
+.ok3d-rack-dock::before, .ok3d-rack-dock::after {
+    content: ''; position: absolute; bottom: 8px; width: 8px; height: 8px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fef08a, #ca8a04 60%, #713f12 100%);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.75); pointer-events: none; z-index: 2;
+}
+.ok3d-rack-dock::before { left: 5px; }
+.ok3d-rack-dock::after { right: 5px; }
+.ok3d-rack-dock.my-turn {
+    border-color: #eab308;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.82), 0 0 22px rgba(250, 204, 21, 0.36), inset 0 2px 3px rgba(255,232,185,0.32);
+}
+
+.ok3d-rack-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    margin-bottom: 4px; padding: 0 2px; min-height: 20px;
+}
+.ok3d-rack-info { font-size: 10.5px; font-weight: 800; color: #fde68a; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+.ok3d-chip { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.32); color: #cbd5e1; padding: 1px 7px; border-radius: 999px; font-size: 10px; }
+.ok3d-p101-chip {
+    position: relative; overflow: hidden; display: inline-flex; align-items: center;
+    background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(250, 204, 21, 0.5);
+    color: #fde68a; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 800;
+}
+.ok3d-p101-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; z-index: 0;
+    background: linear-gradient(90deg, rgba(245, 158, 11, 0.34), rgba(250, 204, 21, 0.44));
+    transition: width 0.25s ease;
+}
+.ok3d-p101-chip span { position: relative; z-index: 1; }
+.ok3d-p101-chip.near { border-color: #fb923c; color: #fed7aa; box-shadow: 0 0 10px rgba(249,115,22,0.45); }
+.ok3d-p101-chip.near .ok3d-p101-fill { background: linear-gradient(90deg, rgba(249,115,22,0.45), rgba(251,191,36,0.55)); }
+.ok3d-p101-chip.ready { border-color: #34d399; color: #a7f3d0; box-shadow: 0 0 10px rgba(16,185,129,0.48); }
+.ok3d-p101-chip.ready .ok3d-p101-fill { background: linear-gradient(90deg, rgba(16,185,129,0.38), rgba(52,211,153,0.5)); }
+
+.ok3d-pair-chip {
+    display: none; align-items: center;
+    background: rgba(120, 53, 15, 0.65); border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fde68a; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 800;
+}
+.ok3d-pair-chip.visible { display: inline-flex; }
+.ok3d-pair-chip.ready { background: rgba(6, 95, 70, 0.8); border-color: #34d399; color: #a7f3d0; }
+
+.ok3d-timer-chip {
+    background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.52);
+    color: #6ee7b7; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 800;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ok3d-timer-chip.urgent { background: rgba(239, 68, 68, 0.30); border-color: #f87171; color: #fecaca; animation: ok3dBlink 0.7s infinite alternate; }
+@keyframes ok3dBlink { from { opacity: 1; } to { opacity: 0.55; } }
+
+/* 2 Raflı Ahşap Oluk + Slotlar */
+.ok3d-rack-body {
+    display: flex; flex-direction: column; border-radius: 8px;
+    background: #241105; padding: 3px 6px 4px;
+    box-shadow: inset 0 5px 12px rgba(0, 0, 0, 0.78), inset 0 -2px 4px rgba(255, 210, 155, 0.14);
+}
+.ok3d-shelf {
+    display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 3px;
+    padding: 4px 4px 3px; position: relative;
+    background: linear-gradient(180deg, rgba(12, 5, 1, 0.72) 0%, rgba(36, 17, 6, 0.45) 68%, rgba(78, 42, 18, 0.55) 100%);
+    border-radius: 5px;
+}
+.ok3d-ledge-mid {
+    height: 8px; margin: 2px -6px 3px;
+    background: linear-gradient(180deg, #9a6030 0%, #6b3b18 35%, #3d1f0a 78%, #1c0d04 100%);
+    box-shadow: 0 3px 6px rgba(0,0,0,0.65), inset 0 1px 1px rgba(255,226,182,0.38);
+    border-radius: 2px; position: relative; z-index: 2;
+}
+.ok3d-ledge-front {
+    height: 6px; margin: 2px -6px -4px;
+    background: linear-gradient(180deg, #8b5328 0%, #593013 45%, #2b1406 100%);
+    box-shadow: inset 0 1px 1px rgba(255,224,178,0.35);
+    border-radius: 0 0 6px 6px;
+}
+
+.ok3d-slot {
+    height: 62px; border-radius: 5px; display: flex; align-items: flex-end; justify-content: center;
+    background: transparent; border: 1px solid transparent; position: relative;
+    transition: background 0.12s, border-color 0.12s;
+}
+.ok3d-slot.empty:hover { background: rgba(253, 224, 71, 0.08); border-color: rgba(253, 224, 71, 0.22); }
+.ok3d-slot.drag-over { background: rgba(56, 189, 248, 0.24); border: 1px solid #38bdf8; box-shadow: inset 0 0 10px rgba(56, 189, 248, 0.45); }
+.ok3d-slot.insert-left::before, .ok3d-slot.insert-right::after {
+    content: ''; position: absolute; top: 2px; bottom: 2px; width: 4px; border-radius: 99px;
+    background: #38bdf8; box-shadow: 0 0 10px #38bdf8, 0 0 4px #ffffff; z-index: 15; pointer-events: none;
+}
+.ok3d-slot.insert-left::before { left: -3px; }
+.ok3d-slot.insert-right::after { right: -3px; }
+.ok3d-slot.block-preview { background: rgba(52, 211, 153, 0.24); border: 1px solid rgba(52, 211, 153, 0.85); }
+
+.ok3d-per-tag {
+    position: absolute; top: -11px; left: 50%; transform: translateX(-50%);
+    z-index: 12; pointer-events: auto; cursor: grab; touch-action: none; white-space: nowrap;
+    font-size: 8.5px; font-weight: 900; line-height: 1; padding: 2px 6px; border-radius: 999px;
+    background: rgba(6, 78, 59, 0.95); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.8);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.65); transition: transform 0.12s;
+}
+.ok3d-per-tag:hover { transform: translateX(-50%) scale(1.1); background: rgba(16, 185, 129, 0.98); color: #fff; }
+.ok3d-per-tag.pair { background: rgba(120, 53, 15, 0.95); color: #fde68a; border-color: rgba(251, 191, 36, 0.8); }
+
+.ok3d-tile {
+    width: 100%; max-width: 56px; height: 60px; border-radius: 6px 6px 5px 5px;
+    background: linear-gradient(155deg, #ffffff 0%, #fefcf3 48%, #f3e2c3 100%);
+    border: 1px solid #d4c5a9; border-right: 2px solid #b8a280; border-bottom: 4px solid #8c7250;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 23px; line-height: 1; cursor: grab; position: relative;
+    touch-action: none;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.62), inset 0 1px 1px #ffffff;
+    transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s;
+}
+.ok3d-tile:hover { transform: translateY(-4px); }
+.ok3d-tile.selected { transform: translateY(-9px) scale(1.06); border-color: #38bdf8; border-bottom-color: #0284c7; box-shadow: 0 10px 18px rgba(0,0,0,0.62), 0 0 14px rgba(56, 189, 248, 0.85); z-index: 6; }
+.ok3d-tile.in-per { border-bottom: 4px solid #059669; box-shadow: 0 4px 8px rgba(0,0,0,0.55), 0 0 9px rgba(16, 185, 129, 0.52), inset 0 1px 1px #fff; }
+.ok3d-tile.in-pair { border-bottom: 4px solid #d97706; box-shadow: 0 4px 8px rgba(0,0,0,0.55), 0 0 9px rgba(245, 158, 11, 0.52), inset 0 1px 1px #fff; }
+.ok3d-tile.has-block-grip::before {
+    content: ''; position: absolute; top: 2px; left: 26%; right: 26%; height: 3px; border-radius: 99px;
+    background: rgba(16, 185, 129, 0.45); pointer-events: none;
+}
+.ok3d-tile.in-pair.has-block-grip::before { background: rgba(245, 158, 11, 0.55); }
+.ok3d-tile.has-block-grip:hover::before { background: rgba(16, 185, 129, 0.95); }
+.ok3d-tile.okey { border: 2px solid #f59e0b; border-bottom-width: 4px; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.78); }
+.ok3d-tile.okey::after { content: '★'; position: absolute; top: 1px; right: 2px; font-size: 9px; color: #d97706; }
+.ok3d-tile.taken-tile { border: 2px solid #38bdf8; box-shadow: 0 4px 12px rgba(56, 189, 248, 0.8); }
+.ok3d-tile.drawn-tile { border-color: #facc15; animation: ok3dDrawnPulse 1.15s infinite alternate; z-index: 5; }
+@keyframes ok3dDrawnPulse {
+    from { box-shadow: 0 4px 10px rgba(0,0,0,0.55), 0 0 8px rgba(250, 204, 21, 0.65); }
+    to { box-shadow: 0 6px 14px rgba(0,0,0,0.6), 0 0 18px rgba(250, 204, 21, 1); }
+}
+.ok3d-tile.dragging-source { opacity: 0.24 !important; transform: scale(0.94) !important; box-shadow: none !important; }
+.ok3d-tile.kirmizi { color: #dc2626; }
+.ok3d-tile.siyah { color: #0f172a; }
+.ok3d-tile.mavi { color: #0284c7; }
+.ok3d-tile.sari { color: #d97706; }
+.ok3d-tile.sahte { color: #7e22ce; }
+.ok3d-tile-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 4px; opacity: 0.78; background: currentColor; }
+.ok3d-tile-mark { position: absolute; bottom: 1px; right: 2px; font-size: 8.5px; font-weight: 900; color: #059669; line-height: 1; pointer-events: none; }
+.ok3d-tile.in-pair .ok3d-tile-mark { font-size: 7.5px; color: #d97706; }
+.ok3d-tile-badge {
+    position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(135deg, #facc15, #d97706); color: #1c1917;
+    font-size: 7.5px; font-weight: 900; padding: 1px 4px; border-radius: 3px;
+    border: 1px solid #fef08a; box-shadow: 0 2px 5px rgba(0,0,0,0.65);
+    line-height: 1; pointer-events: none; z-index: 10; white-space: nowrap;
+}
+.ok3d-tile-badge.yandan { background: linear-gradient(135deg, #0ea5e9, #0284c7); color: #fff; border-color: #7dd3fc; }
+.ok3d-fake-sub { font-size: 8.5px; font-weight: 900; line-height: 1; margin-top: 2px; padding: 1px 3px; border-radius: 3px; background: rgba(15, 23, 42, 0.08); }
+
+/* 60 FPS Uçan Taş / Blok Kartı */
+.ok3d-drag-ghost {
+    position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none;
+    display: none; align-items: center; gap: 3px; will-change: transform, opacity;
+    filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.72));
+    transition: opacity 0.12s ease;
+}
+.ok3d-drag-ghost.over-3d-target { opacity: 0.42; }
+.ok3d-drag-ghost .ok3d-tile { width: 54px; height: 60px; pointer-events: none; }
+.ok3d-drag-ghost-tag {
+    position: absolute; top: -15px; left: 50%; transform: translateX(-50%);
+    background: rgba(6, 78, 59, 0.96); color: #6ee7b7; border: 1px solid #34d399;
+    font-size: 9px; font-weight: 900; padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+    .ok3d-seat-left, .ok3d-seat-right { top: 36%; }
+    .ok3d-wing { width: 60px; }
+    .ok3d-wing-btn { font-size: 9px; padding: 4px 2px; }
+    .ok3d-wing-btn .key { display: none; }
+    .ok3d-tile { font-size: 18px; height: 50px; }
+    .ok3d-slot { height: 52px; }
+}

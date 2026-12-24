@@ -192,6 +192,11 @@
                 document.body.appendChild(el);
             }
 
+            if (this._ashedBannerRaf) {
+                cancelAnimationFrame(this._ashedBannerRaf);
+                this._ashedBannerRaf = null;
+            }
+            let lastRem = -1;
             const updateTimer = () => {
                 const now = Date.now();
                 const rem = Math.max(0, Math.ceil((ashedUntil - now) / 1000));
@@ -199,15 +204,20 @@
                     this.removeAshedBanner();
                     return;
                 }
-                if (el) {
+                if (el && rem !== lastRem) {
+                    lastRem = rem;
                     el.innerHTML = `💀 <b>ZEUS'UN YILDIRIMIYLA KÜL OLDUN!</b><br><span style="color:#ffffff; font-size:12px; font-weight:normal;">Hareket edemez ve konuşamazsın. Küllerinden doğuşa: <span style="color:#facc15; font-weight:bold; font-size:15px;">${rem} sn</span></span>`;
                 }
-                if (rem > 0) requestAnimationFrame(updateTimer);
+                if (rem > 0) this._ashedBannerRaf = requestAnimationFrame(updateTimer);
             };
             updateTimer();
         },
 
         removeAshedBanner: function() {
+            if (this._ashedBannerRaf) {
+                cancelAnimationFrame(this._ashedBannerRaf);
+                this._ashedBannerRaf = null;
+            }
             const el = document.getElementById('zeus-ashed-banner');
             if (el && el.parentNode) el.parentNode.removeChild(el);
         },

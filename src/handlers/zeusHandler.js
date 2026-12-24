@@ -4,19 +4,20 @@ const petManager = require('../petManager');
 const { checkRateLimit } = require('../utils/securityUtils');
 const { emitShadyShopStateToSocket } = require('./vipClubHandler');
 
-// Günde en fazla 3 kez kullanılabilir
-const MAX_DAILY_STRIKES = 3;
+// Günlük sınır yok: Kullanıcı sahip olduğu Zeus Yıldırımı adedi (zeusCount) kadar kullanabilir.
+const MAX_DAILY_STRIKES = null;
 const GATHERING_DURATION_MS = 10000; // 10 saniye gök kararması & dönen fırtına bulutu
 const SHOCK_DURATION_MS = 1000;      // 1 saniye iskelet elektrik çarpılması
 const ASH_DURATION_MS = 30000;       // 30 saniye kül hali (hareketsiz & sessiz)
 const TOTAL_STRIKE_TIME_MS = GATHERING_DURATION_MS + SHOCK_DURATION_MS + ASH_DURATION_MS; // 41.000 ms
 
-function getZeusStrikesToday(userData) {
-    const today = new Date().toISOString().slice(0, 10);
-    if (!userData.zeusStrikes || userData.zeusStrikes.date !== today) {
-        userData.zeusStrikes = { date: today, count: 0 };
-    }
-    return userData.zeusStrikes;
+function getOwnedZeusCount(userData) {
+    if (!userData) return 0;
+    const fromCount = Number(userData.zeusCount);
+    const fromProp = Number(userData.propInventory && userData.propInventory['props_zeus_yildirimi']);
+    if (Number.isFinite(fromCount) && fromCount > 0) return Math.floor(fromCount);
+    if (Number.isFinite(fromProp) && fromProp > 0) return Math.floor(fromProp);
+    return 0;
 }
 
 function registerZeusHandlers(io, socket, players, helpers) {
@@ -28,18 +29,20 @@ function registerZeusHandlers(io, socket, players, helpers) {
         const userData = dataManager.persistentData.users[uKey];
         if (!userData) return;
 
-        const strikesToday = getZeusStrikesToday(userData);
+        const ownedCount = getOwnedZeusCount(userData);
         socket.emit('zeusStateUpdate', {
-            dailyCount: strikesToday.count,
-            dailyMax: MAX_DAILY_STRIKES,
-            strikesLeft: Math.max(0, MAX_DAILY_STRIKES - strikesToday.count),
-            hasItem: (userData.avatar?.heldItem === 'zeus_yildirimi') || (userData.inventory && userData.inventory.includes('props_zeus_yildirimi'))
+            dailyCount: 0,
+            dailyMax: null,
+            strikesLeft: ownedCount,
+            count: ownedCount,
+            unlimitedDaily: true,
+            hasItem: ownedCount > 0
         });
     });
 
     // 2. İlahi Yıldırım Çarptırma (castZeusLightning)
     socket.on('castZeusLightning', (data) => {
-        if (!players[socket.id] || !data || !data.targetUsername) return;
+        if (!players[socket.id] || !data || typeof data.targetUsername !== 'string') return;
         if (!checkRateLimit(socket, 'castZeusLightning', 5, 2000)) return;
 
         const callerName = players[socket.id].name;
@@ -54,20 +57,15 @@ function registerZeusHandlers(io, socket, players, helpers) {
             return;
         }
 
-        // Eşya ve Adet Kontrolü (1 Kullanımlık Eşya)
-        const currentZeusCount = (callerData.zeusCount !== undefined) ? callerData.zeusCount : ((callerData.propInventory && callerData.propInventory['props_zeus_yildirimi']) || 0);
-        if (currentZeusCount <= 0 && (!callerData.inventory || !callerData.inventory.includes('props_zeus_yildirimi'))) {
+        // Eşya ve Adet Kontrolü (Günlük sınır yok; sahip olunan adet kadar kullanılabilir)
+        const currentZeusCount = getOwnedZeusCount(callerData);
+        if (currentZeusCount <= 0) {
             socket.emit('gameError', "❌ Zeus'un İlahi Yıldırımı kalmadı! VİP CLUB'da Tekinsiz Tekin'den satın alabilirsiniz (2 💎).");
             return;
         }
 
-        const isHoldingZeus = (callerData.avatar?.heldItem === 'zeus_yildirimi') || (players[socket.id].avatar?.heldItem === 'zeus_yildirimi') || (currentZeusCount > 0);
-        if (!isHoldingZeus) {
-            socket.emit('gameError', "❌ Zeus'un Yıldırımı elinizde kuşanılı değil! Gardıroptan veya Eşya Çantanızdan elinize almalısınız.");
-            return;
-        }
-
-        const targetUsername = data.targetUsername;
+        const targetUsername = data.targetUsername.trim();
+        if (!targetUsername) return;
         if (targetUsername.toLowerCase() === callerName.toLowerCase()) {
             socket.emit('gameError', '❌ Zeus bile kendi üstüne yıldırım çakmaz! Başka bir oyuncu seçmelisiniz.');
             return;
@@ -160,22 +158,27 @@ function registerZeusHandlers(io, socket, players, helpers) {
             channel: 'room'
         });
 
-        const strikesToday = getZeusStrikesToday(callerData);
-        strikesToday.count = (strikesToday.count || 0) + 1;
-
         socket.emit('zeusStateUpdate', {
-            dailyCount: strikesToday.count,
-            dailyMax: MAX_DAILY_STRIKES,
-            strikesLeft: Math.max(0, MAX_DAILY_STRIKES - strikesToday.count),
+            dailyCount: 0,
+            dailyMax: null,
+            strikesLeft: callerData.zeusCount || 0,
             count: callerData.zeusCount || 0,
-            hasItem: (callerData.zeusCount > 0) || (callerData.avatar?.heldItem === 'zeus_yildirimi') || (callerData.inventory && callerData.inventory.includes('props_zeus_yildirimi'))
+            unlimitedDaily: true,
+            hasItem: (callerData.zeusCount || 0) > 0
         });
+        if (typeof emitShadyShopStateToSocket === 'function') {
+            emitShadyShopStateToSocket(socket, callerData, players[socket.id]);
+        }
 
         // B) AŞAMA 2: 10. Saniyede Yıldırım Çarpması (1 Saniye İskelet Şoku)
         setTimeout(() => {
             if (!players[targetSocketId] || players[targetSocketId].room !== callerRoom) {
                 if (players[targetSocketId]) {
                     players[targetSocketId].strikeInProgress = false;
+                    players[targetSocketId].strikeIntercepted = true;
+                    players[targetSocketId].ashedUntil = 0;
+                    players[targetSocketId].isAshed = false;
+                    players[targetSocketId].isElectrocuted = false;
                 }
                 return;
             }
@@ -312,8 +315,8 @@ function registerZeusHandlers(io, socket, players, helpers) {
 
         // C) AŞAMA 3: 11. Saniyede Kül Olma (30 Saniye Boyunca Hareketsiz ve Konuşamaz Kül Yığını)
         setTimeout(() => {
-            if (players[targetSocketId] && players[targetSocketId].strikeIntercepted) {
-                // Paratoner fedai darbeyi göğüsledi; hedef patron asla kül olmaz!
+            if (!players[targetSocketId] || players[targetSocketId].room !== callerRoom || players[targetSocketId].strikeIntercepted) {
+                // Paratoner fedai darbeyi göğüsledi veya hedef odayı terk etti; hedef patron kül olmaz!
                 return;
             }
 

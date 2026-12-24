@@ -99,6 +99,21 @@ const STATIC_ROOM_SEATS = {
         { x: 590, y: 285, facing: 'down', label: 'Billboard Önü Bankı' },
         { x: 360, y: 405, facing: 'up', label: 'Çınar Altı Park Bankı' }
     ],
+    meydan_neon: [
+        // renderMeydanNeon.js yüklenince 6 katı 3D park bankından 12 koltuk (bank başına 2) otomatik doldurulur (buildMeydanNeonSeats)
+        { x: 433, y: 271, facing: 'down-right', label: 'Meydan Park Bankı' },
+        { x: 416, y: 280, facing: 'down-right', label: 'Meydan Park Bankı' },
+        { x: 567, y: 271, facing: 'down-left', label: 'Meydan Park Bankı' },
+        { x: 584, y: 280, facing: 'down-left', label: 'Meydan Park Bankı' },
+        { x: 408, y: 428, facing: 'up-right', label: 'Meydan Park Bankı' },
+        { x: 425, y: 437, facing: 'up-right', label: 'Meydan Park Bankı' },
+        { x: 592, y: 428, facing: 'up-left', label: 'Meydan Park Bankı' },
+        { x: 575, y: 437, facing: 'up-left', label: 'Meydan Park Bankı' },
+        { x: 433, y: 502, facing: 'up-right', label: 'Güney Park Bankı' },
+        { x: 450, y: 511, facing: 'up-right', label: 'Güney Park Bankı' },
+        { x: 567, y: 502, facing: 'up-left', label: 'Güney Park Bankı' },
+        { x: 550, y: 511, facing: 'up-left', label: 'Güney Park Bankı' }
+    ],
     sahilv2: [
         // Tropik Bar Önü Tabureleri (Oturunca Kokteyl Menüsü Otomatik Açılır)
         { x: 880, y: 446, facing: 'up', label: 'Tropik Bar Taburesi', game: 'cocktail_bar' },
@@ -125,16 +140,10 @@ const STATIC_ROOM_SEATS = {
         { x: 620, y: 220, facing: 'down', label: 'AVM Giriş Dinlenme Bankı' }
     ],
     avm_kat1: [
-        { x: 370, y: 355, facing: 'right', label: 'Fıskiye Batı Deri Pufu' },
-        { x: 630, y: 355, facing: 'left', label: 'Fıskiye Doğu Deri Pufu' },
-        { x: 500, y: 265, facing: 'down', label: 'Fıskiye Kuzey Deri Pufu' },
-        { x: 500, y: 455, facing: 'up', label: 'Fıskiye Güney Deri Pufu' }
+        // renderAvmMall.js yüklenince AVM_DECOR bank/kanepe konumlarından otomatik doldurulur (buildDecorSeats)
     ],
     avm_kat2: [
-        { x: 240, y: 415, facing: 'right', label: 'VIP Lounge Batı Chesterfield Kanepe' },
-        { x: 760, y: 415, facing: 'left', label: 'VIP Lounge Doğu Chesterfield Kanepe' },
-        { x: 430, y: 480, facing: 'up', label: 'Atrium Seyir Balkonu Batı Koltuğu' },
-        { x: 570, y: 480, facing: 'up', label: 'Atrium Seyir Balkonu Doğu Koltuğu' }
+        // renderAvmMall.js yüklenince AVM_DECOR bank/kanepe konumlarından otomatik doldurulur (buildDecorSeats)
     ],
     avm_magaza_kiyafet: [
         { x: 280, y: 380, facing: 'right', label: 'Cadde Moda Kadife Koltuk' },

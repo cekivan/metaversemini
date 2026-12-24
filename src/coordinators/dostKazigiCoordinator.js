@@ -58,7 +58,7 @@ function clearDostKazigiAfkTimer(tableId) {
 }
 
 function startDostKazigiAfkTimer(game, io, players) {
-    if (!game || game.phase !== 'play') return;
+    if (!game || game.phase !== 'play' || activeGames[game.tableId] !== game) return;
     const gid = game.tableId;
     clearDostKazigiAfkTimer(gid);
 
@@ -72,7 +72,7 @@ function startDostKazigiAfkTimer(game, io, players) {
 }
 
 function makeDostKazigiAiMove(game, pid, isBot, io, players) {
-    if (!game || game.phase !== 'play') return;
+    if (!game || game.phase !== 'play' || activeGames[game.tableId] !== game) return;
     const currentPid = game.players[game.turnIndex];
     if (currentPid !== pid) return;
 
@@ -162,7 +162,7 @@ function handleDostKazigiCardPlayed(game, io, players) {
 
         // 5 saniye sonra otomatik bir sonraki ele geç
         setTimeout(() => {
-            if (game && game.phase === 'hand_over' && game.currentHand < game.totalHands) {
+            if (game && activeGames[game.tableId] === game && game.phase === 'hand_over' && game.currentHand < game.totalHands) {
                 startNextDostKazigiHand(game, io, players);
             }
         }, 5000);
@@ -208,15 +208,18 @@ function handleDostKazigiCardPlayed(game, io, players) {
 function distributeDostKazigiPot(game, winnerPids, io, players, isTie = false) {
     if (!game.pot || game.pot <= 0) return;
     const totalPot = game.pot;
-    const splitCount = winnerPids.length;
-    const share = Math.floor(totalPot / splitCount);
+    // Botun payı havaya gitmesin: ödül, kazanan taraftaki gerçek oyuncular arasında bölünür
+    const humanWinners = winnerPids.filter(pid => !(pid.startsWith('bot_') || game.playerProfiles?.[pid]?.isBot));
+    const share = humanWinners.length > 0 ? Math.floor(totalPot / humanWinners.length) : 0;
 
-    winnerPids.forEach(wPid => {
+    humanWinners.forEach(wPid => {
         const pName = players[wPid]?.name || game.playerProfiles?.[wPid]?.name;
-        const isBot = wPid.startsWith('bot_') || game.playerProfiles?.[wPid]?.isBot;
-        if (!isBot && pName && dataManager.persistentData.users[pName]) {
-            dataManager.persistentData.users[pName].money = (dataManager.persistentData.users[pName].money || 0) + share;
-            io.to(wPid).emit('moneyUpdate', dataManager.persistentData.users[pName].money);
+        const uKey = pName ? (dataManager.findUserKey(pName) || pName) : null;
+        const uData = uKey ? dataManager.persistentData.users[uKey] : null;
+        if (uData) {
+            uData.money = (Number(uData.money) || 0) + share;
+            if (players[wPid]) players[wPid].money = uData.money;
+            io.to(wPid).emit('moneyUpdate', uData.money);
             io.to(wPid).emit('systemMessage', `💰 Tebrikler! Masadaki ödülden payınıza düşen ${share} TL hesabınıza eklendi!`);
         }
     });
@@ -333,9 +336,9 @@ function sendDostKazigiUpdate(game, io, players) {
 }
 
 function handleDostKazigiVoteRematch(game, socketId, vote, io, players) {
-    if (!game || game.phase !== 'game_over') return;
+    if (!game || game.phase !== 'game_over' || activeGames[game.tableId] !== game || !game.players.includes(socketId)) return;
     if (!game.rematchVotes) game.rematchVotes = {};
-    game.rematchVotes[socketId] = vote;
+    game.rematchVotes[socketId] = (vote === 'no' || vote === false) ? 'no' : 'yes';
 
     sendDostKazigiUpdate(game, io, players);
 
@@ -348,21 +351,55 @@ function handleDostKazigiVoteRematch(game, socketId, vote, io, players) {
     if (allVoted) {
         const anyNo = activePids.some(pid => game.rematchVotes[pid] === 'no');
         if (!anyNo) {
-            // Herkes evet dedi -> Yeni oyun başlat
+            // Herkes evet dedi -> Yeni oyun başlat (Bahis bakiyesi doğrulanır ve düşülür, havadan pot basılmaz!)
+            let bet = Math.max(0, Number(game.bet) || 0);
+            let newPot = 0;
+            const onlinePlayers = players || (dataManager.serverContext && dataManager.serverContext.players) || {};
+            if (bet > 0) {
+                for (const pid of game.players) {
+                    if (!pid.startsWith('bot_') && !game.disconnectedPlayers?.[pid] && onlinePlayers[pid]) {
+                        const uName = onlinePlayers[pid].name;
+                        const uKey = (dataManager.findUserKey ? dataManager.findUserKey(uName) : null) || uName;
+                        const uData = dataManager.persistentData.users[uKey];
+                        const curMoney = Number.isFinite(Number(uData?.money)) ? Number(uData.money) : 0;
+                        if (curMoney < bet) {
+                            bet = 0;
+                            break;
+                        }
+                    }
+                }
+                if (bet > 0) {
+                    for (const pid of game.players) {
+                        if (!pid.startsWith('bot_') && !game.disconnectedPlayers?.[pid] && onlinePlayers[pid]) {
+                            const uName = onlinePlayers[pid].name;
+                            const uKey = (dataManager.findUserKey ? dataManager.findUserKey(uName) : null) || uName;
+                            const uData = dataManager.persistentData.users[uKey];
+                            if (uData) {
+                                const curMoney = Number.isFinite(Number(uData.money)) ? Number(uData.money) : 0;
+                                uData.money = Math.max(0, curMoney - bet);
+                                onlinePlayers[pid].money = uData.money;
+                                io.to(pid).emit('moneyUpdate', uData.money);
+                                newPot += bet;
+                            }
+                        }
+                    }
+                    dataManager.savePersistentData();
+                }
+            }
             const fresh = dostKazigiEngine.startDostKazigiGame(game.players, 1, null, 0, game.deckMode);
             fresh.tableId = game.tableId;
             fresh.baseType = game.baseType;
-            fresh.bet = game.bet;
-            fresh.pot = (game.bet || 0) * game.players.length;
+            fresh.bet = bet;
+            fresh.pot = newPot;
             fresh.paidPlayers = { ...game.paidPlayers };
             fresh.spectators = game.spectators;
             fresh.playerProfiles = game.playerProfiles;
-            fresh.disconnectedPlayers = {};
+            fresh.disconnectedPlayers = { ...(game.disconnectedPlayers || {}) };
             fresh.rematchVotes = {};
 
             Object.assign(game, fresh);
-            sendDostKazigiUpdate(game, io, players);
-            startDostKazigiAfkTimer(game, io, players);
+            sendDostKazigiUpdate(game, io, onlinePlayers);
+            startDostKazigiAfkTimer(game, io, onlinePlayers);
         }
     }
 }
@@ -415,6 +452,7 @@ function handleDostKazigiSeatTakeover(game, oldSocketId, newSocketId, io, player
 }
 
 module.exports = {
+    dostKazigiAfkTimers,
     startDostKazigiAfkTimer,
     clearDostKazigiAfkTimer,
     makeDostKazigiAiMove,

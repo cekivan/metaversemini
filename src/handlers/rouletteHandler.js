@@ -150,7 +150,7 @@ function registerRouletteHandlers(io, socket, players) {
             return;
         }
 
-        if (userData.money < totalBet) {
+        if (!(userData.money >= totalBet)) {
             socket.emit('roulette_error', `Yetersiz bakiye! Bahis için ${totalBet} TL gerekiyor. Bakiyeniz: ${userData.money} TL.`);
             return;
         }

@@ -7,13 +7,20 @@
     let autoPopupPending = false;
     let hasAutoPoppedThisSession = false;
     let countdownInterval = null;
+    let rewardAudioCtx = null;
 
-    // Web Audio API Zafer / Ödül Çanı Melodisi
+    // Web Audio API Zafer / Ödül Çanı Melodisi (Paylaşımlı AudioContext — sızıntı yok)
     function playRewardChime() {
         try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return;
-            const ctx = new AudioContext();
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            if (!rewardAudioCtx || rewardAudioCtx.state === 'closed') {
+                rewardAudioCtx = new AudioCtx();
+            }
+            if (rewardAudioCtx.state === 'suspended') {
+                rewardAudioCtx.resume().catch(() => {});
+            }
+            const ctx = rewardAudioCtx;
 
             const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
             notes.forEach((freq, i) => {
@@ -493,7 +500,10 @@
         // 1. Durum Yanıtı
         window.socket.on('dailyReward:status', (status) => {
             currentStatus = status;
-            renderModal(status);
+            const modalEl = document.getElementById('dailyRewardModal');
+            if (modalEl && modalEl.style.display === 'flex') {
+                renderModal(status);
+            }
 
             // Eğer 5 saniyelik otomatik açılış bekliyorsa
             if (autoPopupPending) {
@@ -568,17 +578,44 @@
         });
     }
 
-    // Floating Badge Göster/Gizle
+    // Floating Badge & Sol Şerit Seri Ateşi / Yarın Teaser Senkronu
     function updateFloatingBadge() {
         const badge = document.getElementById('drFloatingBadge');
-        if (!badge) return;
         const modal = document.getElementById('dailyRewardModal');
         const isModalOpen = modal && modal.style.display === 'flex';
 
-        if (currentStatus && currentStatus.canClaim && !isModalOpen) {
-            badge.style.display = 'flex';
-        } else {
-            badge.style.display = 'none';
+        if (badge) {
+            if (currentStatus && currentStatus.canClaim && !isModalOpen) {
+                badge.style.display = 'flex';
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+
+        // Paket D: Sol şeritteki Günlük Ödül ikonuna canlı 🔥 seri rozeti & yarın önizlemesi
+        const streakPill = document.getElementById('mmDailyStreakBadge');
+        const railTip = document.getElementById('mmDailyTooltip');
+        if (currentStatus) {
+            const streak = Number(currentStatus.currentDay) || 0;
+            const nextDay = currentStatus.canClaim
+                ? (currentStatus.hardReset ? 1 : (currentStatus.nextDay || 1))
+                : (currentStatus.nextDay || ((streak % 30) + 1));
+            const nextMoney = (nextDay * 500).toLocaleString('tr-TR');
+            if (streakPill) {
+                if (streak >= 1 && !currentStatus.hardReset) {
+                    streakPill.textContent = `🔥${streak}`;
+                    streakPill.style.display = 'flex';
+                } else {
+                    streakPill.style.display = 'none';
+                }
+            }
+            if (railTip) {
+                if (currentStatus.canClaim) {
+                    railTip.textContent = `🎁 ${nextDay}. Gün Ödülü Hazır! (+${nextMoney} TL & +${nextDay} 💎)`;
+                } else {
+                    railTip.textContent = `🔥 ${streak}. Gün Serisi · Yarın: +${nextMoney} TL & +${nextDay} 💎`;
+                }
+            }
         }
     }
 
@@ -606,7 +643,6 @@
     function closeModal() {
         const modal = document.getElementById('dailyRewardModal');
         if (modal) modal.style.display = 'none';
-        isModalOpen = false;
         stopCountdownTicker();
 
         // Parçacık animasyonunu güvenle durdur ve tuvali temizle

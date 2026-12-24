@@ -15,6 +15,7 @@ let activeSendChannel = 'room';
 
 const CHAT_ROOM_NAMES = {
     'sokak': 'Meydan',
+    'meydan_neon': 'Yeni Meydan 1',
     'cadde': 'Cadde',
     'cadde2': 'Cadde 2',
     'vip_club': 'VİP Club',
@@ -60,10 +61,11 @@ function appendChatMessageToHistory(itemOrName, msg, channel, room) {
 
     // Sistem / Jammer Bildirimi Kontrolü
     if (item.isSystem) {
+        const escFn = (typeof window.escapeHtml === 'function') ? window.escapeHtml : (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         let line = document.createElement('div');
         line.className = 'chat-msg-row chat-msg-system';
         line.style.cssText = "background: rgba(245, 158, 11, 0.15); border-left: 3px solid #f59e0b; padding: 4px 8px; border-radius: 5px; margin: 3px 0; font-size: 11.5px;";
-        line.innerHTML = `<span style="font-weight: 800; color: #fde047; margin-right: 6px;">📡 BİLDİRİM</span><span style="color: #fef08a; font-weight: 600;">${item.msg}</span>`;
+        line.innerHTML = `<span style="font-weight: 800; color: #fde047; margin-right: 6px;">📡 BİLDİRİM</span><span style="color: #fef08a; font-weight: 600;">${escFn(item.msg)}</span>`;
         historyDiv.appendChild(line);
         historyDiv.scrollTop = historyDiv.scrollHeight;
         return;
@@ -182,6 +184,11 @@ function setActiveSendChannel(channel) {
     const label = document.getElementById('chatChannelLabel');
     const input = document.getElementById('sideChatInput');
 
+    const bBtn = document.getElementById('bottomChannelToggleBtn');
+    const bIcon = document.getElementById('bottomChannelIcon');
+    const bLabel = document.getElementById('bottomChannelLabel');
+    const bInput = document.getElementById('bottomChatInput');
+
     if (activeSendChannel === 'all') {
         if (btn) {
             btn.style.borderColor = 'rgba(245, 158, 11, 0.5)';
@@ -194,6 +201,10 @@ function setActiveSendChannel(channel) {
             input.placeholder = '🌍 Genel evren sohbetine yaz (maks 50)...';
             input.style.borderColor = 'rgba(245, 158, 11, 0.45)';
         }
+        if (bBtn) bBtn.classList.add('is-global');
+        if (bIcon) bIcon.innerText = '🌍';
+        if (bLabel) bLabel.innerText = 'Genel';
+        if (bInput) bInput.placeholder = '🌍 Genel evren sohbetine yaz ve Enter\'a bas...';
     } else {
         if (btn) {
             btn.style.borderColor = 'rgba(45, 212, 191, 0.4)';
@@ -206,7 +217,56 @@ function setActiveSendChannel(channel) {
             input.placeholder = '🏠 Oda sohbetine yaz (maks 50)...';
             input.style.borderColor = 'rgba(45, 212, 191, 0.35)';
         }
+        if (bBtn) bBtn.classList.remove('is-global');
+        if (bIcon) bIcon.innerText = '🏠';
+        if (bLabel) bLabel.innerText = 'Oda';
+        if (bInput) bInput.placeholder = '🏠 Oda sohbetine yaz ve Enter\'a bas...';
     }
+}
+
+function toggleBottomEmojiPopover(e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const pop = document.getElementById('bottomEmojiPopover');
+    if (!pop) return;
+    pop.style.display = (pop.style.display === 'flex') ? 'none' : 'flex';
+}
+function closeBottomEmojiPopover() {
+    const pop = document.getElementById('bottomEmojiPopover');
+    if (pop) pop.style.display = 'none';
+}
+window.toggleBottomEmojiPopover = toggleBottomEmojiPopover;
+window.closeBottomEmojiPopover = closeBottomEmojiPopover;
+
+function pushMiniChatFeedItem(item) {
+    const feed = document.getElementById('mmMiniChatFeed');
+    const panel = document.getElementById('sideChatContainer');
+    if (!feed || !item) return;
+    const isPanelOpen = panel && panel.style.display !== 'none' && getComputedStyle(panel).display !== 'none' && !panel.classList.contains('chat-minimized');
+    if (isPanelOpen) return;
+
+    const row = document.createElement('div');
+    row.className = 'mm-mini-chat-line ' + (item.channel === 'all' ? 'is-global' : (item.channel === 'whisper' ? 'is-whisper' : 'is-room'));
+
+    const chSpan = document.createElement('span');
+    chSpan.className = 'mm-mini-chat-tag';
+    chSpan.textContent = item.channel === 'all' ? '🌍' : (item.channel === 'whisper' ? '🔒' : '🏠');
+    row.appendChild(chSpan);
+
+    const nameB = document.createElement('b');
+    nameB.textContent = (item.isAnon ? '???' : (item.name || 'Biri')) + ': ';
+    row.appendChild(nameB);
+
+    const msgSpan = document.createElement('span');
+    msgSpan.textContent = item.msg || '';
+    row.appendChild(msgSpan);
+
+    feed.appendChild(row);
+    while (feed.children.length > 3) {
+        feed.removeChild(feed.firstChild);
+    }
+
+    setTimeout(() => { row.classList.add('fading'); }, 5800);
+    setTimeout(() => { if (row.parentNode) row.parentNode.removeChild(row); }, 6500);
 }
 
 function toggleActiveSendChannel() {
@@ -309,9 +369,9 @@ function setClickMovementEnabled(enabled) {
 window.setWasdMovementEnabled = setWasdMovementEnabled;
 window.setClickMovementEnabled = setClickMovementEnabled;
 
-// Ayarlar Sekme Değiştirici (Ses, Kontrol, Kumanda, Hesap)
+// Ayarlar Sekme Değiştirici (Ses, Ekran, Kontrol, Kumanda, Hesap)
 function switchSettingsTab(tabName) {
-    const tabs = ['audio', 'controls', 'joystick', 'account'];
+    const tabs = ['audio', 'display', 'controls', 'joystick', 'account'];
     tabs.forEach(t => {
         const btn = document.getElementById('tabBtn_' + t);
         const pane = document.getElementById('settingsPane_' + t);
@@ -323,6 +383,10 @@ function switchSettingsTab(tabName) {
             if (pane) pane.style.display = 'none';
         }
     });
+    if (tabName === 'display') {
+        if (typeof window.syncZoomUI === 'function') window.syncZoomUI();
+        if (typeof window.syncNightModeSettingUI === 'function') window.syncNightModeSettingUI();
+    }
     if (tabName === 'joystick' && typeof syncSettingsModalJoystickUI === 'function') {
         syncSettingsModalJoystickUI();
     }
@@ -356,6 +420,10 @@ function openSettingsModal() {
     if (wasdChk) wasdChk.checked = window.movementSettings.wasdEnabled;
     const clickChk = document.getElementById('settingClickMovement');
     if (clickChk) clickChk.checked = window.movementSettings.clickEnabled;
+
+    // Ekran (Zoom & Gece Modu) Ayarlarını Senkronize Et
+    if (typeof window.syncZoomUI === 'function') window.syncZoomUI();
+    if (typeof window.syncNightModeSettingUI === 'function') window.syncNightModeSettingUI();
 
     // Sanal Kumanda (Joystick) Ayarlarını Senkronize Et
     if (typeof syncSettingsModalJoystickUI === 'function') {
@@ -395,14 +463,21 @@ function handleVoiceVolumeChange(val) {
 
 function updateChatUIBadges() {
     const headerBadge = document.getElementById('chatHeaderBadge');
+    const topBadge = document.getElementById('topChatUnreadBadge');
+    const txt = unreadChatCount > 99 ? '99+' : String(unreadChatCount);
 
     if (unreadChatCount > 0) {
         if (headerBadge) {
-            headerBadge.innerText = unreadChatCount;
+            headerBadge.innerText = txt;
             headerBadge.style.display = 'inline-block';
+        }
+        if (topBadge) {
+            topBadge.innerText = txt;
+            topBadge.style.display = 'flex';
         }
     } else {
         if (headerBadge) headerBadge.style.display = 'none';
+        if (topBadge) topBadge.style.display = 'none';
     }
 }
 
@@ -459,6 +534,8 @@ function toggleChatPanel(e) {
         unreadChatCount = 0;
         updateChatUIBadges();
         updateAllChatButtons(true);
+        const feed = document.getElementById('mmMiniChatFeed');
+        if (feed) feed.innerHTML = '';
         const historyDiv = document.getElementById('chatHistory');
         if (historyDiv) historyDiv.scrollTop = historyDiv.scrollHeight;
     } else {
@@ -473,7 +550,8 @@ function updateAllChatButtons(isOpen) {
         const btn = document.getElementById(id);
         if (!btn) return;
         if (id === 'chatToggleBtn') {
-            btn.innerText = isOpen ? '💬 Chat Paneli Kapat' : '💬 Chat Paneli Aç';
+            btn.classList.toggle('is-chat-open', !!isOpen);
+            btn.title = isOpen ? 'Sohbet Geçmişini Kapat' : 'Sohbet Geçmişini Aç';
         } else if (id === 'tableChatToggleBtn') {
             const txt = document.getElementById('tableChatText');
             if (txt) txt.innerText = isOpen ? 'Sohbet Kapat' : 'Sohbet';
@@ -484,14 +562,12 @@ function updateAllChatButtons(isOpen) {
     });
 }
 
-// Mobil ve Dar Ekranlarda Başlangıçta Sabit Yan Sohbet Panelini Otomatik Gizle (Oyun Alanını Kapatmaması İçin)
+// Paket A: Başlangıçta yüzen sohbet geçmişi paneli tüm ekranlarda kapalı başlar (harita nefes alsın; 💬 veya fısıltı ile açılır)
 function initMobileChatPanelDefaultState() {
     if (typeof window === 'undefined') return;
-    if (window.innerWidth <= 768) {
-        const panel = document.getElementById('sideChatContainer');
-        if (panel) panel.style.display = 'none';
-        updateAllChatButtons(false);
-    }
+    const panel = document.getElementById('sideChatContainer');
+    if (panel) panel.style.display = 'none';
+    updateAllChatButtons(false);
 }
 if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
@@ -775,6 +851,13 @@ document.addEventListener('click', (e) => {
             if (arrow) arrow.style.transform = 'rotate(0deg)';
         }
     }
+    const emoPop = document.getElementById('bottomEmojiPopover');
+    const emoBtn = document.getElementById('bottomEmojiBtn');
+    if (emoPop && emoPop.style.display === 'flex') {
+        if (!emoPop.contains(e.target) && (!emoBtn || !emoBtn.contains(e.target))) {
+            emoPop.style.display = 'none';
+        }
+    }
 });
 
 // Global olarak erişilebilir yap
@@ -799,6 +882,16 @@ window.toggleActiveSendChannel = toggleActiveSendChannel;
 if (window.socket) {
     window.socket.on('chatUpdate', (data) => {
         if (!data || !data.msg || data.msg.trim() === "") return;
+
+        // Kişisel Sessize Alma (Mute) Kontrolü — kendi mesajımız ve anonim maske ('???') hariç
+        const selfId = (typeof myId !== 'undefined' ? myId : window.myId);
+        let muteCheckName = ((typeof players !== 'undefined' && players[data.id]) ? players[data.id].name : '') || data.name || '';
+        const whisperMatch = typeof data.name === 'string' ? data.name.match(/^🔒 \[(.+?) fısıldadı\]$/) : null;
+        if (whisperMatch && whisperMatch[1]) muteCheckName = whisperMatch[1];
+        if (data.id !== selfId && !data.isAnon && muteCheckName && muteCheckName !== '???' && typeof window.isPlayerPersonalMuted === 'function' && window.isPlayerPersonalMuted(muteCheckName)) {
+            return;
+        }
+
         if (window.playSound) window.playSound('chatPop');
 
         let channel = data.channel || 'room';
@@ -833,8 +926,11 @@ if (window.socket) {
         const panel = document.getElementById('sideChatContainer');
         const isHidden = (!panel || panel.style.display === 'none' || (panel && getComputedStyle(panel).display === 'none'));
         if (isHidden || isChatMinimized) {
-            unreadChatCount++;
-            updateChatUIBadges();
+            if (!selfId || data.id !== selfId) {
+                unreadChatCount++;
+                updateChatUIBadges();
+            }
+            pushMiniChatFeedItem(item);
         }
 
         // Konuşma Baloncuğu (Aynı odadaki oyuncular veya kendi mesajımız için)

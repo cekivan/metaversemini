@@ -165,10 +165,11 @@ function addPlayerXP(io, players, socketId, uData, xpAmount, source = 'genel') {
     }
 
     if (typeof dataManager !== 'undefined') {
+        if (typeof dataManager.savePersistentData === 'function') {
+            dataManager.savePersistentData();
+        }
         if (newLevel > oldLevel && typeof dataManager.flushNowSync === 'function') {
             dataManager.flushNowSync();
-        } else if (dataManager.savePersistentData) {
-            dataManager.savePersistentData();
         }
     }
 }

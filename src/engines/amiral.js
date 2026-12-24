@@ -134,38 +134,65 @@ function startAmiralGame(players) {
     return gameData;
 }
 
+function validateClientFleet(ships) {
+    if (!Array.isArray(ships) || ships.length !== SHIPS_CONFIG.length) return null;
+    const expectedSizes = SHIPS_CONFIG.map(s => s.size).sort((a, b) => b - a);
+    const occupied = new Set();
+    const normalizedShips = [];
+    const normalizedGrid = createEmptyGrid();
+
+    const sortedInput = [...ships].sort((a, b) => (Array.isArray(b?.coords) ? b.coords.length : 0) - (Array.isArray(a?.coords) ? a.coords.length : 0));
+
+    for (let i = 0; i < SHIPS_CONFIG.length; i++) {
+        const s = sortedInput[i];
+        const cfg = SHIPS_CONFIG[i];
+        const expectedSize = expectedSizes[i];
+        if (!s || !Array.isArray(s.coords) || s.coords.length !== expectedSize) return null;
+
+        const coords = [];
+        for (const pt of s.coords) {
+            if (!pt || !Number.isInteger(pt.r) || !Number.isInteger(pt.c)) return null;
+            if (pt.r < 0 || pt.r >= GRID_SIZE || pt.c < 0 || pt.c >= GRID_SIZE) return null;
+            const key = `${pt.r},${pt.c}`;
+            if (occupied.has(key)) return null;
+            occupied.add(key);
+            coords.push({ r: pt.r, c: pt.c });
+        }
+
+        // Gemi yatay veya dikey bitişik bir çizgi olmalı
+        const sameRow = coords.every(p => p.r === coords[0].r);
+        const sameCol = coords.every(p => p.c === coords[0].c);
+        if (!sameRow && !sameCol) return null;
+        const axisVals = coords.map(p => sameRow ? p.c : p.r).sort((a, b) => a - b);
+        for (let k = 1; k < axisVals.length; k++) {
+            if (axisVals[k] !== axisVals[k - 1] + 1) return null;
+        }
+
+        const shipId = (typeof s.id === 'string' && s.id.trim()) ? s.id.trim().slice(0, 24) : cfg.id;
+        normalizedShips.push({
+            id: shipId,
+            name: cfg.name,
+            size: expectedSize,
+            color: cfg.color,
+            coords,
+            hits: 0,
+            sunk: false
+        });
+        for (const pt of coords) {
+            normalizedGrid[pt.r][pt.c].ship = shipId;
+        }
+    }
+
+    return { ships: normalizedShips, grid: normalizedGrid };
+}
+
 function setPlayerFleet(gameData, playerId, ships, grid) {
     if (!gameData || gameData.phase !== 'SETUP') return false;
 
-    if (ships && ships.length === 4 && grid) {
-        gameData.ships[playerId] = ships.map(s => ({
-            id: s.id,
-            name: s.name,
-            size: s.size,
-            color: s.color,
-            coords: s.coords || [],
-            hits: 0,
-            sunk: false
-        }));
-
-        // Grid hücrelerini standardize et: ship mutlaka string ID olarak saklansın
-        let normalizedGrid = createEmptyGrid();
-        for (let r = 0; r < GRID_SIZE; r++) {
-            for (let c = 0; c < GRID_SIZE; c++) {
-                let cell = grid[r][c];
-                let sId = null;
-                if (cell && cell.ship) {
-                    sId = (typeof cell.ship === 'object' && cell.ship !== null) ? cell.ship.id : cell.ship;
-                }
-                normalizedGrid[r][c] = {
-                    ship: sId,
-                    hit: false,
-                    miss: false,
-                    fired: false
-                };
-            }
-        }
-        gameData.grids[playerId] = normalizedGrid;
+    const validated = validateClientFleet(ships);
+    if (validated) {
+        gameData.ships[playerId] = validated.ships;
+        gameData.grids[playerId] = validated.grid;
     } else {
         const fleet = generateRandomFleet();
         gameData.ships[playerId] = fleet.ships;

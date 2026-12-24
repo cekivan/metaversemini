@@ -167,6 +167,1092 @@
         }
     };
 
+    // =========================================================================
+    // İZOMETRİK BUTİK DİORAMASI (Optik ile aynı 2:1 geometri) — PİLOT: Cadde Moda
+    // Rehber adım 3: önce boş kabuk (zemin, duvar, giriş/çıkış, çarpışma); mobilya onaydan sonra.
+    // Listede olmayan mağazalar aşağıdaki eski düz çizimle çalışmaya devam eder.
+    // =========================================================================
+
+    const ISO_SHOP_IDS = new Set(['avm_magaza_kiyafet', 'avm_magaza_sneaker']);
+
+    function isAvmIsoShop(shopId) {
+        return ISO_SHOP_IDS.has(shopId);
+    }
+
+    // Mağaza başına diorama geometrisi. Karakter her yerde aynı boyutta kalır; büyük mağaza = geniş zemin.
+    // Cadde Moda: arka köşe (500,255), sol (150,430), sağ (850,430), ön (500,605).
+    // Sneaker Lab: zemin açıklığı 430 (≈1,5x alan); arka köşe (500,170), sol (70,385), sağ (930,385), ön (500,600).
+    const SHOP_GEOMS = {
+        avm_magaza_kiyafet: { topY: 85, wallH: 170, spanX: 350, spanY: 175 },
+        avm_magaza_sneaker: { topY: 0, wallH: 170, spanX: 430, spanY: 215 }
+    };
+    let SD, SD_BACK, SD_LEFT, SD_RIGHT, SD_FRONT, SD_LWT, SD_RWT, SD_TOP;
+    let _geomShop = null;
+
+    // Etkin geometriyi seçer; tüm çizim/çarpışma/tıklama giriş noktaları önce bunu çağırır
+    function useShopGeom(shopId) {
+        const id = SHOP_GEOMS[shopId] ? shopId : 'avm_magaza_kiyafet';
+        if (_geomShop === id) return;
+        const g = SHOP_GEOMS[id];
+        SD = { topX: 500, topY: g.topY, wallH: g.wallH, spanX: g.spanX, spanY: g.spanY, slabH: 18, wallThick: 8 };
+        SD_TOP = { x: 500, y: g.topY };
+        SD_BACK = { x: 500, y: g.topY + g.wallH };
+        SD_LWT = { x: 500 - g.spanX, y: g.topY + g.spanY };
+        SD_RWT = { x: 500 + g.spanX, y: g.topY + g.spanY };
+        SD_LEFT = { x: 500 - g.spanX, y: g.topY + g.spanY + g.wallH };
+        SD_RIGHT = { x: 500 + g.spanX, y: g.topY + g.spanY + g.wallH };
+        SD_FRONT = { x: 500, y: SD_LEFT.y + g.spanY };
+        _geomShop = id;
+    }
+    useShopGeom('avm_magaza_kiyafet');
+
+    // u: arka köşeden sol köşeye, v: arka köşeden sağ köşeye [0..1]
+    function sIso(u, v) {
+        return { x: SD_BACK.x + SD.spanX * (v - u), y: SD_BACK.y + SD.spanY * (u + v) };
+    }
+    function sIsoInv(x, y) {
+        const dx = (x - SD_BACK.x) / SD.spanX, dy = (y - SD_BACK.y) / SD.spanY;
+        return { u: (dy - dx) / 2, v: (dy + dx) / 2 };
+    }
+
+    // Giriş/çıkış eşiği: ön-sağ kenar (v = 1), u 0.51..0.69 — Optik ve AVM girişleriyle aynı taraf
+    const ISO_ENTRANCE = { u: 0.60, v: 1.0 };
+    // Satış danışmanı: kasa tezgâhının önünde, açık alanda (rehber: NPC bankonun arkasına gömülmez, tam boy görünür)
+    const ISO_NPC_BY_SHOP = {
+        avm_magaza_kiyafet: { u: 0.36, v: 0.34 },
+        avm_magaza_sneaker: { u: 0.30, v: 0.30 } // kabuk aşamasında arka orta; döşemede tezgâh önüne alınacak
+    };
+
+    // Mağazaya özel malzeme paletleri
+    const ISO_THEMES = {
+        avm_magaza_kiyafet: {
+            floor: ['#f1dccb', '#e6c7b0', '#d6ae93'],   // Gül tonlu açık meşe
+            plank: 'rgba(122, 72, 46, 0.22)',
+            wallL: ['#fff8fb', '#fdeef5', '#f8dce9'],   // Pudra pembe (aydınlık sol duvar)
+            wallR: ['#f6e1ea', '#eccbd9', '#dfb4c6'],   // Gölgeli sağ duvar
+            trim: '#ffffff',
+            baseboard: '#ec4899',
+            cutL: '#f3d7e3', cutR: '#c995ab', capL: '#ffffff', capR: '#f7e6ee',
+            slabL: ['#e9d3c2', '#f3e2d4', '#cdb19b'],
+            slabR: ['#a8846c', '#8d6c56', '#6f5241'],
+            mat: '#be185d', matStroke: '#fbcfe8', matText: '#fdf2f8',
+            floorStyle: 'planks', pool: 'rgba(255, 250, 245, 0.35)'
+        },
+        avm_magaza_sneaker: {
+            floor: ['#c3c8cf', '#adb3bc', '#929aa5'],   // Cilalı beton
+            plank: 'rgba(55, 65, 81, 0.22)',
+            wallL: ['#3b4657', '#344052', '#2c3646'],   // Grafit (aydınlık sol duvar)
+            wallR: ['#2b3442', '#242c39', '#1c232e'],   // Gölgeli sağ duvar
+            trim: '#64748b',
+            baseboard: '#0ea5e9',                        // Camgöbeği neon süpürgelik
+            cutL: '#4b5563', cutR: '#1f2937', capL: '#64748b', capR: '#475569',
+            slabL: ['#a3a9b2', '#bcc2ca', '#858d98'],
+            slabR: ['#5b6470', '#4a525d', '#3a414a'],
+            mat: '#0369a1', matStroke: '#7dd3fc', matText: '#e0f2fe',
+            floorStyle: 'tiles', pool: 'rgba(224, 242, 254, 0.30)'
+        }
+    };
+
+    function sQuad(c, pts, fill) {
+        c.fillStyle = fill;
+        c.beginPath();
+        c.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y);
+        c.closePath();
+        c.fill();
+    }
+
+    function drawIsoShopShell(bctx, shop, width, height) {
+        const T = ISO_THEMES[shop.id];
+
+        // 1. Arka plan vinyeti + diorama altı gölge
+        const bg = bctx.createRadialGradient(500, 312, 100, 500, 312, 580);
+        bg.addColorStop(0, '#0d1120'); bg.addColorStop(0.65, '#060810'); bg.addColorStop(1, '#000000');
+        bctx.fillStyle = bg;
+        bctx.fillRect(0, 0, width, height);
+        bctx.save();
+        const shY = SD_FRONT.y + 9, shR = SD.spanX + 40;
+        const sh = bctx.createRadialGradient(500, shY, 40, 500, shY, shR - 10);
+        sh.addColorStop(0, 'rgba(0,0,0,0.85)'); sh.addColorStop(0.5, 'rgba(0,0,0,0.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+        bctx.fillStyle = sh;
+        bctx.beginPath(); bctx.ellipse(500, shY, shR, 55, 0, 0, Math.PI * 2); bctx.fill();
+        bctx.restore();
+
+        // 2. Zemin kaidesi (iki ön kesit yüzü)
+        const sH = SD.slabH;
+        let g = bctx.createLinearGradient(SD_LEFT.x, SD_LEFT.y, SD_FRONT.x, SD_FRONT.y);
+        g.addColorStop(0, T.slabL[0]); g.addColorStop(0.5, T.slabL[1]); g.addColorStop(1, T.slabL[2]);
+        sQuad(bctx, [SD_LEFT, SD_FRONT, { x: SD_FRONT.x, y: SD_FRONT.y + sH }, { x: SD_LEFT.x, y: SD_LEFT.y + sH }], g);
+        g = bctx.createLinearGradient(SD_FRONT.x, SD_FRONT.y, SD_RIGHT.x, SD_RIGHT.y);
+        g.addColorStop(0, T.slabR[0]); g.addColorStop(0.6, T.slabR[1]); g.addColorStop(1, T.slabR[2]);
+        sQuad(bctx, [SD_FRONT, SD_RIGHT, { x: SD_RIGHT.x, y: SD_RIGHT.y + sH }, { x: SD_FRONT.x, y: SD_FRONT.y + sH }], g);
+        bctx.strokeStyle = 'rgba(255, 250, 245, 0.85)'; bctx.lineWidth = 1.4;
+        bctx.beginPath(); bctx.moveTo(SD_LEFT.x, SD_LEFT.y); bctx.lineTo(SD_FRONT.x, SD_FRONT.y); bctx.lineTo(SD_RIGHT.x, SD_RIGHT.y); bctx.stroke();
+
+        // 3. Zemin: açık meşe parke (u ekseni boyunca tahtalar, şaşırtmalı derzler)
+        bctx.save();
+        bctx.beginPath(); bctx.moveTo(SD_BACK.x, SD_BACK.y); bctx.lineTo(SD_RIGHT.x, SD_RIGHT.y); bctx.lineTo(SD_FRONT.x, SD_FRONT.y); bctx.lineTo(SD_LEFT.x, SD_LEFT.y); bctx.closePath();
+        bctx.clip();
+        g = bctx.createLinearGradient(SD_LEFT.x, SD_BACK.y, SD_RIGHT.x, SD_FRONT.y);
+        g.addColorStop(0, T.floor[0]); g.addColorStop(0.55, T.floor[1]); g.addColorStop(1, T.floor[2]);
+        bctx.fillStyle = g;
+        bctx.fillRect(SD_LEFT.x, SD_BACK.y, SD_RIGHT.x - SD_LEFT.x, SD_FRONT.y - SD_BACK.y);
+        bctx.strokeStyle = T.plank; bctx.lineWidth = 1;
+        if (T.floorStyle === 'tiles') {
+            // Büyük format cilalı beton karolar (iki eksende ızgara) + hafif parlama lekeleri
+            const n = 10;
+            for (let i = 1; i < n; i++) {
+                const t = i / n;
+                let a = sIso(0, t), b = sIso(1, t);
+                bctx.beginPath(); bctx.moveTo(a.x, a.y); bctx.lineTo(b.x, b.y); bctx.stroke();
+                a = sIso(t, 0); b = sIso(t, 1);
+                bctx.beginPath(); bctx.moveTo(a.x, a.y); bctx.lineTo(b.x, b.y); bctx.stroke();
+            }
+            bctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+            [[0.3, 0.6], [0.65, 0.35], [0.7, 0.75]].forEach(([u, v]) => {
+                const p = sIso(u, v);
+                bctx.beginPath(); bctx.ellipse(p.x, p.y, 70, 30, 0, 0, Math.PI * 2); bctx.fill();
+            });
+        } else {
+            // Açık meşe parke (u ekseni boyunca tahtalar, şaşırtmalı derzler)
+            const rows = 18;
+            for (let i = 1; i < rows; i++) {
+                const t = i / rows;
+                const a = sIso(0, t), b = sIso(1, t);
+                bctx.beginPath(); bctx.moveTo(a.x, a.y); bctx.lineTo(b.x, b.y); bctx.stroke();
+            }
+            for (let i = 0; i < rows; i++) {
+                const v0 = i / rows, v1 = (i + 1) / rows;
+                for (let u = (i % 2 ? 0.11 : 0.22); u < 1; u += 0.33) {
+                    const a = sIso(u, v0), b = sIso(u, v1);
+                    bctx.beginPath(); bctx.moveTo(a.x, a.y); bctx.lineTo(b.x, b.y); bctx.stroke();
+                }
+            }
+        }
+        // Tavan ışığı havuzu (zemin merkezinde) + duvar dibi temas gölgesi
+        const fc = sIso(0.5, 0.5);
+        const pool = bctx.createRadialGradient(fc.x, fc.y, 20, fc.x, fc.y, SD.spanX * 0.75);
+        pool.addColorStop(0, T.pool); pool.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        bctx.fillStyle = pool;
+        bctx.beginPath(); bctx.ellipse(fc.x, fc.y, SD.spanX * 0.86, SD.spanY * 0.86, 0, 0, Math.PI * 2); bctx.fill();
+        sQuad(bctx, [SD_BACK, SD_LEFT, sIso(1, 0.07), sIso(0, 0.07)], 'rgba(70, 40, 30, 0.10)');
+        sQuad(bctx, [SD_BACK, SD_RIGHT, sIso(0.07, 1), sIso(0.07, 0)], 'rgba(60, 30, 20, 0.14)');
+        bctx.restore();
+
+        // 4. Duvarlar (sol aydınlık, sağ gölgeli)
+        bctx.save();
+        bctx.beginPath(); bctx.moveTo(SD_TOP.x, SD_TOP.y); bctx.lineTo(SD_LWT.x, SD_LWT.y); bctx.lineTo(SD_LEFT.x, SD_LEFT.y); bctx.lineTo(SD_BACK.x, SD_BACK.y); bctx.closePath();
+        bctx.clip();
+        g = bctx.createLinearGradient(SD_TOP.x, SD_TOP.y, SD_LEFT.x, SD_LEFT.y);
+        g.addColorStop(0, T.wallL[0]); g.addColorStop(0.5, T.wallL[1]); g.addColorStop(1, T.wallL[2]);
+        bctx.fillStyle = g; bctx.fillRect(SD_LWT.x - 10, SD_TOP.y - 10, SD.spanX + 20, SD.wallH + SD.spanY + 20);
+        const shadeL = bctx.createLinearGradient(0, SD_TOP.y, 0, SD_LEFT.y - 60);
+        shadeL.addColorStop(0, 'rgba(0,0,0,0.10)'); shadeL.addColorStop(0.35, 'rgba(0,0,0,0)');
+        bctx.fillStyle = shadeL; bctx.fillRect(SD_LWT.x - 10, SD_TOP.y - 10, SD.spanX + 20, SD.wallH + SD.spanY + 20);
+        bctx.restore();
+
+        bctx.save();
+        bctx.beginPath(); bctx.moveTo(SD_TOP.x, SD_TOP.y); bctx.lineTo(SD_RWT.x, SD_RWT.y); bctx.lineTo(SD_RIGHT.x, SD_RIGHT.y); bctx.lineTo(SD_BACK.x, SD_BACK.y); bctx.closePath();
+        bctx.clip();
+        g = bctx.createLinearGradient(SD_TOP.x, SD_TOP.y, SD_RIGHT.x, SD_RIGHT.y);
+        g.addColorStop(0, T.wallR[0]); g.addColorStop(0.5, T.wallR[1]); g.addColorStop(1, T.wallR[2]);
+        bctx.fillStyle = g; bctx.fillRect(SD_TOP.x - 10, SD_TOP.y - 10, SD.spanX + 20, SD.wallH + SD.spanY + 20);
+        bctx.restore();
+
+        // Tavan pervazı + süpürgelik (mağaza rengi) + köşe gölgesi
+        bctx.lineCap = 'round';
+        bctx.strokeStyle = T.trim; bctx.lineWidth = 3.5;
+        bctx.beginPath(); bctx.moveTo(SD_LWT.x, SD_LWT.y); bctx.lineTo(SD_TOP.x, SD_TOP.y); bctx.lineTo(SD_RWT.x, SD_RWT.y); bctx.stroke();
+        bctx.strokeStyle = T.baseboard; bctx.lineWidth = 4;
+        bctx.beginPath(); bctx.moveTo(SD_LEFT.x, SD_LEFT.y); bctx.lineTo(SD_BACK.x, SD_BACK.y); bctx.lineTo(SD_RIGHT.x, SD_RIGHT.y); bctx.stroke();
+        const corner = bctx.createLinearGradient(SD_TOP.x - 7, 0, SD_TOP.x + 7, 0);
+        corner.addColorStop(0, 'rgba(0,0,0,0.10)'); corner.addColorStop(0.5, 'rgba(0,0,0,0.30)'); corner.addColorStop(1, 'rgba(0,0,0,0.08)');
+        bctx.fillStyle = corner; bctx.fillRect(SD_TOP.x - 4, SD_TOP.y, 8, SD.wallH);
+
+        // 5. Duvar kesit kalınlığı (dış kenarlar + üst şapkalar)
+        const wT = SD.wallThick;
+        sQuad(bctx, [SD_LWT, { x: SD_LWT.x - wT, y: SD_LWT.y - wT * 0.5 }, { x: SD_LEFT.x - wT, y: SD_LEFT.y - wT * 0.5 }, SD_LEFT], T.cutL);
+        sQuad(bctx, [SD_RWT, { x: SD_RWT.x + wT, y: SD_RWT.y - wT * 0.5 }, { x: SD_RIGHT.x + wT, y: SD_RIGHT.y - wT * 0.5 }, SD_RIGHT], T.cutR);
+        sQuad(bctx, [SD_TOP, { x: SD_TOP.x, y: SD_TOP.y - wT }, { x: SD_LWT.x - wT, y: SD_LWT.y - wT * 0.5 }, SD_LWT], T.capL);
+        sQuad(bctx, [SD_TOP, { x: SD_TOP.x, y: SD_TOP.y - wT }, { x: SD_RWT.x + wT, y: SD_RWT.y - wT * 0.5 }, SD_RWT], T.capR);
+
+        // 6. Giriş eşiği: dış mermer basamak + mağaza renginde paspas + "AVM" yönü
+        const ex = sIso(ISO_ENTRANCE.u, ISO_ENTRANCE.v);
+        bctx.save();
+        bctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        bctx.beginPath(); bctx.ellipse(ex.x + 6, ex.y + 20, 56, 20, -0.46, 0, Math.PI * 2); bctx.fill();
+        bctx.fillStyle = '#9e9078';
+        bctx.beginPath(); bctx.ellipse(ex.x + 4, ex.y + 13, 52, 17, -0.46, 0, Math.PI * 2); bctx.fill();
+        g = bctx.createLinearGradient(ex.x - 48, ex.y - 10, ex.x + 52, ex.y + 14);
+        g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#efe9dc'); g.addColorStop(1, '#d3c6af');
+        bctx.fillStyle = g;
+        bctx.beginPath(); bctx.ellipse(ex.x + 2, ex.y + 3, 52, 17, -0.46, 0, Math.PI * 2); bctx.fill();
+        sQuad(bctx, [sIso(0.51, 0.93), sIso(0.69, 0.93), sIso(0.69, 1.0), sIso(0.51, 1.0)], T.mat);
+        bctx.strokeStyle = T.matStroke; bctx.lineWidth = 1.4;
+        bctx.stroke();
+        // Paspas üzerine zemin düzleminde yazı: paspasın uzun ekseni (u) boyunca, soldan sağa yükselerek okunur
+        const mc = sIso(0.60, 0.965);
+        bctx.translate(mc.x, mc.y);
+        bctx.transform(1, -0.5, 1, 0.5, 0, 0);
+        bctx.fillStyle = T.matText;
+        bctx.font = 'bold 9px sans-serif';
+        bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
+        bctx.fillText('ÇIKIŞ · AVM', 0, 0);
+        bctx.restore();
+
+        // 7. Mağazaya özel duvar düzeni + zemin gölgeleri (döşenmiş butikler)
+        if (shop.id === 'avm_magaza_kiyafet') {
+            drawKiyafetWallDecor(bctx);
+            drawKiyafetFloorShadows(bctx);
+        }
+    }
+
+    // =========================================================================
+    // CADDE MODA DÖŞEMESİ (rehber adım 8-9): duvar düzeni (statik) + 3B katı zemin mobilyaları (derinlik sıralı)
+    // =========================================================================
+
+    const S_PAD = 0.018; // Minkowski ayak payı (iso birimi)
+
+    function sPt(u, v, h) {
+        const p = sIso(u, v);
+        return { x: p.x, y: p.y - h };
+    }
+
+    function sShade(hex, k) {
+        const n = parseInt(String(hex).replace('#', ''), 16);
+        const f = c => Math.max(0, Math.min(255, Math.round(k >= 0 ? c + (255 - c) * k : c * (1 + k))));
+        return `rgb(${f((n >> 16) & 255)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
+    }
+
+    // İzometrik katı kutu: üst + görünen +u (aydınlık) ve +v (gölgeli) yüzleri
+    function sBox(c, b, color, showU, showV) {
+        if (showV !== false) sQuad(c, [sPt(b.u0, b.v1, b.h0), sPt(b.u1, b.v1, b.h0), sPt(b.u1, b.v1, b.h1), sPt(b.u0, b.v1, b.h1)], sShade(color, -0.26));
+        if (showU !== false) sQuad(c, [sPt(b.u1, b.v0, b.h0), sPt(b.u1, b.v1, b.h0), sPt(b.u1, b.v1, b.h1), sPt(b.u1, b.v0, b.h1)], sShade(color, -0.05));
+        sQuad(c, [sPt(b.u0, b.v0, b.h1), sPt(b.u0, b.v1, b.h1), sPt(b.u1, b.v1, b.h1), sPt(b.u1, b.v0, b.h1)], sShade(color, 0.16));
+    }
+
+    // Duvar düzlemine skew: sol duvar (v=0) için isLeft, sağ duvar (u=0) için !isLeft. Yerel y yukarı negatif.
+    function sWallSkew(c, base, isLeft) {
+        c.translate(base.x, base.y);
+        c.transform(1, isLeft ? -0.5 : 0.5, 0, 1, 0, 0);
+    }
+
+    const TEE_COLORS = ['#ec4899', '#ffffff', '#38bdf8', '#facc15', '#a855f7', '#22c55e', '#f97316', '#0f172a', '#f9a8d4'];
+
+    // Basit tişört silüeti (duvar ya da yüz düzleminde), (x, y) omuz ortası
+    function drawTeeShape(c, x, y, w, h, color) {
+        c.fillStyle = color;
+        c.beginPath();
+        c.moveTo(x - w * 0.5, y + 2);
+        c.lineTo(x - w * 0.2, y);
+        c.quadraticCurveTo(x, y + 3, x + w * 0.2, y);
+        c.lineTo(x + w * 0.5, y + 2);
+        c.lineTo(x + w * 0.42, y + h * 0.32);
+        c.lineTo(x + w * 0.3, y + h * 0.3);
+        c.lineTo(x + w * 0.3, y + h);
+        c.lineTo(x - w * 0.3, y + h);
+        c.lineTo(x - w * 0.3, y + h * 0.3);
+        c.lineTo(x - w * 0.42, y + h * 0.32);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+        c.lineWidth = 0.8;
+        c.stroke();
+    }
+
+    // --- Statik duvar düzeni (bgCache'e girer) ---
+    function drawKiyafetWallDecor(bctx) {
+        // 1. Sol duvar: katlanmış tişörtlü küp raf (u 0.08..0.42)
+        bctx.save();
+        sWallSkew(bctx, sIso(0.25, 0), true);
+        bctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+        bctx.fillRect(-60, -118, 124, 104);
+        bctx.fillStyle = '#ffffff';
+        bctx.fillRect(-62, -122, 124, 104);
+        const cols = 4, rows = 3, cw = 124 / cols, rh = 104 / rows;
+        for (let r = 0; r < rows; r++) {
+            for (let k = 0; k < cols; k++) {
+                const x0 = -62 + k * cw + 3, y0 = -122 + r * rh + 3;
+                bctx.fillStyle = '#f3dbe6';
+                bctx.fillRect(x0, y0, cw - 6, rh - 6);
+                // Katlanmış tişört yığını
+                for (let s = 0; s < 3; s++) {
+                    bctx.fillStyle = TEE_COLORS[(r * 4 + k + s) % TEE_COLORS.length];
+                    bctx.fillRect(x0 + 4, y0 + rh - 12 - s * 5, cw - 14, 4.2);
+                    bctx.fillStyle = 'rgba(0,0,0,0.12)';
+                    bctx.fillRect(x0 + 4, y0 + rh - 8.2 - s * 5, cw - 14, 0.8);
+                }
+            }
+        }
+        bctx.strokeStyle = '#e9c3d4';
+        bctx.lineWidth = 1.5;
+        bctx.strokeRect(-62, -122, 124, 104);
+        bctx.restore();
+
+        // 2. Sol duvar: askılı tişört rayı (u 0.50..0.86)
+        bctx.save();
+        sWallSkew(bctx, sIso(0.68, 0), true);
+        bctx.strokeStyle = '#cbd5e1';
+        bctx.lineWidth = 3;
+        bctx.lineCap = 'round';
+        bctx.beginPath(); bctx.moveTo(-62, -86); bctx.lineTo(62, -86); bctx.stroke();
+        bctx.fillStyle = '#94a3b8';
+        bctx.fillRect(-64, -90, 4, 10); bctx.fillRect(60, -90, 4, 10);
+        for (let i = 0; i < 9; i++) {
+            const x = -54 + i * 13.5;
+            bctx.strokeStyle = '#64748b'; bctx.lineWidth = 1;
+            bctx.beginPath(); bctx.moveTo(x, -86); bctx.lineTo(x, -82); bctx.stroke();
+            drawTeeShape(bctx, x, -81, 16, 30, TEE_COLORS[i % TEE_COLORS.length]);
+        }
+        bctx.restore();
+
+        // 3. Sol duvar: pembe neon "CADDE MODA" logosu (rayın üstünde)
+        bctx.save();
+        sWallSkew(bctx, sIso(0.62, 0), true);
+        bctx.shadowColor = '#ec4899';
+        bctx.shadowBlur = 14;
+        bctx.fillStyle = '#ffe4f1';
+        bctx.font = 'italic 900 22px sans-serif';
+        bctx.textAlign = 'center';
+        bctx.textBaseline = 'middle';
+        bctx.fillText('CADDE MODA', 0, -134);
+        bctx.shadowBlur = 6;
+        bctx.strokeStyle = '#ec4899';
+        bctx.lineWidth = 1.2;
+        bctx.strokeText('CADDE MODA', 0, -134);
+        bctx.shadowBlur = 0;
+        bctx.fillStyle = '#be185d';
+        bctx.font = 'bold 8px sans-serif';
+        bctx.fillText('STREETWEAR · CASUAL', 0, -117);
+        bctx.restore();
+
+        // 4. Sağ duvar: altın çerçeveli boy aynası (v ≈ 0.36)
+        bctx.save();
+        sWallSkew(bctx, sIso(0, 0.36), false);
+        bctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+        bctx.beginPath(); bctx.roundRect(-20, -112, 44, 100, [20, 20, 3, 3]); bctx.fill();
+        bctx.fillStyle = '#d4af37';
+        bctx.beginPath(); bctx.roundRect(-23, -116, 46, 104, [22, 22, 3, 3]); bctx.fill();
+        const mg = bctx.createLinearGradient(-20, -112, 20, -14);
+        mg.addColorStop(0, '#f0f9ff'); mg.addColorStop(0.45, '#bae6fd'); mg.addColorStop(1, '#e0f2fe');
+        bctx.fillStyle = mg;
+        bctx.beginPath(); bctx.roundRect(-19, -112, 38, 96, [19, 19, 2, 2]); bctx.fill();
+        bctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        bctx.beginPath(); bctx.moveTo(-12, -96); bctx.lineTo(-4, -104); bctx.lineTo(-14, -40); bctx.lineTo(-17, -48); bctx.closePath(); bctx.fill();
+        bctx.restore();
+
+        // 5. Sağ duvar: "YENİ SEZON" moda posteri (v ≈ 0.52)
+        bctx.save();
+        sWallSkew(bctx, sIso(0, 0.52), false);
+        bctx.fillStyle = '#ffffff';
+        bctx.fillRect(-17, -118, 34, 46);
+        const pg = bctx.createLinearGradient(0, -115, 0, -75);
+        pg.addColorStop(0, '#f472b6'); pg.addColorStop(1, '#a855f7');
+        bctx.fillStyle = pg;
+        bctx.fillRect(-14, -115, 28, 40);
+        drawTeeShape(bctx, 0, -110, 16, 18, '#ffffff');
+        bctx.fillStyle = '#ffffff';
+        bctx.font = 'bold 6px sans-serif';
+        bctx.textAlign = 'center';
+        bctx.fillText('YENİ SEZON', 0, -80);
+        bctx.restore();
+
+        // 6. Zemin: teşhir masası altında yuvarlak pembe halı (masanın konumunu izler)
+        const tbl = KIYAFET_FURNITURE.find(d => d.id === 'table');
+        const rc = sIso((tbl.u0 + tbl.u1) / 2, (tbl.v0 + tbl.v1) / 2);
+        bctx.save();
+        bctx.fillStyle = '#fbcfe8';
+        bctx.beginPath(); bctx.ellipse(rc.x, rc.y, 64, 32, 0, 0, Math.PI * 2); bctx.fill();
+        bctx.strokeStyle = '#ec4899'; bctx.lineWidth = 2;
+        bctx.beginPath(); bctx.ellipse(rc.x, rc.y, 56, 28, 0, 0, Math.PI * 2); bctx.stroke();
+        bctx.strokeStyle = 'rgba(236, 72, 153, 0.35)'; bctx.lineWidth = 1;
+        bctx.beginPath(); bctx.ellipse(rc.x, rc.y, 44, 22, 0, 0, Math.PI * 2); bctx.stroke();
+        bctx.restore();
+    }
+
+    // --- Zemin mobilyaları (tanımlar: kutular iso u/v/h; yuvarlaklar merkez + yarıçap) ---
+    // Yerleşim, girişten Selin'e/aynaya/kabine/puflara/askılık arasına/logo ve raf önüne ve geri çıkışa giden
+    // düz tıklama rotalarının main.js hareket benzetiminde takılmadan geçeceği şekilde seçildi.
+    const KIYAFET_FURNITURE = [
+        { id: 'counter', kind: 'counter', axis: 'u', u0: 0.30, u1: 0.46, v0: 0.17, v1: 0.25 },
+        { id: 'rackA', kind: 'rack', axis: 'v', u0: 0.52, u1: 0.56, v0: 0.20, v1: 0.40 },
+        { id: 'rackB', kind: 'rack', axis: 'v', u0: 0.74, u1: 0.78, v0: 0.20, v1: 0.40 },
+        { id: 'table', kind: 'table', u0: 0.67, u1: 0.77, v0: 0.61, v1: 0.71 },
+        { id: 'fitting', kind: 'fitting', axis: 'v', u0: 0.005, u1: 0.13, v0: 0.62, v1: 0.86 },
+        { id: 'manA', kind: 'mannequin', u: 0.83, v: 0.60, rx: 12, ry: 6, outfit: '#ec4899' },
+        { id: 'manB', kind: 'mannequin', u: 0.92, v: 0.50, rx: 12, ry: 6, outfit: '#38bdf8' },
+        // Puflar kabinin sol önünde (kabin önü açık kalsın; benzetimde 22/22 rota açık)
+        { id: 'poufA', kind: 'pouf', u: 0.30, v: 0.86, rx: 14, ry: 7 },
+        { id: 'poufB', kind: 'pouf', u: 0.38, v: 0.88, rx: 14, ry: 7 },
+        { id: 'plant', kind: 'plant', u: 0.90, v: 0.09, rx: 14, ry: 7 }
+    ];
+
+    function sAxisRange(d) {
+        return d.axis === 'u' ? { a0: d.u0, a1: d.u1, c0: d.v0, c1: d.v1 } : { a0: d.v0, a1: d.v1, c0: d.u0, c1: d.u1 };
+    }
+
+    function sLocalBox(d, a0, a1, c0, c1, h0, h1) {
+        return d.axis === 'u' ? { u0: a0, u1: a1, v0: c0, v1: c1, h0, h1 } : { u0: c0, u1: c1, v0: a0, v1: a1, h0, h1 };
+    }
+
+    // Kasa tezgâhı: beyaz lake gövde, pembe ön şerit, mermer tabla; üstte POS ve poşetler (ekstra çizimler)
+    function counterParts(d) {
+        const { a0, a1, c0, c1 } = sAxisRange(d);
+        return {
+            boxes: [
+                { box: sLocalBox(d, a0, a1, c0, c1, 0, 34), color: '#fdf2f8' },
+                { box: sLocalBox(d, a0 + 0.01, a1 - 0.01, c1 - 0.004, c1, 8, 26), color: '#ec4899' },
+                { box: sLocalBox(d, a0 - 0.006, a1 + 0.006, c0 - 0.006, c1 + 0.006, 34, 38), color: '#f5f5f4' }
+            ],
+            extras: [
+                { a: a0 + 0.05, draw: (c) => { // POS cihazı
+                    const b = sLocalBox(d, a0 + 0.04, a0 + 0.065, c0 + 0.02, c0 + 0.045, 38, 46);
+                    sBox(c, b, '#1e293b');
+                    const sc = sPt((b.u0 + b.u1) / 2, (b.v0 + b.v1) / 2, 46.5);
+                    c.fillStyle = '#38bdf8'; c.beginPath(); c.ellipse(sc.x, sc.y, 4, 2, 0, 0, Math.PI * 2); c.fill();
+                } },
+                { a: a1 - 0.04, draw: (c) => { // Pembe alışveriş poşetleri
+                    [[a1 - 0.06, '#ec4899'], [a1 - 0.035, '#ffffff']].forEach(([aa, col]) => {
+                        const b = sLocalBox(d, aa, aa + 0.02, c0 + 0.015, c0 + 0.05, 38, 54);
+                        sBox(c, b, col);
+                        const t = sPt((b.u0 + b.u1) / 2, (b.v0 + b.v1) / 2, 54);
+                        c.strokeStyle = col === '#ffffff' ? '#ec4899' : '#9d174d'; c.lineWidth = 1.2;
+                        c.beginPath(); c.arc(t.x, t.y, 3, Math.PI, 0); c.stroke();
+                    });
+                } }
+            ]
+        };
+    }
+
+    // Askılık: krom ayaklar + üst bar; tişörtler bar boyunca kenardan görünen paneller (ekstra çizim)
+    function rackParts(d) {
+        const { a0, a1, c0, c1 } = sAxisRange(d);
+        const cm = (c0 + c1) / 2;
+        const extras = [];
+        const n = 8;
+        for (let i = 0; i < n; i++) {
+            const a = a0 + 0.02 + (a1 - a0 - 0.04) * (i / (n - 1));
+            const col = TEE_COLORS[(i + (d.id === 'rackB' ? 3 : 0)) % TEE_COLORS.length];
+            extras.push({ a, draw: (c) => {
+                const p = d.axis === 'v'
+                    ? [sPt(cm - 0.035, a, 58), sPt(cm + 0.035, a, 58), sPt(cm + 0.03, a, 26), sPt(cm - 0.03, a, 26)]
+                    : [sPt(a, cm - 0.035, 58), sPt(a, cm + 0.035, 58), sPt(a, cm + 0.03, 26), sPt(a, cm - 0.03, 26)];
+                sQuad(c, p, col);
+                c.strokeStyle = 'rgba(0, 0, 0, 0.22)'; c.lineWidth = 0.8;
+                c.beginPath(); c.moveTo(p[0].x, p[0].y); c.lineTo(p[1].x, p[1].y); c.lineTo(p[2].x, p[2].y); c.lineTo(p[3].x, p[3].y); c.closePath(); c.stroke();
+                const hk = d.axis === 'v' ? sPt(cm, a, 62) : sPt(a, cm, 62);
+                c.strokeStyle = '#64748b'; c.lineWidth = 1;
+                c.beginPath(); c.moveTo(hk.x, hk.y); c.lineTo(hk.x, hk.y + 4); c.stroke();
+            } });
+        }
+        return {
+            boxes: [
+                { box: sLocalBox(d, a0, a0 + 0.012, c0, c1, 0, 3), color: '#64748b' },
+                { box: sLocalBox(d, a1 - 0.012, a1, c0, c1, 0, 3), color: '#64748b' },
+                { box: sLocalBox(d, a0 + 0.003, a0 + 0.009, cm - 0.004, cm + 0.004, 3, 64), color: '#cbd5e1' },
+                { box: sLocalBox(d, a1 - 0.009, a1 - 0.003, cm - 0.004, cm + 0.004, 3, 64), color: '#cbd5e1' },
+                { box: sLocalBox(d, a0 + 0.003, a1 - 0.003, cm - 0.003, cm + 0.003, 62, 65), color: '#e2e8f0' }
+            ],
+            extras
+        };
+    }
+
+    // Prova kabini: duvara yaslı kabin, +u yüzünde pembe kadife perde ve "PROVA" levhası (ekstra çizim)
+    function fittingParts(d) {
+        const { a0, a1 } = sAxisRange(d);
+        return {
+            boxes: [{ box: sLocalBox(d, a0, a1, d.u0, d.u1, 0, 112), color: '#fdf2f8' }],
+            extras: [{ a: (a0 + a1) / 2, whole: true, draw: (c, s0, s1) => {
+                c.save();
+                sWallSkew(c, sIso(d.u1, (a0 + a1) / 2), false);
+                // Bu dilime düşen perde parçası (yerel x = (v - vOrta) * spanX)
+                const vm = (a0 + a1) / 2;
+                const cx0 = (s0 - vm) * SD.spanX, cx1 = (s1 - vm) * SD.spanX;
+                c.beginPath(); c.rect(cx0 - 0.5, -130, cx1 - cx0 + 1, 140); c.clip();
+                const half = (a1 - a0) * SD.spanX / 2 - 6;
+                const cg = c.createLinearGradient(-half, 0, half, 0);
+                for (let i = 0; i <= 8; i++) cg.addColorStop(i / 8, i % 2 ? '#be185d' : '#ec4899');
+                c.fillStyle = cg;
+                c.fillRect(-half, -96, half * 2, 96);
+                c.fillStyle = 'rgba(255, 255, 255, 0.10)';
+                c.fillRect(-half, -96, half * 2, 6);
+                c.fillStyle = '#d4af37';
+                c.fillRect(-half - 2, -99, half * 2 + 4, 3);
+                c.fillStyle = '#1e293b';
+                c.beginPath(); c.roundRect(-18, -110, 36, 10, 3); c.fill();
+                c.fillStyle = '#fbcfe8';
+                c.font = 'bold 7px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+                c.fillText('PROVA', 0, -105);
+                c.restore();
+            } }]
+        };
+    }
+
+    // Uzun nesneyi eksen boyunca dilimler (uçlardan geçen oyuncuda doğru derinlik); ekstralar kendi diliminde çizilir
+    function sSliceLong(d, parts) {
+        const { a0, a1, c0, c1 } = sAxisRange(d);
+        const n = Math.max(1, Math.ceil((a1 - a0) / 0.085));
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            const s0 = a0 + (a1 - a0) * (i / n), s1 = a0 + (a1 - a0) * ((i + 1) / n);
+            const boxes = [];
+            parts.boxes.forEach(pt => {
+                const pa0 = d.axis === 'u' ? pt.box.u0 : pt.box.v0, pa1 = d.axis === 'u' ? pt.box.u1 : pt.box.v1;
+                const ca0 = Math.max(pa0, s0 - (i > 0 ? 0.0015 : 0)), ca1 = Math.min(pa1, s1);
+                if (ca1 <= ca0) return;
+                const isEnd = ca1 >= pa1 - 1e-6;
+                const b = Object.assign({}, pt.box);
+                if (d.axis === 'u') { b.u0 = ca0; b.u1 = ca1; } else { b.v0 = ca0; b.v1 = ca1; }
+                boxes.push({ box: b, color: pt.color, showU: d.axis === 'u' ? isEnd : true, showV: d.axis === 'v' ? isEnd : true });
+            });
+            // "whole" ekstralar her dilimde kendi aralığıyla (s0..s1) kırpılarak çizilir
+            const extras = parts.extras.filter(e => e.whole || (e.a >= s0 && (e.a < s1 || i === n - 1)));
+            const mid = (s0 + s1) / 2, cm = (c0 + c1) / 2;
+            const base = d.axis === 'u' ? sIso(mid, cm) : sIso(cm, mid);
+            out.push({ sortY: base.y - 3, boxes, extras, s0, s1 });
+        }
+        return out;
+    }
+
+    function drawShopPlant(c, d) {
+        const p = sIso(d.u, d.v), potH = 20;
+        const g = c.createLinearGradient(p.x - d.rx, 0, p.x + d.rx, 0);
+        g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#f3e8ee'); g.addColorStop(1, '#c9b3bf');
+        c.fillStyle = g;
+        c.beginPath();
+        c.ellipse(p.x, p.y, d.rx, d.ry, 0, 0, Math.PI);
+        c.lineTo(p.x - d.rx, p.y - potH);
+        c.ellipse(p.x, p.y - potH, d.rx, d.ry, 0, Math.PI, 0, true);
+        c.closePath(); c.fill();
+        c.fillStyle = '#3f2a17';
+        c.beginPath(); c.ellipse(p.x, p.y - potH, d.rx - 2.5, d.ry - 1.5, 0, 0, Math.PI * 2); c.fill();
+        [[-10, -50, 12], [10, -52, 11], [0, -64, 12], [-12, -38, 10], [12, -40, 10], [0, -44, 12]].forEach(([dx, dy, r]) => {
+            const lg = c.createRadialGradient(p.x + dx - r * 0.4, p.y + dy - r * 0.5, 1, p.x + dx, p.y + dy, r);
+            lg.addColorStop(0, '#4ade80'); lg.addColorStop(0.6, '#16a34a'); lg.addColorStop(1, '#14532d');
+            c.fillStyle = lg;
+            c.beginPath(); c.arc(p.x + dx, p.y + dy, r, 0, Math.PI * 2); c.fill();
+        });
+    }
+
+    function drawMannequin(c, d) {
+        const p = sIso(d.u, d.v);
+        // Taban + direk
+        c.fillStyle = '#334155';
+        c.beginPath(); c.ellipse(p.x, p.y, 11, 5.5, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#94a3b8';
+        c.fillRect(p.x - 1.2, p.y - 30, 2.4, 30);
+        // Kot pantolon
+        c.fillStyle = '#1d4ed8';
+        c.fillRect(p.x - 7, p.y - 46, 6, 18); c.fillRect(p.x + 1, p.y - 46, 6, 18);
+        // Üst: hoodie/ceket
+        c.fillStyle = d.outfit;
+        c.beginPath(); c.roundRect(p.x - 10, p.y - 70, 20, 26, 4); c.fill();
+        c.fillRect(p.x - 13, p.y - 68, 4, 18); c.fillRect(p.x + 9, p.y - 68, 4, 18);
+        c.fillStyle = 'rgba(255,255,255,0.35)';
+        c.fillRect(p.x - 1, p.y - 68, 2, 20);
+        // Boyun + yumurta başlık
+        c.fillStyle = '#e7e5e4';
+        c.fillRect(p.x - 2, p.y - 74, 4, 5);
+        c.beginPath(); c.ellipse(p.x, p.y - 81, 6, 8, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = 'rgba(0,0,0,0.12)';
+        c.beginPath(); c.ellipse(p.x + 2, p.y - 80, 3.5, 7, 0, 0, Math.PI * 2); c.fill();
+    }
+
+    function drawPouf(c, d) {
+        const p = sIso(d.u, d.v), H = 16;
+        const g = c.createLinearGradient(p.x - d.rx, 0, p.x + d.rx, 0);
+        g.addColorStop(0, '#f472b6'); g.addColorStop(0.6, '#db2777'); g.addColorStop(1, '#9d174d');
+        c.fillStyle = g;
+        c.beginPath();
+        c.ellipse(p.x, p.y, d.rx, d.ry, 0, 0, Math.PI);
+        c.lineTo(p.x - d.rx, p.y - H);
+        c.ellipse(p.x, p.y - H, d.rx, d.ry, 0, Math.PI, 0, true);
+        c.closePath(); c.fill();
+        c.fillStyle = '#f9a8d4';
+        c.beginPath(); c.ellipse(p.x, p.y - H, d.rx, d.ry, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#be185d';
+        c.beginPath(); c.arc(p.x, p.y - H, 1.6, 0, Math.PI * 2); c.fill();
+    }
+
+    function drawDisplayTable(c, d) {
+        sBox(c, { u0: d.u0, u1: d.u1, v0: d.v0, v1: d.v1, h0: 0, h1: 24 }, '#f5f5f4');
+        sBox(c, { u0: d.u0 + 0.01, u1: d.u1 - 0.01, v0: d.v0 + 0.01, v1: d.v1 - 0.01, h0: 2, h1: 20 }, '#e7d7c9');
+        // Katlı tişört yığınları
+        [[0.25, 0.3], [0.7, 0.3], [0.25, 0.72], [0.7, 0.72]].forEach(([fu, fv], i) => {
+            const u = d.u0 + (d.u1 - d.u0) * fu, v = d.v0 + (d.v1 - d.v0) * fv;
+            for (let s = 0; s < 3; s++) {
+                sBox(c, { u0: u - 0.016, u1: u + 0.016, v0: v - 0.016, v1: v + 0.016, h0: 24 + s * 3.2, h1: 27 + s * 3.2 }, TEE_COLORS[(i * 2 + s) % TEE_COLORS.length]);
+            }
+        });
+    }
+
+    // Mobilya sprite önbelleği (statik parçalar bir kez çizilir)
+    function sMakeSprite(bounds, paint) {
+        const m = 6;
+        const x0 = Math.floor(bounds.minX - m), y0 = Math.floor(bounds.minY - m);
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.ceil(bounds.maxX - bounds.minX + m * 2));
+        cv.height = Math.max(1, Math.ceil(bounds.maxY - bounds.minY + m * 2));
+        const c = cv.getContext('2d');
+        c.translate(-x0, -y0);
+        paint(c);
+        return { cv, x0, y0 };
+    }
+
+    function sBoundsOfBoxes(boxes, extraUp) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        boxes.forEach(({ box: b }) => [b.u0, b.u1].forEach(u => [b.v0, b.v1].forEach(v => [b.h0, b.h1 + (extraUp || 0)].forEach(h => {
+            const p = sPt(u, v, h);
+            minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+        }))));
+        return { minX: minX - 20, minY, maxX: maxX + 20, maxY };
+    }
+
+    let _kiyafetItems = null;
+    function getKiyafetFurnitureItems() {
+        if (_kiyafetItems) return _kiyafetItems;
+        const items = [];
+        KIYAFET_FURNITURE.forEach(d => {
+            if (d.kind === 'counter' || d.kind === 'rack' || d.kind === 'fitting') {
+                const parts = d.kind === 'counter' ? counterParts(d) : (d.kind === 'rack' ? rackParts(d) : fittingParts(d));
+                sSliceLong(d, parts).forEach(sl => {
+                    const sp = sMakeSprite(sBoundsOfBoxes(sl.boxes, 24), c => {
+                        sl.boxes.forEach(bx => sBox(c, bx.box, bx.color, bx.showU, bx.showV));
+                        sl.extras.forEach(e => e.draw(c, sl.s0, sl.s1));
+                    });
+                    items.push({ sortY: sl.sortY, draw: (ctx) => ctx.drawImage(sp.cv, sp.x0, sp.y0) });
+                });
+            } else {
+                const center = (d.kind === 'table') ? sIso((d.u0 + d.u1) / 2, (d.v0 + d.v1) / 2) : sIso(d.u, d.v);
+                const paint = { table: drawDisplayTable, mannequin: drawMannequin, pouf: drawPouf, plant: drawShopPlant }[d.kind];
+                const up = { table: 50, mannequin: 95, pouf: 26, plant: 82 }[d.kind];
+                const sp = sMakeSprite({ minX: center.x - 45, maxX: center.x + 45, minY: center.y - up, maxY: center.y + 20 }, c => paint(c, d));
+                items.push({ sortY: center.y, draw: (ctx) => ctx.drawImage(sp.cv, sp.x0, sp.y0) });
+            }
+        });
+        _kiyafetItems = items;
+        return items;
+    }
+
+    // Zemin gölgeleri (statik; oyuncular üstünden geçer)
+    function drawKiyafetFloorShadows(bctx) {
+        KIYAFET_FURNITURE.forEach(d => {
+            if (d.u0 !== undefined) {
+                const e = 0.01;
+                sQuad(bctx, [sIso(d.u0 - e, d.v0 - e), sIso(d.u0 - e, d.v1 + 2 * e), sIso(d.u1 + 2 * e, d.v1 + 2 * e), sIso(d.u1 + 2 * e, d.v0 - e)], 'rgba(60, 30, 20, 0.16)');
+            } else {
+                const p = sIso(d.u, d.v);
+                bctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+                bctx.beginPath(); bctx.ellipse(p.x + 3, p.y + 2, d.rx + 6, d.ry + 3, 0, 0, Math.PI * 2); bctx.fill();
+                bctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+                bctx.beginPath(); bctx.ellipse(p.x, p.y, d.rx - 2, d.ry - 1.5, 0, 0, Math.PI * 2); bctx.fill();
+            }
+        });
+    }
+
+    function checkKiyafetFurnitureCollision(fx, fy) {
+        const iso = sIsoInv(fx, fy);
+        for (const d of KIYAFET_FURNITURE) {
+            if (d.u0 !== undefined) {
+                if (iso.u > d.u0 - S_PAD && iso.u < d.u1 + S_PAD && iso.v > d.v0 - S_PAD && iso.v < d.v1 + S_PAD) return true;
+            } else {
+                const p = sIso(d.u, d.v), rx = d.rx + 7, ry = d.ry + 3.5;
+                if (((fx - p.x) * (fx - p.x)) / (rx * rx) + ((fy - p.y) * (fy - p.y)) / (ry * ry) <= 1) return true;
+            }
+        }
+        return false;
+    }
+
+    // Puf koltukları: puf merkezinde; oturan oyuncunun sortY'si (y+15) pufun önünde kalsın
+    function buildKiyafetSeats() {
+        return KIYAFET_FURNITURE.filter(d => d.kind === 'pouf').map(d => {
+            const p = sIso(d.u, d.v);
+            return { x: Math.round(p.x), y: Math.round(p.y - 21 + 8), facing: 'down-left', label: 'Cadde Moda Kadife Puf' };
+        });
+    }
+
+    // Prova kabini + ayna: "Kıyafetlerim" deneme penceresini açar
+    function isOnFittingOrMirror(x, y) {
+        const f = KIYAFET_FURNITURE.find(d => d.id === 'fitting');
+        const fc = sIso((f.u0 + f.u1) / 2, (f.v0 + f.v1) / 2);
+        if (Math.abs(x - fc.x) <= 50 && y >= fc.y - 125 && y <= fc.y + 20) return true;
+        const m = sIso(0, 0.36);
+        return Math.abs(x - m.x) <= 24 && y >= m.y - 118 && y <= m.y - 10;
+    }
+
+    function isOnCounter(x, y) {
+        const d = KIYAFET_FURNITURE.find(k => k.id === 'counter');
+        const iso = sIsoInv(x, y + 30); // tezgâh üstüne tıklama ~30 px yüksekte
+        return iso.u >= d.u0 - 0.02 && iso.u <= d.u1 + 0.02 && iso.v >= d.v0 - 0.03 && iso.v <= d.v1 + 0.05;
+    }
+
+    // =========================================================================
+    // SELİN — Moda Danışmanı (rehber NPC standardı: 1.25x, tam boy, çift gölge, mesleki aksesuar,
+    // nefes/göz kırpma/etrafı süzme, 8 dönen replik, tıklamada selamlama, hover'da parlayan isim kartı)
+    // =========================================================================
+
+    const SELIN_LINES = [
+        'Hoş geldin! Yeni sezon tişörtler raflarda ✨',
+        'Pembe bu sezonun rengi, söylemedi deme 💗',
+        'Prova kabini sağda, istediğin kadar dene!',
+        'Kombin mi lazım? Bir tişört, bir de gülümseme yeter 😄',
+        'Askıdakilere bak, her renkten var 👕',
+        'Aynaya bir bak, bugün harika görünüyorsun!',
+        'Kataloğu görmek için bana tıkla 🛍️',
+        'Sokak modası burada başlar: Cadde Moda!'
+    ];
+    let _selinGreetUntil = 0;
+
+    function triggerSelinGreeting() {
+        _selinGreetUntil = Date.now() + 4000;
+    }
+
+    function getSelinMouse() {
+        let mx = (typeof canvasMouseX !== 'undefined') ? canvasMouseX : -1;
+        let my = (typeof canvasMouseY !== 'undefined') ? canvasMouseY : -1;
+        const z = (typeof getRoomCameraZoom === 'function') ? getRoomCameraZoom('avm_magaza_kiyafet') : null;
+        if (z && mx >= 0) { mx = (mx - z.tx) / z.k; my = (my - z.ty) / z.k; }
+        return { mx, my };
+    }
+
+    function drawSelinNPC(ctx, footX, footY, now) {
+        const npcX = footX, npcY = footY - 16; // groundY = npcY + 16
+        const { mx, my } = getSelinMouse();
+        const isHover = mx >= npcX - 30 && mx <= npcX + 30 && my >= npcY - 62 && my <= npcY + 20;
+        if (typeof setGameCursor === 'function' && typeof currentRoom !== 'undefined' && currentRoom === 'avm_magaza_kiyafet') {
+            if (isHover) { setGameCursor('pointer'); ctx._selinHover = true; }
+            else if (ctx._selinHover) { setGameCursor('default'); ctx._selinHover = false; }
+        }
+
+        const breathe = Math.sin(now / 480) * 1.1;
+        const isBlinking = (now % 4200) < 170;
+        const eyeShift = Math.sin(now / 900) * 0.9;
+        const glint = Math.sin(now / 320) > 0.7;
+        const skin = '#f5c6a5', hair = '#6b3420';
+
+        ctx.save();
+        ctx.translate(npcX, npcY + 16);
+        ctx.scale(1.25, 1.25);
+        ctx.translate(-npcX, -(npcY + 16));
+
+        // 1. Çift katmanlı kontak gölgesi
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath(); ctx.ellipse(npcX, npcY + 16, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+        ctx.beginPath(); ctx.ellipse(npcX, npcY + 15, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+        // 2. Beyaz platform sneaker (pembe taban şeridi, bağcıklar)
+        [-1, 1].forEach(s => {
+            const sx = npcX + (s < 0 ? -8 : 1.5);
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(sx, npcY + 9.5, 6.5, 5);
+            ctx.fillStyle = '#ec4899'; ctx.fillRect(sx, npcY + 13.5, 6.5, 1.4);
+            ctx.fillStyle = '#e5e7eb'; ctx.fillRect(sx - 0.3, npcY + 14.9, 7.1, 2.2);
+            ctx.fillStyle = '#94a3b8'; ctx.fillRect(sx + 1.5, npcY + 10.5, 3.5, 0.8);
+        });
+
+        // 3. Geniş paça kot (dikiş çizgileri, kıvrık paça)
+        ctx.fillStyle = '#3b6fd8';
+        ctx.beginPath(); ctx.moveTo(npcX - 8, npcY - 1); ctx.lineTo(npcX - 0.5, npcY - 1); ctx.lineTo(npcX - 0.8, npcY + 10); ctx.lineTo(npcX - 9.5, npcY + 10); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(npcX + 0.5, npcY - 1); ctx.lineTo(npcX + 8, npcY - 1); ctx.lineTo(npcX + 9.5, npcY + 10); ctx.lineTo(npcX + 0.8, npcY + 10); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#5b8def'; ctx.fillRect(npcX - 9.5, npcY + 8.5, 8.7, 1.6); ctx.fillRect(npcX + 0.8, npcY + 8.5, 8.7, 1.6);
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 0.5;
+        ctx.beginPath(); ctx.moveTo(npcX - 4.5, npcY); ctx.lineTo(npcX - 5, npcY + 8); ctx.moveTo(npcX + 4.5, npcY); ctx.lineTo(npcX + 5, npcY + 8); ctx.stroke();
+
+        // 3.5 Arka saç kütlesi (gövdenin ARKASINDA: omuzlara dökülen uzun dalgalı saç; çenenin altına taşmaz)
+        ctx.fillStyle = hair;
+        ctx.beginPath(); ctx.ellipse(npcX, npcY - 15 + breathe, 9.5, 10, 0, 0, Math.PI * 2); ctx.fill();
+
+        // 4. Gövde: beyaz crop tişört (pembe "CM" logo) + açık pembe oversize ceket (klapalar)
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.roundRect(npcX - 7.5, npcY - 13 + breathe, 15, 12, 3); ctx.fill();
+        ctx.fillStyle = skin; ctx.fillRect(npcX - 6, npcY - 2 + breathe, 12, 1.8); // crop altı
+        ctx.fillStyle = '#ec4899'; ctx.font = 'bold 4px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('CM', npcX, npcY - 7 + breathe);
+        const jg = ctx.createLinearGradient(npcX - 11, 0, npcX + 11, 0);
+        jg.addColorStop(0, '#fbcfe8'); jg.addColorStop(0.5, '#f9a8d4'); jg.addColorStop(1, '#f472b6');
+        ctx.fillStyle = jg;
+        ctx.beginPath(); ctx.roundRect(npcX - 11, npcY - 14 + breathe, 6.5, 17, [3, 1, 1, 2]); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(npcX + 4.5, npcY - 14 + breathe, 6.5, 17, [1, 3, 2, 1]); ctx.fill();
+        ctx.fillStyle = '#ec4899';
+        ctx.beginPath(); ctx.moveTo(npcX - 10.5, npcY - 13 + breathe); ctx.lineTo(npcX - 5, npcY - 9 + breathe); ctx.lineTo(npcX - 7, npcY - 4 + breathe); ctx.lineTo(npcX - 10.5, npcY - 6 + breathe); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(npcX + 10.5, npcY - 13 + breathe); ctx.lineTo(npcX + 5, npcY - 9 + breathe); ctx.lineTo(npcX + 7, npcY - 4 + breathe); ctx.lineTo(npcX + 10.5, npcY - 6 + breathe); ctx.closePath(); ctx.fill();
+        // Mezura (boyunda, sarı terzi şeridi)
+        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(npcX - 4, npcY - 14 + breathe); ctx.lineTo(npcX - 4.5, npcY - 3 + breathe); ctx.moveTo(npcX + 4, npcY - 14 + breathe); ctx.lineTo(npcX + 3.8, npcY - 5 + breathe); ctx.stroke();
+        ctx.fillStyle = '#a16207';
+        for (let t = 0; t < 4; t++) { ctx.fillRect(npcX - 5, npcY - 12 + t * 2.4 + breathe, 1, 0.5); ctx.fillRect(npcX + 3.4, npcY - 12 + t * 2.4 + breathe, 1, 0.5); }
+
+        // 5. Kollar: sol el belde, sağ elde askıda mini tişört (parıldayan askı)
+        ctx.fillStyle = '#f9a8d4';
+        ctx.fillRect(npcX - 13, npcY - 12 + breathe, 3, 9);
+        ctx.fillStyle = skin;
+        ctx.beginPath(); ctx.arc(npcX - 11.5, npcY - 2 + breathe, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f9a8d4';
+        ctx.fillRect(npcX + 10, npcY - 12 + breathe, 3, 6);
+        ctx.fillStyle = skin;
+        ctx.beginPath(); ctx.arc(npcX + 13, npcY - 6 + breathe, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = glint ? '#ffffff' : '#d4af37'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(npcX + 13, npcY - 8 + breathe); ctx.lineTo(npcX + 13, npcY - 10 + breathe); ctx.moveTo(npcX + 8.5, npcY - 6.5 + breathe); ctx.lineTo(npcX + 13, npcY - 8 + breathe); ctx.lineTo(npcX + 17.5, npcY - 6.5 + breathe); ctx.stroke();
+        drawTeeShape(ctx, npcX + 13, npcY - 6.5 + breathe, 9, 10, '#38bdf8');
+
+        // 6. Baş: boyun, yüz, uzun dalgalı saç + pembe toka, altın halka küpe, göz kırpma ve süzme
+        ctx.fillStyle = skin;
+        ctx.fillRect(npcX - 2.5, npcY - 17 + breathe, 5, 4);
+        ctx.fillStyle = hair; // başın arkasındaki saç (yüz çemberinden yalnızca üstte ve yanlarda taşar)
+        ctx.beginPath(); ctx.arc(npcX, npcY - 22 + breathe, 9, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+        ctx.fillStyle = skin;
+        ctx.beginPath(); ctx.arc(npcX, npcY - 21 + breathe, 7.8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = hair;
+        ctx.beginPath(); ctx.arc(npcX, npcY - 23.5 + breathe, 8.2, Math.PI * 1.05, Math.PI * 1.95); ctx.fill(); // perçem
+        // Yüzü çerçeveleyen ince yan tutamlar (çene hizasında biter)
+        ctx.beginPath(); ctx.ellipse(npcX - 7.6, npcY - 20 + breathe, 1.9, 5.5, 0.08, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(npcX + 7.6, npcY - 20 + breathe, 1.9, 5.5, -0.08, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ec4899'; // saç tokası
+        ctx.beginPath(); ctx.ellipse(npcX + 5, npcY - 28 + breathe, 2.6, 1.6, 0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = glint ? '#fff7cc' : '#d4af37'; ctx.lineWidth = 0.9; // halka küpeler
+        ctx.beginPath(); ctx.arc(npcX - 7.6, npcY - 18 + breathe, 1.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(npcX + 7.6, npcY - 18 + breathe, 1.5, 0, Math.PI * 2); ctx.stroke();
+        if (isBlinking) {
+            ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 0.9;
+            ctx.beginPath(); ctx.moveTo(npcX - 4.2, npcY - 21 + breathe); ctx.lineTo(npcX - 1.8, npcY - 21 + breathe); ctx.moveTo(npcX + 1.8, npcY - 21 + breathe); ctx.lineTo(npcX + 4.2, npcY - 21 + breathe); ctx.stroke();
+        } else {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.ellipse(npcX - 3, npcY - 21.2 + breathe, 1.6, 1.3, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(npcX + 3, npcY - 21.2 + breathe, 1.6, 1.3, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#3b2314';
+            ctx.beginPath(); ctx.arc(npcX - 3 + eyeShift, npcY - 21.2 + breathe, 0.9, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(npcX + 3 + eyeShift, npcY - 21.2 + breathe, 0.9, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 0.6; // kirpikler
+            ctx.beginPath(); ctx.moveTo(npcX - 4.8, npcY - 22.4 + breathe); ctx.lineTo(npcX - 1.4, npcY - 22.6 + breathe); ctx.moveTo(npcX + 1.4, npcY - 22.6 + breathe); ctx.lineTo(npcX + 4.8, npcY - 22.4 + breathe); ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(244, 114, 182, 0.45)'; // allık
+        ctx.beginPath(); ctx.ellipse(npcX - 4.6, npcY - 18.5 + breathe, 1.6, 0.9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(npcX + 4.6, npcY - 18.5 + breathe, 1.6, 0.9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#db2777'; ctx.lineWidth = 1; // gülümseme
+        ctx.beginPath(); ctx.arc(npcX, npcY - 18.6 + breathe, 2.2, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+        ctx.restore();
+
+        // 7. İsim kartı (hover'da parlar)
+        const tagY = footY - 16 - 72;
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+        ctx.beginPath(); ctx.roundRect(npcX - 58, tagY - 12, 116, 26, 7); ctx.fill();
+        if (isHover) { ctx.shadowColor = '#ec4899'; ctx.shadowBlur = 12; }
+        ctx.strokeStyle = isHover ? '#f9a8d4' : '#ec4899';
+        ctx.lineWidth = isHover ? 2 : 1.5;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = isHover ? '#ffffff' : '#fdf2f8';
+        ctx.font = 'bold 10.5px sans-serif';
+        ctx.fillText('👗 Selin', npcX, tagY - 3);
+        ctx.fillStyle = '#f9a8d4';
+        ctx.font = '8.5px sans-serif';
+        ctx.fillText('Moda Danışmanı', npcX, tagY + 8);
+        ctx.restore();
+
+        // 8. Replik balonu: 7 sn görünür / 7 sn ara; tıklamada selamlama
+        let text = null;
+        if (Date.now() < _selinGreetUntil) text = 'Selam! Kataloğu açıyorum, bir göz at 🛍️';
+        else if ((now % 14000) < 7000) text = SELIN_LINES[Math.floor(now / 14000) % SELIN_LINES.length];
+        if (text) {
+            ctx.save();
+            ctx.font = 'bold 10px sans-serif';
+            const bw = Math.max(130, ctx.measureText(text).width + 24), bh = 24;
+            const bx = Math.max(10, Math.min(CANV_W - bw - 10, npcX - bw / 2)), by = tagY - 16 - bh;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+            ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 7); ctx.fill();
+            ctx.strokeStyle = '#ec4899'; ctx.lineWidth = 1.4; ctx.stroke();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+            ctx.beginPath(); ctx.moveTo(npcX - 5, by + bh - 0.5); ctx.lineTo(npcX + 5, by + bh - 0.5); ctx.lineTo(npcX, by + bh + 6); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#fdf2f8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(text, bx + bw / 2, by + bh / 2);
+            ctx.restore();
+        }
+    }
+
+    // --- İzometrik butik: davranış (çarpışma, geçiş, tıklama, derinlik sıralı çizim) ---
+
+    function isoNpcFeet() {
+        const n = ISO_NPC_BY_SHOP[_geomShop] || ISO_NPC_BY_SHOP.avm_magaza_kiyafet;
+        return sIso(n.u, n.v);
+    }
+
+    function checkIsoShopCollision(shopId, x, y) {
+        useShopGeom(shopId);
+        const fx = x, fy = y + 21;
+        const iso = sIsoInv(fx, fy);
+        // Giriş/çıkış açıklığı (ön-sağ kenar)
+        if (iso.u >= 0.49 && iso.u <= 0.71 && iso.v >= 0.93 && iso.v <= 1.10) return false;
+        // Zemin elmasının duvar ve ön kenar payları
+        if (iso.u < 0.045 || iso.u > 0.955 || iso.v < 0.045 || iso.v > 0.955) return true;
+        // Satış danışmanı (Minkowski elips: 17+7, 8.5+3.5)
+        const n = isoNpcFeet();
+        if (((fx - n.x) * (fx - n.x)) / (24 * 24) + ((fy - n.y) * (fy - n.y)) / (12 * 12) <= 1) return true;
+        // Döşeme (tezgâh, askılıklar, masa, kabin, mankenler, puflar, saksı)
+        if (shopId === 'avm_magaza_kiyafet' && checkKiyafetFurnitureCollision(fx, fy)) return true;
+        return false;
+    }
+
+    function checkIsoShopPortalStep(shopId, p) {
+        useShopGeom(shopId);
+        const shop = SHOPS[shopId];
+        if (!p || !shop) return false;
+        const iso = sIsoInv(p.x, p.y + 21);
+        if (iso.u >= 0.50 && iso.u <= 0.70 && iso.v >= 0.965) {
+            if (typeof changeRoom === 'function') changeRoom(shop.parentFloor);
+            return true;
+        }
+        return false;
+    }
+
+    function openIsoShopCatalog(shop) {
+        if (typeof openAvmStore === 'function') openAvmStore(shop.category, shop.npc.name.toLowerCase().split(' ')[0]);
+    }
+
+    function handleIsoShopClick(shopId, clickX, clickY) {
+        useShopGeom(shopId);
+        const shop = SHOPS[shopId];
+        if (!shop) return false;
+        const ex = sIso(ISO_ENTRANCE.u, ISO_ENTRANCE.v);
+        if (Math.hypot(clickX - ex.x, clickY - ex.y) <= 50) {
+            if (typeof changeRoom === 'function') changeRoom(shop.parentFloor);
+            return true;
+        }
+        const n = isoNpcFeet();
+        if (Math.abs(clickX - n.x) <= 40 && clickY >= n.y - 80 && clickY <= n.y + 12) {
+            if (shopId === 'avm_magaza_kiyafet') triggerSelinGreeting();
+            openIsoShopCatalog(shop);
+            return true;
+        }
+        if (shopId === 'avm_magaza_kiyafet') {
+            // Prova kabini / boy aynası -> "Kıyafetlerim" deneme penceresi
+            if (isOnFittingOrMirror(clickX, clickY)) {
+                if (typeof openDressingRoomModal === 'function') openDressingRoomModal();
+                return true;
+            }
+            // Kasa tezgâhı -> katalog
+            if (isOnCounter(clickX, clickY)) {
+                triggerSelinGreeting();
+                openIsoShopCatalog(shop);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function handleIsoShopMobileInteract(shopId, p) {
+        useShopGeom(shopId);
+        const shop = SHOPS[shopId];
+        if (!shop || !p) return false;
+        const fx = p.x, fy = p.y + 21;
+        const ex = sIso(ISO_ENTRANCE.u, ISO_ENTRANCE.v);
+        if (Math.hypot(fx - ex.x, fy - ex.y) <= 65) {
+            if (typeof changeRoom === 'function') changeRoom(shop.parentFloor);
+            return true;
+        }
+        const n = isoNpcFeet();
+        if (Math.hypot(fx - n.x, fy - n.y) <= 70) {
+            if (shopId === 'avm_magaza_kiyafet') triggerSelinGreeting();
+            openIsoShopCatalog(shop);
+            return true;
+        }
+        if (shopId === 'avm_magaza_kiyafet') {
+            const f = KIYAFET_FURNITURE.find(d => d.id === 'fitting');
+            const fFront = sIso(f.u1 + 0.05, (f.v0 + f.v1) / 2), mFront = sIso(0.08, 0.36);
+            if (Math.hypot(fx - fFront.x, fy - fFront.y) <= 70 || Math.hypot(fx - mFront.x, fy - mFront.y) <= 45) {
+                if (typeof openDressingRoomModal === 'function') openDressingRoomModal();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    const _isoShopQueue = [];
+    const _isoShopPlayerSlots = [];
+    const _isoShopPetSlots = [];
+    const _isoShopNpcSlot = { type: 'npc', sortY: 0, shop: null, draw: null };
+
+    function drawAvmShopForegroundAndPlayers(ctx, now, playerSortPool, shopId) {
+        useShopGeom(shopId);
+        const shop = SHOPS[shopId];
+        if (!shop) return;
+        _isoShopQueue.length = 0;
+
+        // 1. Oyuncular (sortY = ayak, oturuyorsa -6)
+        let si = 0;
+        if (Array.isArray(playerSortPool)) {
+            for (let i = 0; i < playerSortPool.length; i++) {
+                const item = playerSortPool[i];
+                if (!item || !item.p) continue;
+                const baseY = (item.y !== undefined) ? item.y : item.p.y;
+                let sortY = baseY + 21;
+                if (item.p.action === 'sitting' || item.p.isSitting) sortY -= 6;
+                let slot = _isoShopPlayerSlots[si];
+                if (!slot) {
+                    slot = {
+                        type: 'player', sortY: 0, p: null, id: null,
+                        draw: function () {
+                            const fn = (typeof drawAnimatedPlayer === 'function') ? drawAnimatedPlayer : window.drawAnimatedPlayer;
+                            if (fn && this.p) fn(this.p, this.id);
+                        }
+                    };
+                    _isoShopPlayerSlots[si] = slot;
+                }
+                slot.sortY = sortY; slot.p = item.p; slot.id = item.id;
+                _isoShopQueue.push(slot);
+                si++;
+            }
+        }
+
+        // 2. Yoldaş petler / korumalar
+        if (window.activeCompanionPets && typeof drawSingleCompanionPet === 'function') {
+            let pi = 0;
+            for (const petId in window.activeCompanionPets) {
+                const pet = window.activeCompanionPets[petId];
+                if (!pet || (pet.room && pet.room !== shopId)) continue;
+                let ps = _isoShopPetSlots[pi];
+                if (!ps) {
+                    ps = { type: 'pet', sortY: 0, pet: null, draw: function (c, t) { if (this.pet) drawSingleCompanionPet(c, this.pet, this.pet.curX, this.pet.curY, t); } };
+                    _isoShopPetSlots[pi] = ps;
+                }
+                ps.sortY = (typeof pet.curY === 'number') ? pet.curY : (pet.y || 0);
+                ps.pet = pet;
+                _isoShopQueue.push(ps);
+                pi++;
+            }
+            window._companionPetsDrawnInDepthPool = true;
+        }
+
+        // 3. Döşeme (dilimli tezgâh/askılık/kabin + masa, manken, puf, saksı)
+        if (shopId === 'avm_magaza_kiyafet') {
+            const items = getKiyafetFurnitureItems();
+            for (let i = 0; i < items.length; i++) _isoShopQueue.push(items[i]);
+        }
+
+        // 4. Satış danışmanı (ayak noktasıyla sıralanır)
+        const n = isoNpcFeet();
+        _isoShopNpcSlot.sortY = n.y;
+        _isoShopNpcSlot.draw = (c, t) => {
+            if (shopId === 'avm_magaza_kiyafet') { drawSelinNPC(c, n.x, n.y, t); return; }
+            const myP = (typeof myId !== 'undefined' && typeof players !== 'undefined') ? players[myId] : null;
+            drawFacingShopNPC(c, shop, n.x, n.y - 21, t, myP);
+        };
+        _isoShopQueue.push(_isoShopNpcSlot);
+
+        _isoShopQueue.sort((a, b) => a.sortY - b.sortY);
+        for (let i = 0; i < _isoShopQueue.length; i++) _isoShopQueue[i].draw(ctx, now);
+    }
+
+    // İzometrik butiklerde eski düz plandaki koltuklar kaldırılır; döşenmiş butiklerde yerine kendi koltukları gelir
+    if (window.STATIC_ROOM_SEATS) {
+        ISO_SHOP_IDS.forEach(id => {
+            const arr = window.STATIC_ROOM_SEATS[id] || (window.STATIC_ROOM_SEATS[id] = []);
+            arr.length = 0;
+            if (id === 'avm_magaza_kiyafet') buildKiyafetSeats().forEach(s => arr.push(s));
+        });
+    }
+
     /**
      * Statik Mağaza İç Mekanını Çizen Fonksiyon (bgCache Dostu)
      */
@@ -174,6 +1260,12 @@
         bctx.clearRect(0, 0, width, height);
         const shop = SHOPS[shopId];
         if (!shop) return;
+
+        if (isAvmIsoShop(shopId)) {
+            useShopGeom(shopId);
+            drawIsoShopShell(bctx, shop, width || CANV_W, height || CANV_H);
+            return;
+        }
 
         // Berber Dükkanı ("Salon De Paris") İçin Özel VIP Mimari Çizim
         if (shopId === 'avm_magaza_berber') {
@@ -923,6 +2015,9 @@
             ctx.drawImage(bg, 0, 0);
         }
 
+        // İzometrik butiklerde NPC ve oyuncular derinlik kuyruğunda çizilir (drawAvmShopForegroundAndPlayers)
+        if (isAvmIsoShop(shopId)) return;
+
         const now = Date.now();
         const myP = (typeof myId !== 'undefined' && typeof players !== 'undefined') ? players[myId] : null;
 
@@ -1019,6 +2114,7 @@
      * Dükkan İçi Çarpışma Kontrolü (Collision) - MEKAN_TASARLAMA_REHBERI fx = x, fy = y + 21
      */
     function checkAvmShopCollision(shopId, x, y) {
+        if (isAvmIsoShop(shopId)) return checkIsoShopCollision(shopId, x, y);
         const fx = x;
         const fy = y + 21; // Ayak zemin temas çizgisi
 
@@ -1064,6 +2160,7 @@
      * Dükkan İçi Tıklama Yönetimi
      */
     function handleAvmShopClick(shopId, clickX, clickY, p) {
+        if (isAvmIsoShop(shopId)) return handleIsoShopClick(shopId, clickX, clickY);
         const shop = SHOPS[shopId];
         if (!shop) return false;
 
@@ -1120,6 +2217,7 @@
      */
     function handleAvmShopMobileInteract(shopId, p) {
         if (!p) return false;
+        if (isAvmIsoShop(shopId)) return handleIsoShopMobileInteract(shopId, p);
         const shop = SHOPS[shopId];
         if (!shop) return false;
 
@@ -1162,6 +2260,7 @@
      */
     function checkAvmShopPortalStep(shopId, p) {
         if (!p) return false;
+        if (isAvmIsoShop(shopId)) return checkIsoShopPortalStep(shopId, p);
         const shop = SHOPS[shopId];
         if (!shop) return false;
 
@@ -1182,5 +2281,11 @@
     window.handleAvmShopClick = handleAvmShopClick;
     window.handleAvmShopMobileInteract = handleAvmShopMobileInteract;
     window.checkAvmShopPortalStep = checkAvmShopPortalStep;
+    window.isAvmIsoShop = isAvmIsoShop;
+    window.KIYAFET_FURNITURE = KIYAFET_FURNITURE;
+    window.drawAvmShopForegroundAndPlayers = drawAvmShopForegroundAndPlayers;
+
+    // Kamera yakınlaştırması yok (kullanıcı kararı): karakter her yerde aynı boyutta kalsın. Sonraki butikler
+    // ekranı dolduracak büyüklükte doğal geometriyle tasarlanacak; Cadde Moda ilk ölçüsünde kalır.
 })();
 

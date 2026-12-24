@@ -1,6 +1,7 @@
 // src/handlers/kulturMerkeziHandler.js - Kültür Merkezi, Stand-Up, VIP Biletli Gösteri & Seyirci Reaksiyon Mekanikleri
 const dataManager = require('../dataManager');
 const { checkRateLimit } = require('../utils/securityUtils');
+const { canTransferMoney, TRANSFER_LEVEL_MESSAGE } = require('../utils/transferRules');
 
 const BUFFET_ITEMS = {
     popcorn: { id: 'popcorn', name: 'Taze Patlamış Mısır', price: 15, icon: '🍿' },
@@ -155,8 +156,11 @@ function finishPerformance(io, players, reason = 'manual') {
         });
         io.to('kultur_merkezi_sahne').emit('systemMessage', `🚨 SEFALETE DÖNÜŞ! ${username} seyircilerin tepkisine dayanamadı ve 20 domates yiyerek sahneden atıldı!`);
     } else {
-        // Başarılı sahne performansı Stand-Up rozeti için sayılır & seviye ödülü kontrol edilir
-        dataManager.recordGamePlayed(username, 'standup', 1);
+        // Başarılı sahne performansı Stand-Up rozeti için en az 30 saniye sahnede kalma şartıyla sayılır
+        const elapsedMs = Date.now() - (perf.startedAt || 0);
+        if (elapsedMs >= 30000) {
+            dataManager.recordGamePlayed(username, 'standup', 1);
+        }
 
         if (reason === 'time_expired') {
             io.to('kultur_merkezi_sahne').emit('systemMessage', `⏱️ Süre doldu! ${username} harika performansı için alkışlandı ve sahneden indi.`);
@@ -190,6 +194,11 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
     socket.on('joinStageQueue', (data) => {
         if (!players[socket.id]) return;
         if (!checkRateLimit(socket, 'joinStageQueue', 3, 2000)) return;
+        const pRoom = players[socket.id].room || '';
+        if (!pRoom.startsWith('kultur_merkezi_')) {
+            socket.emit('gameError', 'Sahne sırasına yalnızca Kültür Merkezi içinden girebilirsiniz!');
+            return;
+        }
 
         const username = players[socket.id].name;
         const mode = (data && ['standup', 'music', 'rap', 'talkshow', 'poetry'].includes(data.mode)) ? data.mode : 'standup';
@@ -241,6 +250,7 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
     // 4. Sahneden İnme (Manuel)
     socket.on('leaveStage', () => {
         if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'leaveStage', 3, 2000)) return;
         const username = players[socket.id].name;
         if (kulturState.currentPerformance && kulturState.currentPerformance.username.toLowerCase() === username.toLowerCase()) {
             finishPerformance(io, players, 'manual');
@@ -266,7 +276,7 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
 
     // 6. Sahneye Arkadaş/Konuk Davet Etme (Çoklu Sahne / Grup)
     socket.on('inviteToStage', (data) => {
-        if (!players[socket.id] || !data || !data.targetUsername) return;
+        if (!players[socket.id] || !data || typeof data.targetUsername !== 'string' || !data.targetUsername) return;
         const callerName = players[socket.id].name;
         if (!kulturState.currentPerformance || kulturState.currentPerformance.username.toLowerCase() !== callerName.toLowerCase()) {
             socket.emit('gameError', 'Yalnızca sahnedeki sanatçı sahneye konuk davet edebilir!');
@@ -299,7 +309,7 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
 
     // 7. Mikrofon Uzatma (Söz Ver / Roast Mantığı)
     socket.on('grantAudienceMic', (data) => {
-        if (!players[socket.id] || !data || !data.targetUsername) return;
+        if (!players[socket.id] || !data || typeof data.targetUsername !== 'string' || !data.targetUsername) return;
         const callerName = players[socket.id].name;
         if (!kulturState.currentPerformance || kulturState.currentPerformance.username.toLowerCase() !== callerName.toLowerCase()) {
             socket.emit('gameError', 'Yalnızca sahnedeki kişi mikrofon uzatabilir!');
@@ -322,7 +332,7 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
 
     // 8. Seyirci Mikrofonunu Geri Alma (Sustur)
     socket.on('revokeAudienceMic', (data) => {
-        if (!players[socket.id] || !data || !data.targetUsername) return;
+        if (!players[socket.id] || !data || typeof data.targetUsername !== 'string' || !data.targetUsername) return;
         const callerName = players[socket.id].name;
         if (!kulturState.currentPerformance || kulturState.currentPerformance.username.toLowerCase() !== callerName.toLowerCase()) {
             socket.emit('gameError', 'Yalnızca sahnedeki kişi mikrofonu geri alabilir!');
@@ -342,9 +352,20 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
     // 9. Bahşiş & Gül Fırlatma
     socket.on('sendStageTip', (data) => {
         if (!players[socket.id] || !data) return;
+        if (players[socket.id].room !== 'kultur_merkezi_sahne') {
+            socket.emit('gameError', 'Bahşiş göndermek için Kültür Merkezi Sahne salonunda olmalısın!');
+            return;
+        }
         if (!checkRateLimit(socket, 'sendStageTip', 4, 2000)) return;
 
-        const tipAmount = Math.max(1, parseInt(data.amount) || 10);
+        // Miktar belirtilmezse 10 TL; geçersiz/negatif/aşırı değerler reddedilir
+        const tipAmount = (data.amount === undefined || data.amount === null)
+            ? 10
+            : dataManager.sanitizeAmount(data.amount, 1, 100000000);
+        if (tipAmount === null) {
+            socket.emit('gameError', 'Geçerli bir bahşiş miktarı giriniz!');
+            return;
+        }
         if (!kulturState.currentPerformance) {
             socket.emit('gameError', 'Sahnede şu an kimse yok, bahşiş atılamaz!');
             return;
@@ -359,7 +380,13 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
 
         const sKey = (dataManager.findUserKey ? dataManager.findUserKey(senderName) : null) || senderName;
         const senderData = dataManager.persistentData.users[sKey];
-        if (!senderData || senderData.money < tipAmount) {
+        if (!senderData) return;
+        if (!canTransferMoney(senderData)) {
+            socket.emit('gameError', `💸 ${TRANSFER_LEVEL_MESSAGE}`);
+            return;
+        }
+        const senderMoney = Number(senderData.money);
+        if (!Number.isFinite(senderMoney) || senderMoney < tipAmount) {
             socket.emit('gameError', `❌ Yetersiz bakiye! Bahşiş için ${tipAmount} TL gerekiyor.`);
             return;
         }
@@ -369,8 +396,8 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
         if (!targetData) return;
 
         // Para transferi
-        senderData.money -= tipAmount;
-        targetData.money = (targetData.money || 0) + tipAmount;
+        senderData.money = senderMoney - tipAmount;
+        targetData.money = (Number(targetData.money) || 0) + tipAmount;
         if (players[socket.id]) players[socket.id].money = senderData.money;
 
         const perfSid = kulturState.currentPerformance.performerId;
@@ -460,10 +487,11 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
 
     // 13. Büfe Atıştırmalık Satın Alma
     socket.on('buyBuffetItem', (data) => {
-        if (!players[socket.id] || !data || !data.itemId) return;
+        if (!players[socket.id] || !data || typeof data.itemId !== 'string') return;
         if (!checkRateLimit(socket, 'buyBuffetItem', 4, 2000)) return;
+        if (!(players[socket.id].room || '').startsWith('kultur_merkezi_')) return;
 
-        const item = BUFFET_ITEMS[data.itemId];
+        const item = Object.prototype.hasOwnProperty.call(BUFFET_ITEMS, data.itemId) ? BUFFET_ITEMS[data.itemId] : null;
         if (!item) {
             socket.emit('gameError', 'Büfede böyle bir yiyecek bulunamadı!');
             return;
@@ -472,12 +500,13 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
         const username = players[socket.id].name;
         const uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
         const userData = dataManager.persistentData.users[uKey];
-        if (!userData || userData.money < item.price) {
+        const curMoney = Number.isFinite(Number(userData?.money)) ? Number(userData.money) : 0;
+        if (!userData || curMoney < item.price) {
             socket.emit('gameError', `❌ Yetersiz bakiye! "${item.name}" ${item.price} TL.`);
             return;
         }
 
-        userData.money -= item.price;
+        userData.money = curMoney - item.price;
         if (players[socket.id]) players[socket.id].money = userData.money;
 
         if (!userData.inventory) userData.inventory = [];
@@ -504,15 +533,17 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
     socket.on('bookVipShow', (data) => {
         if (!players[socket.id] || !data) return;
         if (!checkRateLimit(socket, 'bookVipShow', 3, 2000)) return;
+        if (!(players[socket.id].room || '').startsWith('kultur_merkezi_')) return;
 
         const username = players[socket.id].name;
-        const title = dataManager.sanitizeString(data.title || `${username} ile Canlı Performans`, 40, false);
+        const title = dataManager.sanitizeString(String(data.title || `${username} ile Canlı Performans`), 40, true);
         const mode = ['standup', 'music', 'rap', 'talkshow', 'poetry'].includes(data.mode) ? data.mode : 'standup';
-        const timeStr = data.timeStr || '23:00';
-        const ticketPrice = Math.min(500, Math.max(1, parseInt(data.ticketPrice) || 100));
+        const rawTime = typeof data.timeStr === 'string' ? data.timeStr.trim() : '';
+        const timeStr = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawTime) ? rawTime : '23:00';
+        const ticketPrice = Math.min(500, Math.max(1, parseInt(data.ticketPrice, 10) || 100));
 
         const newRes = {
-            id: 'res_' + Date.now(),
+            id: 'res_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
             hostUsername: username,
             title: title,
             mode: mode,
@@ -524,6 +555,9 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
         };
 
         kulturState.reservations.push(newRes);
+        if (kulturState.reservations.length > 30) {
+            kulturState.reservations.splice(0, kulturState.reservations.length - 30);
+        }
         broadcastKulturState(io);
 
         socket.emit('systemMessage', `🎟️ Gösteriniz "${title}" saat ${timeStr} için rezerve edildi! Bilet fiyatı: ${ticketPrice} TL.`);
@@ -549,7 +583,7 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
 
         const uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
         const userData = dataManager.persistentData.users[uKey];
-        if (!userData || userData.money < res.ticketPrice) {
+        if (!userData || !(userData.money >= res.ticketPrice)) {
             socket.emit('gameError', `❌ Yetersiz bakiye! Gösteri bileti ${res.ticketPrice} TL.`);
             return;
         }

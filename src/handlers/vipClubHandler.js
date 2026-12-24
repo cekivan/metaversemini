@@ -22,7 +22,7 @@ const SHADY_ITEMS = {
         price: 1500,
         currency: 'money',
         minLevel: 2,
-        desc: '1 kullanımlık sinyal kesici. Hedef oyuncunun 3 dakika chate yazmasını ve konuşmasını engeller. (Gereksinim: Seviye 2)',
+        desc: '1 kullanımlık sinyal kesici. Hedef oyuncunun 1 dakika chate yazmasını ve konuşmasını engeller. (Gereksinim: Seviye 2)',
         icon: '📡',
         isConsumable: true
     },
@@ -150,6 +150,10 @@ function registerVipClubHandlers(io, socket, players, helpers) {
         const oldRoom = players[socket.id].room;
         const newRoom = 'vip_club';
 
+        if (helpers && typeof helpers.cleanupRoomBeforeLeave === 'function') {
+            helpers.cleanupRoomBeforeLeave(oldRoom, newRoom, socket);
+        }
+
         socket.leave(oldRoom);
         socket.join(newRoom);
         players[socket.id].room = newRoom;
@@ -189,6 +193,9 @@ function registerVipClubHandlers(io, socket, players, helpers) {
         if (typeof petManager.getPetsInRoom === 'function') {
             socket.emit('activeCompanionPets', petManager.getPetsInRoom(newRoom));
         }
+        if (helpers && typeof helpers.broadcastRoomCounts === 'function') {
+            helpers.broadcastRoomCounts();
+        }
         socket.to(newRoom).emit('newPlayer', { id: socket.id, player: players[socket.id] });
     });
 
@@ -205,11 +212,15 @@ function registerVipClubHandlers(io, socket, players, helpers) {
 
     // 3. TEKİNSİZ TEKİN'DEN KARABORSA EŞYASI SATIN ALMA
     socket.on('buyShadyItem', (data) => {
-        if (!players[socket.id] || !data || !data.itemId) return;
+        if (!players[socket.id] || !data || typeof data.itemId !== 'string') return;
         if (!checkRateLimit(socket, 'buyShadyItem', 15, 2000)) return;
+        if (players[socket.id].room !== 'vip_club') {
+            socket.emit('gameError', 'Karaborsa eşyaları yalnızca VİP CLUB içinde Tekinsiz Tekin\'den satın alınabilir!');
+            return;
+        }
 
         const itemId = data.itemId;
-        const item = SHADY_ITEMS[itemId];
+        const item = Object.prototype.hasOwnProperty.call(SHADY_ITEMS, itemId) ? SHADY_ITEMS[itemId] : null;
         if (!item) {
             socket.emit('gameError', 'Böyle bir karaborsa eşyası bulunamadı!');
             return;
@@ -273,7 +284,7 @@ function registerVipClubHandlers(io, socket, players, helpers) {
             socket.emit('propInventoryUpdate', userData.propInventory);
             socket.emit('systemMessage', `📡 Sinyal Kesici (Jammer) satın alındı! Toplam adet: ${userData.jammerCount}. İstediğiniz oyuncunun profilinden kullanabilirsiniz.`);
         } else if (itemId === 'anon_mask') {
-            userData.anonMaskCount = (userData.anonMaskCount || 0) + 1;
+            // Satın alma anında 30 dakika hemen aktif edilir (çifte süre engeli: anonMaskCount ek stok olarak artırılmaz)
             const duration = 30 * 60 * 1000;
             userData.anonMaskExpiresAt = (userData.anonMaskExpiresAt && userData.anonMaskExpiresAt > now)
                 ? (userData.anonMaskExpiresAt + duration)
@@ -282,8 +293,9 @@ function registerVipClubHandlers(io, socket, players, helpers) {
             players[socket.id].anonMaskExpiresAt = userData.anonMaskExpiresAt;
 
             userData.propInventory = userData.propInventory || {};
-            userData.propInventory['anon_mask'] = userData.anonMaskCount;
-            userData.propInventory['props_anon_mask'] = userData.anonMaskCount;
+            const displayCount = Math.max(1, userData.anonMaskCount || 0);
+            userData.propInventory['anon_mask'] = displayCount;
+            userData.propInventory['props_anon_mask'] = displayCount;
             if (!userData.inventory.includes('props_anon_mask')) {
                 userData.inventory.push('props_anon_mask');
             }
@@ -598,7 +610,7 @@ function registerVipClubHandlers(io, socket, players, helpers) {
 
     // 4. SİNYAL KESİCİ (JAMMER) KULLANMA
     socket.on('useJammerOnPlayer', (data) => {
-        if (!players[socket.id] || !data || !data.targetUsername) return;
+        if (!players[socket.id] || !data || typeof data.targetUsername !== 'string') return;
         if (!checkRateLimit(socket, 'useJammer', 10, 2000)) return;
 
         const callerName = players[socket.id].name;
@@ -616,7 +628,12 @@ function registerVipClubHandlers(io, socket, players, helpers) {
             return;
         }
 
-        const targetUsername = data.targetUsername;
+        const targetUsername = data.targetUsername.trim();
+        if (!targetUsername) return;
+        if (targetUsername.toLowerCase() === callerName.toLowerCase()) {
+            socket.emit('gameError', '❌ Kendinize Jammer uygulayamazsınız!');
+            return;
+        }
         const targetKey = (dataManager.findUserKey ? dataManager.findUserKey(targetUsername) : null) || targetUsername;
         const targetData = dataManager.persistentData.users[targetKey];
 
@@ -632,6 +649,11 @@ function registerVipClubHandlers(io, socket, players, helpers) {
 
         if (!targetSocketId) {
             socket.emit('gameError', `❌ ${targetUsername} şu anda çevrimdışı!`);
+            return;
+        }
+
+        if (players[targetSocketId].room !== players[socket.id].room) {
+            socket.emit('gameError', '❌ Jammer kullanabilmek için hedef oyuncu ile aynı mekanda olmalısınız!');
             return;
         }
 
@@ -655,8 +677,8 @@ function registerVipClubHandlers(io, socket, players, helpers) {
         if (sacrificeProtector) {
             sacrificeProtector.isFilteringJammer = true;
         }
-        // Normalde 3 dakika (180 sn), koruma frekansı filtrelerse sadece 15 saniye!
-        const jammerDuration = isFiltered ? (15 * 1000) : (3 * 60 * 1000);
+        // Normalde 1 dakika (60 sn), koruma frekansı filtrelerse sadece 15 saniye!
+        const jammerDuration = isFiltered ? (15 * 1000) : (60 * 1000);
         const expiresAt = Date.now() + jammerDuration;
 
         targetData.jammerExpiresAt = expiresAt;
@@ -687,7 +709,10 @@ function registerVipClubHandlers(io, socket, players, helpers) {
         // Sesli sohbet bağlantısını sustur
         try {
             const { cleanupSocketVoice } = require('./voiceHandler');
-            cleanupSocketVoice({ id: targetSocketId, leave: () => {} });
+            const realTargetSocket = io.sockets.sockets.get(targetSocketId);
+            if (realTargetSocket) {
+                cleanupSocketVoice(realTargetSocket);
+            }
         } catch (e) {
             console.error("cleanupSocketVoice error:", e);
         }
@@ -794,7 +819,7 @@ function registerVipClubHandlers(io, socket, players, helpers) {
             }, 15000);
 
         } else {
-            // Normal 180 sn jammer bildirimi
+            // Normal 60 sn jammer bildirimi
             const jammerNoticeText = `${callerDisplayName}, ${targetDisplayNameJammer} jammerla sinyalini kesti.`;
             io.emit('playerJammedNotification', {
                 callerName: callerDisplayName,
@@ -807,11 +832,11 @@ function registerVipClubHandlers(io, socket, players, helpers) {
                 callerName: callerDisplayName,
                 expiresAt: expiresAt,
                 durationMs: jammerDuration,
-                message: callerIsAnon ? 'Maskeli bir şahıs üstünde jammer kullandı ve 3 dakika boyunca sinyalini kesti.' : `${callerName} üstünde jammer kullandı ve 3 dakika boyunca sinyalini kesti.`
+                message: callerIsAnon ? 'Maskeli bir şahıs üstünde jammer kullandı ve 1 dakika boyunca sinyalini kesti.' : `${callerName} üstünde jammer kullandı ve 1 dakika boyunca sinyalini kesti.`
             });
 
-            socket.emit('systemMessage', `✅ Sinyal Kesici başarıyla çalıştırıldı! ${targetKey} 3 dakika boyunca chate yazı yazamayacak ve kafasında "Sinyal Yok" ikonu yanacak.`);
-            io.to(targetSocketId).emit('systemMessage', `📡❌ DİKKAT: Üzerinizde Sinyal Kesici (Jammer) kullanıldı! Frekansınız bloke edildi, 3 dakika boyunca konuşamaz ve fısıldayamazsınız.`);
+            socket.emit('systemMessage', `✅ Sinyal Kesici başarıyla çalıştırıldı! ${targetKey} 1 dakika boyunca chate yazı yazamayacak ve kafasında "Sinyal Yok" ikonu yanacak.`);
+            io.to(targetSocketId).emit('systemMessage', `📡❌ DİKKAT: Üzerinizde Sinyal Kesici (Jammer) kullanıldı! Frekansınız bloke edildi, 1 dakika boyunca konuşamaz ve fısıldayamazsınız.`);
         }
 
         emitShadyShopStateToSocket(socket, callerData, players[socket.id]);
@@ -819,7 +844,7 @@ function registerVipClubHandlers(io, socket, players, helpers) {
 
     // 5. GASP BIÇAĞI KULLANMA (1 KULLANIMLIK, MAX 2000 TL, HEDEF BAŞINA 24 SAAT LİMİTİ)
     socket.on('useMugKnifeOnPlayer', (data) => {
-        if (!players[socket.id] || !data || !data.targetUsername) return;
+        if (!players[socket.id] || !data || typeof data.targetUsername !== 'string') return;
         if (!checkRateLimit(socket, 'useMugKnife', 10, 2000)) return;
 
         const callerName = players[socket.id].name;

@@ -5,12 +5,13 @@ const fatherPetManager = require('../fatherPetManager');
 const petManager = require('../petManager');
 const { givePlayerHorseWithTimer } = require('./ganyanHandler');
 const { calculateLevel, getRequiredTotalXP, getDeltaXP } = require('../utils/levelSystem');
+const { checkRateLimit } = require('../utils/securityUtils');
 
 function registerAuthHandlers(io, socket, players, helpers) {
     const { getPlayersInRoom, givePlayerTeaWithTimer, broadcastOnlineCount } = helpers;
 
     // Ortak Giriş Başarılı İşlemi
-    function onLoginSuccess(uData, username, isAdmin) {
+    function onLoginSuccess(uData, username) {
         const previousModel = uData.avatar && uData.avatar.model;
         if (!uData.avatar) uData.avatar = {};
         if (!uData.avatar.model) uData.avatar.model = 'karakter_2';
@@ -40,6 +41,13 @@ function registerAuthHandlers(io, socket, players, helpers) {
             dataManager.savePersistentData();
         }
 
+        // Bardan alınan geçici içecekler oturumla biter; çantada kendi eşyası varsa elinde kalır
+        const held = uData.avatar.heldItem;
+        const isBarDrink = typeof held === 'string' && (held.startsWith('cocktail_') || ['kahve', 'gazoz', 'limonata', 'oralet'].includes(held));
+        if (isBarDrink && !(uData.propInventory && uData.propInventory['props_' + held] > 0)) {
+            uData.avatar.heldItem = 'none';
+        }
+
         let hasValidTea = false;
         if (uData.teaExpiresAt) {
             if (Date.now() >= uData.teaExpiresAt) {
@@ -66,6 +74,7 @@ function registerAuthHandlers(io, socket, players, helpers) {
 
         players[socket.id] = {
             name: username,
+            isGuest: !!uData.isGuest,
             x: 400, y: 280,
             model: uData.avatar.model,
             color: uData.avatar.shirtColor || '#3b82f6',
@@ -95,9 +104,10 @@ function registerAuthHandlers(io, socket, players, helpers) {
             action: hasValidTea ? 'tea' : null,
             isFishing: false,
             hasSwanBoat: false,
-            isAdmin: isAdmin || (username && username.toLowerCase() === 'elyesa'),
-            isMod: !isAdmin && username && username.toLowerCase() !== 'elyesa' && (uData.role === 'mod' || uData.role === 'moderator' || uData.isMod === true),
-            role: (isAdmin || (username && username.toLowerCase() === 'elyesa')) ? 'admin' : ((uData.role === 'mod' || uData.role === 'moderator' || uData.isMod === true) ? 'mod' : 'user'),
+            // Görüntü alanları; yetki kontrolleri bunlara değil veritabanındaki role'e bakar
+            isAdmin: dataManager.normalizeRole(uData.role) === 'admin',
+            isMod: dataManager.normalizeRole(uData.role) === 'mod',
+            role: dataManager.normalizeRole(uData.role),
             isMuted: !!(uData.muteExpiresAt && Date.now() < uData.muteExpiresAt),
             fishCaughtCount: uData.fishCaughtCount || 0,
             botanicHarvestCount: uData.botanicHarvestCount || 0,
@@ -113,6 +123,7 @@ function registerAuthHandlers(io, socket, players, helpers) {
             invisibilityExpiresAt: uData.invisibilityExpiresAt || 0
         };
 
+        const isAdmin = players[socket.id].isAdmin;
         const isMod = players[socket.id].isMod;
         const userRole = players[socket.id].role;
 
@@ -143,6 +154,7 @@ function registerAuthHandlers(io, socket, players, helpers) {
             isMod: isMod,
             role: userRole,
             username: username,
+            isGuest: !!uData.isGuest,
             friends: dataManager.getFriendListData(username, players),
             houses: uData.houses || (uData.house ? { [uData.house.type]: uData.house } : {}),
             house: uData.house,
@@ -206,6 +218,13 @@ function registerAuthHandlers(io, socket, players, helpers) {
                     }
                 }
             }
+            // Ayrılınca yerine bot geçmişse koltuk hâlâ geri alınabilir
+            if (!ongoingGame && g && g.playerProfiles && g.players.some(pid => {
+                const prof = g.playerProfiles[pid];
+                return prof && prof.isBot && typeof prof.replacedName === 'string' && prof.replacedName.toLowerCase() === username.toLowerCase();
+            })) {
+                ongoingGame = { tableId: tid, game: g };
+            }
             if (ongoingGame) break;
         }
 
@@ -218,96 +237,233 @@ function registerAuthHandlers(io, socket, players, helpers) {
 
     // 1. MEVCUT HESAP İLE GİRİŞ
     socket.on('login', async (data) => {
+        if (!checkRateLimit(socket, 'auth_login', 8, 30000)) {
+            socket.emit('loginFailed', "Çok fazla giriş denemesi yaptınız! Lütfen 30 saniye bekleyin.");
+            return;
+        }
         if (!data) {
             socket.emit('loginFailed', "Giriş bilgileri eksik!");
             return;
         }
 
-        if (players[socket.id]) {
-            socket.emit('loginFailed', "Bu bağlantıda zaten açık bir oturumunuz bulunuyor!");
+        if (players[socket.id] || socket._isAuthPending) {
+            socket.emit('loginFailed', "Bu bağlantıda zaten açık veya devam eden bir oturumunuz bulunuyor!");
             return;
         }
+        socket._isAuthPending = true;
 
-        const inputName = dataManager.sanitizeString(data.name || data.username || "Oyuncu", 20, false);
-        const pass = typeof data.pass === 'string' ? data.pass.trim() : (typeof data.password === 'string' ? data.password.trim() : "");
+        try {
+            const inputName = dataManager.sanitizeString(data.name || data.username || "Oyuncu", 20, false);
+            const pass = typeof data.pass === 'string' ? data.pass.trim() : (typeof data.password === 'string' ? data.password.trim() : "");
 
-        const authResult = await dataManager.loginUser(inputName, pass, players);
+            const authResult = await dataManager.loginUser(inputName, pass, players);
 
-        if (!authResult.success) {
-            socket.emit('loginFailed', authResult.message || "Giriş başarısız!");
-            return;
-        }
-
-        const username = authResult.username;
-        const uData = authResult.userData;
-
-        // Aktif Ban Kontrolü
-        if (uData.banExpiresAt) {
-            if (Date.now() < uData.banExpiresAt) {
-                let remainingSec = Math.ceil((uData.banExpiresAt - Date.now()) / 1000);
-                let remMin = Math.floor(remainingSec / 60);
-                let remSec = remainingSec % 60;
-                let timeStr = remMin > 0 ? `${remMin} dakika ${remSec} saniye` : `${remSec} saniye`;
-                socket.emit('loginFailed', `⛔ Hesabınız geçici olarak uzaklaştırılmıştır (Ban)!\nSebep: ${uData.banReason || 'Yönetici kararı'}\nKalan Süre: ${timeStr}`);
+            if (!authResult.success) {
+                socket.emit('loginFailed', authResult.message || "Giriş başarısız!");
                 return;
-            } else {
-                uData.banExpiresAt = null;
-                uData.banReason = null;
-                uData.bannedBy = null;
-                await dataManager.saveUserData(username, { banExpiresAt: null, banReason: null, bannedBy: null });
             }
+
+            const username = authResult.username;
+            const uData = authResult.userData;
+
+            // Aktif Ban Kontrolü
+            if (uData.banExpiresAt) {
+                if (Date.now() < uData.banExpiresAt) {
+                    let remainingSec = Math.ceil((uData.banExpiresAt - Date.now()) / 1000);
+                    let remMin = Math.floor(remainingSec / 60);
+                    let remSec = remainingSec % 60;
+                    let timeStr = remMin > 0 ? `${remMin} dakika ${remSec} saniye` : `${remSec} saniye`;
+                    socket.emit('loginFailed', `⛔ Hesabınız geçici olarak uzaklaştırılmıştır (Ban)!\nSebep: ${uData.banReason || 'Yönetici kararı'}\nKalan Süre: ${timeStr}`);
+                    return;
+                } else {
+                    uData.banExpiresAt = null;
+                    uData.banReason = null;
+                    uData.bannedBy = null;
+                    await dataManager.saveUserData(username, { banExpiresAt: null, banReason: null, bannedBy: null });
+                }
+            }
+
+            onLoginSuccess(uData, username);
+
+            // Eski kısa şifreli hesaplar giriş yapabilir ama şifre güçlendirme uyarısı alır
+            if (authResult.weakPassword) {
+                socket.emit('weakPasswordWarning', { minLength: dataManager.MIN_NEW_PASSWORD_LENGTH });
+            }
+        } catch (err) {
+            console.error('[AUTH LOGIN ERROR]', err);
+            socket.emit('loginFailed', "Giriş sırasında sunucu hatası oluştu, lütfen tekrar deneyin.");
+        } finally {
+            socket._isAuthPending = false;
         }
-
-        const isAdmin = (uData.role === 'admin' || uData.isAdmin === true);
-
-        onLoginSuccess(uData, username, isAdmin);
     });
 
     // 2. YENİ HESAP KAYIT (REGISTER)
     socket.on('register', async (data) => {
+        if (!checkRateLimit(socket, 'auth_register', 3, 60000)) {
+            socket.emit('registerFailed', "Çok sık kayıt işlemi yapıyorsunuz! Lütfen 1 dakika bekleyin.");
+            return;
+        }
         if (!data) {
             socket.emit('registerFailed', "Kayıt bilgileri eksik!");
             return;
         }
 
-        if (players[socket.id]) {
-            socket.emit('registerFailed', "Bu bağlantıda zaten açık bir oturumunuz bulunuyor!");
+        if (players[socket.id] || socket._isAuthPending) {
+            socket.emit('registerFailed', "Bu bağlantıda zaten açık veya devam eden bir oturumunuz bulunuyor!");
             return;
         }
+        socket._isAuthPending = true;
 
-        const inputName = dataManager.sanitizeString(data.name || data.username || "", 20, false);
-        const pass = typeof data.pass === 'string' ? data.pass.trim() : (typeof data.password === 'string' ? data.password.trim() : "");
-        const chosenGender = (data.gender === 'female') ? 'female' : 'male';
+        try {
+            const rawName = (data.name || data.username || "").toString().trim();
+            if (/[<>"'&]/.test(rawName)) {
+                socket.emit('registerFailed', "Kullanıcı adında HTML/özel karakter (<, >, \", ', &) kullanılamaz!");
+                return;
+            }
+            const inputName = dataManager.sanitizeString(rawName, 20, false);
+            const pass = typeof data.pass === 'string' ? data.pass.trim() : (typeof data.password === 'string' ? data.password.trim() : "");
+            const chosenGender = (data.gender === 'female') ? 'female' : 'male';
+            const styleOpts = {
+                skinColor: typeof data.skinColor === 'string' ? data.skinColor : undefined,
+                hairColor: typeof data.hairColor === 'string' ? data.hairColor : undefined
+            };
 
-        const regResult = await dataManager.registerUser(inputName, pass, chosenGender);
+            const regResult = await dataManager.registerUser(inputName, pass, chosenGender, styleOpts);
 
-        if (!regResult.success) {
-            socket.emit('registerFailed', regResult.message || "Kayıt başarısız!");
+            if (!regResult.success) {
+                socket.emit('registerFailed', regResult.message || "Kayıt başarısız!");
+                return;
+            }
+
+            const username = regResult.username;
+            const uData = regResult.userData;
+            onLoginSuccess(uData, username);
+            socket.emit('systemMessage', `🎉 Hoş geldiniz ${username}! Hesabınız başarıyla oluşturuldu. Başlangıç hediyesi: 1000 TL!`);
+        } catch (err) {
+            console.error('[AUTH REGISTER ERROR]', err);
+            socket.emit('registerFailed', "Kayıt sırasında sunucu hatası oluştu, lütfen tekrar deneyin.");
+        } finally {
+            socket._isAuthPending = false;
+        }
+    });
+
+    // 2.5 TEK TIK MİSAFİR GİRİŞİ (PAKET D: Şifresiz Hızlı Keşif)
+    socket.on('guestLogin', (data) => {
+        if (!checkRateLimit(socket, 'auth_guest', 5, 60000)) {
+            socket.emit('loginFailed', "Çok sık misafir girişi denediniz! Lütfen 1 dakika bekleyin.");
             return;
         }
+        if (players[socket.id] || socket._isAuthPending) {
+            socket.emit('loginFailed', "Bu bağlantıda zaten açık bir oturumunuz bulunuyor!");
+            return;
+        }
+        socket._isAuthPending = true;
+        try {
+            const chosenGender = (data && data.gender === 'female') ? 'female' : 'male';
+            const styleOpts = {
+                skinColor: (data && typeof data.skinColor === 'string') ? data.skinColor : undefined,
+                hairColor: (data && typeof data.hairColor === 'string') ? data.hairColor : undefined
+            };
+            const res = dataManager.createGuestUser(chosenGender, players, styleOpts);
+            if (!res.success) {
+                socket.emit('loginFailed', res.message || "Misafir oturumu açılamadı!");
+                return;
+            }
+            onLoginSuccess(res.userData, res.username);
+            socket.emit('systemMessage', `⚡ Hoş geldin ${res.username}! Misafir olarak keşfedesin — kazandıklarını korumak için üstten "💾 Hesabı Kaydet" ile nick & şifre belirleyebilirsin.`);
+        } catch (err) {
+            console.error('[AUTH GUEST ERROR]', err);
+            socket.emit('loginFailed', "Misafir girişinde hata oluştu, lütfen tekrar deneyin.");
+        } finally {
+            socket._isAuthPending = false;
+        }
+    });
 
-        const username = regResult.username;
-        const uData = regResult.userData;
-        const isAdmin = (uData.role === 'admin' || uData.isAdmin === true);
+    // 2.6 MİSAFİR HESABINI SAHİPLENME (Yeni Benzersiz Nick + Şifre — Çakışma Korumalı)
+    socket.on('claimGuestAccount', async (data) => {
+        if (!players[socket.id] || !data) return;
+        if (!players[socket.id].isGuest) {
+            socket.emit('guestClaimResult', { success: false, message: 'Bu hesap zaten kalıcı bir hesaptır.' });
+            return;
+        }
+        if (!checkRateLimit(socket, 'auth_claimGuest', 5, 60000)) {
+            socket.emit('guestClaimResult', { success: false, message: 'Çok sık deneme yaptın, lütfen biraz bekle.' });
+            return;
+        }
+        try {
+            const oldName = players[socket.id].name;
+            const rawName = (data.name || data.username || '').toString().trim();
+            if (/[<>"'&]/.test(rawName)) {
+                socket.emit('guestClaimResult', { success: false, message: 'Kullanıcı adında özel karakter (<, >, ", \', &) kullanılamaz!' });
+                return;
+            }
+            const cleanName = dataManager.sanitizeString(rawName, 20, false);
+            const pass = typeof data.pass === 'string' ? data.pass.trim() : '';
 
-        onLoginSuccess(uData, username, isAdmin);
-        socket.emit('systemMessage', `🎉 Hoş geldiniz ${username}! Hesabınız başarıyla oluşturuldu. Başlangıç hediyesi: 1000 TL!`);
+            const res = await dataManager.claimGuestAccount(oldName, cleanName, pass, players);
+            if (!res.success) {
+                socket.emit('guestClaimResult', { success: false, message: res.message || 'Hesap kaydedilemedi.' });
+                return;
+            }
+
+            const newUsername = res.username;
+            // Kayıt sürerken bağlantı koptuysa hesap kaydedilmiştir; oturum artık yok
+            if (!players[socket.id]) return;
+            players[socket.id].name = newUsername;
+            players[socket.id].isGuest = false;
+
+            // Aktif bir oyun masasında oturuyorsa playerProfiles içindeki adı da anında güncelle (el sonu kazanç/XP kaybını önler)
+            try {
+                const activeGames = gameCoordinator.getActiveGames();
+                for (const tid in activeGames) {
+                    const g = activeGames[tid];
+                    if (g && g.playerProfiles && g.playerProfiles[socket.id]) {
+                        g.playerProfiles[socket.id].name = newUsername;
+                        if (g.paidPlayers && g.paidPlayers[oldName.toLowerCase()]) g.paidPlayers[newUsername.toLowerCase()] = true;
+                    }
+                }
+            } catch (_) {}
+
+            const room = players[socket.id].room || 'sokak';
+            io.to(room).emit('playerIdentityUpdated', { id: socket.id, name: newUsername });
+            if (typeof broadcastOnlineCount === 'function') broadcastOnlineCount();
+
+            socket.emit('guestClaimResult', {
+                success: true,
+                username: newUsername,
+                message: res.message
+            });
+            socket.emit('systemMessage', res.message);
+            console.log(`💾 [MİSAFİR SAHİPLENDİ]: ${oldName} -> ${newUsername} (Bakiye: ${players[socket.id].money} TL)`);
+        } catch (err) {
+            console.error('[AUTH CLAIM GUEST ERROR]', err);
+            socket.emit('guestClaimResult', { success: false, message: 'Hesap kaydedilirken sunucu hatası oluştu.' });
+        }
     });
 
     // 3. OYUN İÇİ ŞİFRE DEĞİŞTİRME
     socket.on('changePassword', async (data) => {
-        if (!players[socket.id] || !data) return;
-        const username = players[socket.id].name;
-        const oldPass = typeof data.oldPass === 'string' ? data.oldPass.trim() : "";
-        const newPass = typeof data.newPass === 'string' ? data.newPass.trim() : "";
+        try {
+            if (!players[socket.id] || !data) return;
+            if (!checkRateLimit(socket, 'auth_changePass', 3, 60000)) {
+                socket.emit('passwordChangeResult', { success: false, message: 'Çok sık şifre değiştirme denemesi yaptınız.' });
+                return;
+            }
+            const username = players[socket.id].name;
+            const oldPass = typeof data.oldPass === 'string' ? data.oldPass.trim() : "";
+            const newPass = typeof data.newPass === 'string' ? data.newPass.trim() : "";
 
-        const result = await dataManager.changeUserPassword(username, oldPass, newPass);
+            const result = await dataManager.changeUserPassword(username, oldPass, newPass);
 
-        if (result.success) {
-            socket.emit('passwordChangeResult', { success: true, message: result.message });
-            socket.emit('systemMessage', result.message);
-        } else {
-            socket.emit('passwordChangeResult', { success: false, message: result.message });
+            if (result.success) {
+                socket.emit('passwordChangeResult', { success: true, message: result.message });
+                socket.emit('systemMessage', result.message);
+            } else {
+                socket.emit('passwordChangeResult', { success: false, message: result.message });
+            }
+        } catch (err) {
+            console.error('[Auth] changePassword hatası:', err);
+            socket.emit('passwordChangeResult', { success: false, message: 'Şifre değiştirilirken bir hata oluştu.' });
         }
     });
 

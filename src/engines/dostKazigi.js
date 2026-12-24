@@ -318,12 +318,19 @@ function playCardMove(game, pid, cardIndex, actionType, targetSeatOrPid = null, 
     const partnerIdx = is3P ? null : ((pIdx + 2) % 4);
 
     let resolvedTargetSeat = leftIdx; // Varsayılan: Sol Rakip
-    if (typeof targetSeatOrPid === 'number') {
-        resolvedTargetSeat = targetSeatOrPid % pCount;
+    if (typeof targetSeatOrPid === 'number' && Number.isFinite(targetSeatOrPid)) {
+        resolvedTargetSeat = ((Math.trunc(targetSeatOrPid) % pCount) + pCount) % pCount;
     } else if (typeof targetSeatOrPid === 'string') {
         const foundSeat = game.players.indexOf(targetSeatOrPid);
         if (foundSeat !== -1) resolvedTargetSeat = foundSeat;
     }
+
+    // Eski aksiyon isimleriyle geriye dönük uyumluluk (targetPid hesaplanmadan ÖNCE)
+    let resolvedAction = actionType;
+    if (actionType === 'hit_center') resolvedAction = 'match_center_pile';
+    else if (actionType === 'lock_right') { resolvedAction = 'match_stack'; resolvedTargetSeat = rightIdx; }
+    else if (actionType === 'lock_left') { resolvedAction = 'match_stack'; resolvedTargetSeat = leftIdx; }
+    else if (actionType === 'support_partner') resolvedAction = 'match_stack';
 
     const targetPid = game.players[resolvedTargetSeat];
     const playedCard = hand.splice(cardIndex, 1)[0];
@@ -331,13 +338,6 @@ function playCardMove(game, pid, cardIndex, actionType, targetSeatOrPid = null, 
     let actionDesc = "";
     let affectedPid = null;
     let lockedCards = [];
-
-    // Eski aksiyon isimleriyle geriye dönük uyumluluk
-    let resolvedAction = actionType;
-    if (actionType === 'hit_center') resolvedAction = 'match_center_pile';
-    else if (actionType === 'lock_right') { resolvedAction = 'match_stack'; resolvedTargetSeat = rightIdx; }
-    else if (actionType === 'lock_left') { resolvedAction = 'match_stack'; resolvedTargetSeat = leftIdx; }
-    else if (actionType === 'support_partner') resolvedAction = 'match_stack';
 
     // 1. Ortadaki 4 Açık Başlangıç Kartlarından Biriyle Eşleşme
     if (resolvedAction === 'match_center_card') {
@@ -364,55 +364,72 @@ function playCardMove(game, pid, cardIndex, actionType, targetSeatOrPid = null, 
             actionDesc = `🎴 Ortaya kart bıraktı (${playedCard.value}${playedCard.suit})`;
         }
     }
-    // 2. Ortadaki 5. Kart / Yığın (Center Pile) ile Eşleşme (Patlatma)
+    // 2. Ortadaki 5. Kart / Yığın (Center Pile) ile Eşleşme (Patlatma — üst kart eşleşme doğrulamalı)
     else if (resolvedAction === 'match_center_pile') {
-        lockedCards = [...game.centerPile, playedCard];
-        game.centerPile = [];
-
-        if (!game.frontStacks[targetPid]) game.frontStacks[targetPid] = [];
-        game.frontStacks[targetPid].push(...lockedCards);
-        affectedPid = targetPid;
-
-        const tName = (resolvedTargetSeat === leftIdx) ? "Sol Rakibe" : (resolvedTargetSeat === rightIdx ? "Sağ Rakibe" : "Eşe");
-        actionDesc = `💥 Ortadaki ${lockedCards.length} kartlık yığını patlattı ve ${tName} kilitledi!`;
-    }
-    // 3. Bir Oyuncunun Önündeki Kasa Kartlarıyla Eşleşme (Kazık Atma / Kurtarma)
-    else if (resolvedAction === 'match_stack') {
-        // Hangi oyuncunun önündeki kartla eşleştiğini bul
-        let sourcePid = null;
-        if (extraParam !== null && extraParam !== undefined) {
-            if (typeof extraParam === 'number') sourcePid = game.players[extraParam % pCount];
-            else if (typeof extraParam === 'string') sourcePid = extraParam;
-        }
-
-        if (!sourcePid || !game.frontStacks[sourcePid] || game.frontStacks[sourcePid].length === 0) {
-            // Değeri tutan ilk kasayı bul (önce rakipler sonra eş)
-            for (const checkPid of game.players) {
-                const st = game.frontStacks[checkPid];
-                if (st && st.length > 0 && st[st.length - 1].value === playedCard.value) {
-                    sourcePid = checkPid;
-                    break;
-                }
-            }
-        }
-
-        if (sourcePid && game.frontStacks[sourcePid] && game.frontStacks[sourcePid].length > 0) {
-            const srcStack = game.frontStacks[sourcePid];
-            // Kasanın üstündeki aynı değerdeki ardışık kartları al
-            let matchCount = 0;
-            for (let i = srcStack.length - 1; i >= 0; i--) {
-                if (srcStack[i].value === playedCard.value) matchCount++;
-                else break;
-            }
-            const rescuedCards = srcStack.splice(srcStack.length - matchCount, matchCount);
-            lockedCards = [...rescuedCards, playedCard];
+        const topCenter = game.centerPile.length > 0 ? game.centerPile[game.centerPile.length - 1] : null;
+        if (topCenter && topCenter.value === playedCard.value) {
+            lockedCards = [...game.centerPile, playedCard];
+            game.centerPile = [];
 
             if (!game.frontStacks[targetPid]) game.frontStacks[targetPid] = [];
             game.frontStacks[targetPid].push(...lockedCards);
             affectedPid = targetPid;
 
             const tName = (resolvedTargetSeat === leftIdx) ? "Sol Rakibe" : (resolvedTargetSeat === rightIdx ? "Sağ Rakibe" : "Eşe");
-            actionDesc = `🎯 Kasadaki kartları (${playedCard.value}) eşledi ve ${tName} DOST KAZIĞI attı! (${lockedCards.length} Kart)`;
+            actionDesc = `💥 Ortadaki ${lockedCards.length} kartlık yığını patlattı ve ${tName} kilitledi!`;
+        } else {
+            game.centerPile.push(playedCard);
+            actionDesc = `🎴 Ortaya kart bıraktı (${playedCard.value}${playedCard.suit})`;
+        }
+    }
+    // 3. Bir Oyuncunun Önündeki Kasa Kartlarıyla Eşleşme (Kazık Atma / Kurtarma)
+    else if (resolvedAction === 'match_stack') {
+        // Hangi oyuncunun önündeki kartla eşleştiğini bul
+        let sourcePid = null;
+        if (extraParam !== null && extraParam !== undefined) {
+            if (typeof extraParam === 'number' && Number.isFinite(extraParam)) {
+                sourcePid = game.players[((Math.trunc(extraParam) % pCount) + pCount) % pCount];
+            } else if (typeof extraParam === 'string' && game.players.includes(extraParam)) {
+                sourcePid = extraParam;
+            }
+        }
+
+        const hasMatchingTop = (pidCheck) => {
+            const st = pidCheck && game.frontStacks[pidCheck];
+            return !!(st && st.length > 0 && st[st.length - 1].value === playedCard.value);
+        };
+
+        if (!hasMatchingTop(sourcePid)) {
+            sourcePid = null;
+            for (const checkPid of game.players) {
+                if (hasMatchingTop(checkPid)) {
+                    sourcePid = checkPid;
+                    break;
+                }
+            }
+        }
+
+        if (sourcePid && hasMatchingTop(sourcePid)) {
+            const srcStack = game.frontStacks[sourcePid];
+            let matchCount = 0;
+            for (let i = srcStack.length - 1; i >= 0; i--) {
+                if (srcStack[i].value === playedCard.value) matchCount++;
+                else break;
+            }
+            if (matchCount > 0) {
+                const rescuedCards = srcStack.splice(srcStack.length - matchCount, matchCount);
+                lockedCards = [...rescuedCards, playedCard];
+
+                if (!game.frontStacks[targetPid]) game.frontStacks[targetPid] = [];
+                game.frontStacks[targetPid].push(...lockedCards);
+                affectedPid = targetPid;
+
+                const tName = (resolvedTargetSeat === leftIdx) ? "Sol Rakibe" : (resolvedTargetSeat === rightIdx ? "Sağ Rakibe" : "Eşe");
+                actionDesc = `🎯 Kasadaki kartları (${playedCard.value}) eşledi ve ${tName} DOST KAZIĞI attı! (${lockedCards.length} Kart)`;
+            } else {
+                game.centerPile.push(playedCard);
+                actionDesc = `🎴 Ortaya kart bıraktı (${playedCard.value}${playedCard.suit})`;
+            }
         } else {
             game.centerPile.push(playedCard);
             actionDesc = `🎴 Ortaya kart bıraktı (${playedCard.value}${playedCard.suit})`;

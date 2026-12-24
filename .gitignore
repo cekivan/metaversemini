@@ -3,3 +3,9 @@ node_modules/
 *.tmp
 .env
 .env.local
+data.json
+data.json.bak
+scratch/
+*.json.bak
+DEVIR_NOTU.md
+test-data/

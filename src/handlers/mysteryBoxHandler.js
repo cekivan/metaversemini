@@ -184,22 +184,23 @@ function registerMysteryBoxHandlers(io, socket, players, dataManager = defaultDa
         let userData = dataManager.persistentData.users[uKey];
         if (!userData) return;
 
-        let boxType = data.type; // 'clothes', 'props', 'pet'
+        let boxType = typeof data.type === 'string' ? data.type : ''; // 'clothes', 'props', 'pet'
         const BOX_COSTS = config.MYSTERY_BOX_PRICES || { clothes: 500, props: 1500, pet: 1750 };
-        const boxCost = BOX_COSTS[boxType];
+        const boxCost = Object.prototype.hasOwnProperty.call(BOX_COSTS, boxType) ? BOX_COSTS[boxType] : null;
 
-        if (!boxCost) {
+        if (typeof boxCost !== 'number' || !Number.isFinite(boxCost) || boxCost <= 0) {
             socket.emit('gameError', 'Geçersiz kutu tipi!');
             return;
         }
 
-        if (userData.money < boxCost) {
-            socket.emit('gameError', `Yetersiz bakiye! Bu kutu ${boxCost.toLocaleString()} TL. Mevcut bakiyeniz: ${userData.money.toLocaleString()} TL.`);
+        const currentMoney = Number.isFinite(Number(userData.money)) ? Number(userData.money) : 0;
+        if (currentMoney < boxCost) {
+            socket.emit('gameError', `Yetersiz bakiye! Bu kutu ${boxCost.toLocaleString()} TL. Mevcut bakiyeniz: ${currentMoney.toLocaleString()} TL.`);
             return;
         }
 
         // Parayı tahsil et
-        userData.money -= boxCost;
+        userData.money = currentMoney - boxCost;
         players[socket.id].money = userData.money;
 
         if (boxType === 'pet') {

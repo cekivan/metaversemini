@@ -41,13 +41,11 @@
     let isFiringInProgress = false;
     const socket = window.socket || (typeof socket !== 'undefined' ? socket : null);
 
-    // Socket Entegrasyonu
-    if (socket) {
+    // Socket Entegrasyonu (Paylaşımlı global olaylarda socket.off() çağırmadan güvenli başlatma)
+    if (socket && !window._amiralSocketsBound) {
+        window._amiralSocketsBound = true;
         socket.off('amiralUpdate');
         socket.off('amiralRematchStatus');
-        socket.off('opponentLeft');
-        socket.off('tableLeft');
-        socket.off('tableClosed');
 
         socket.on('amiralUpdate', (data) => {
             if (!data) return;
@@ -1108,14 +1106,17 @@
         }
     }
 
-    // Sürükleme Mantığı (Window Header) - Kayma ve Zıplama Bug'ı Önlenmiş Robust Sürükleme
-    window.addEventListener('DOMContentLoaded', () => {
+    // Sürükleme Mantığı (Window Header) - Lazy load ile DOMContentLoaded sonrası yüklenirse de hemen çalışır
+    function initAmiralDraggable() {
         const header = document.getElementById('amiralModalHeader');
         const modal = document.getElementById('amiralBattiModalContent');
-        if (header && modal) {
-            if (typeof makeModalDraggable === 'function') {
-                makeModalDraggable(modal, header);
-            }
+        if (header && modal && typeof makeModalDraggable === 'function') {
+            makeModalDraggable(modal, header);
         }
-    });
+    }
+    if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', initAmiralDraggable);
+    } else {
+        initAmiralDraggable();
+    }
 })();

@@ -126,6 +126,17 @@ const ROOM_SPAWN_MAP = {
         sahil_yolu: { x: 500, y: 560 },
         default: { x: 500, y: 350 }
     },
+    meydan_neon: {
+        sokak: { x: 500, y: 440 },
+        sahil: { x: 225, y: 460 },
+        cadde: { x: 775, y: 460 },
+        kafe: { x: 351, y: 215 },
+        emlakci: { x: 221, y: 280 },
+        nargile_cafe: { x: 674, y: 228 },
+        market: { x: 863, y: 322 },
+        housing_portal: { x: 112, y: 342 },
+        default: { x: 500, y: 440 }
+    },
     sahilv2: {
         sokak: { x: 920, y: 550 },
         meydanv2: { x: 920, y: 550 },
@@ -143,31 +154,34 @@ const ROOM_SPAWN_MAP = {
         default: { x: 500, y: 260 }
     },
     avm_kat1: {
-        sahil_yolu: { x: 500, y: 560 },
-        avm_kat2: { x: 620, y: 220 },
-        optik: { x: 660, y: 240 },
-        optika: { x: 660, y: 240 },
-        avm_magaza_kiyafet: { x: 220, y: 280 },
-        avm_magaza_sapka: { x: 400, y: 220 },
-        avm_magaza_sneaker: { x: 740, y: 280 },
-        default: { x: 500, y: 560 }
+        sahil_yolu: { x: 594, y: 448 },
+        // Yürüyen merdivenin yanında, kat geçiş alanının (500,231 r=32) dışında doğar; içeride doğunca katlar arası sekiyordu
+        avm_kat2: { x: 548, y: 262 },
+        optik: { x: 582, y: 270 },
+        optika: { x: 582, y: 270 },
+        avm_magaza_kiyafet: { x: 278, y: 341 },
+        avm_magaza_sapka: { x: 418, y: 270 },
+        avm_magaza_sneaker: { x: 722, y: 341 },
+        default: { x: 594, y: 448 }
     },
     avm_kat2: {
-        avm_kat1: { x: 620, y: 220 },
-        avm_magaza_takim: { x: 220, y: 280 },
-        avm_magaza_saat: { x: 400, y: 220 },
-        avm_magaza_berber: { x: 740, y: 280 },
-        default: { x: 620, y: 220 }
+        avm_kat1: { x: 548, y: 262 }, // Merdiven yanında, kat geçiş alanının dışında
+        avm_magaza_takim: { x: 278, y: 341 },
+        avm_magaza_saat: { x: 418, y: 270 },
+        avm_magaza_berber: { x: 722, y: 341 },
+        default: { x: 548, y: 262 }
     },
 
     // 6 ÖZEL AVM DÜKKAN İÇ MEKANLARI
     avm_magaza_kiyafet: {
-        avm_kat1: { x: 500, y: 530 },
-        default: { x: 500, y: 530 }
+        // İzometrik butik: ön-sağ giriş eşiğinin hemen içi (iso u 0.60, v 0.86)
+        avm_kat1: { x: 591, y: 489 },
+        default: { x: 591, y: 489 }
     },
     avm_magaza_sneaker: {
-        avm_kat1: { x: 500, y: 530 },
-        default: { x: 500, y: 530 }
+        // İzometrik büyük butik: ön-sağ giriş eşiğinin hemen içi (iso u 0.60, v 0.86; zemin açıklığı 430)
+        avm_kat1: { x: 612, y: 463 },
+        default: { x: 612, y: 463 }
     },
     avm_magaza_sapka: {
         avm_kat1: { x: 500, y: 530 },

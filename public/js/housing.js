@@ -481,15 +481,19 @@ window.drawSingleFurnitureMarketPreview = drawSingleFurnitureMarketPreview;
 
 function startFurnitureMarketAnimation() {
     stopFurnitureMarketAnimation();
-    function loop() {
+    let lastDrawTs = 0;
+    function loop(ts) {
         const modal = document.getElementById('furnitureMarketModal');
         if (!modal || modal.style.display !== 'flex') {
             stopFurnitureMarketAnimation();
             return;
         }
-        let now = Date.now();
-        for (let id in FURNITURE_CATALOG) {
-            drawSingleFurnitureMarketPreview(id, undefined, now);
+        if (!lastDrawTs || (ts - lastDrawTs) >= 100) {
+            lastDrawTs = ts || performance.now();
+            let now = Date.now();
+            for (let id in FURNITURE_CATALOG) {
+                drawSingleFurnitureMarketPreview(id, undefined, now);
+            }
         }
         furnitureMarketAnimFrame = requestAnimationFrame(loop);
     }
@@ -886,6 +890,7 @@ function moveFurnitureToPlayer(index) {
     });
 
     let house = getCurrentViewingHouse();
+    let cRoom = (typeof currentRoom === 'string') ? currentRoom : '';
     if (!house && cRoom.startsWith('house_ornek_')) {
         let tourType = cRoom.substring(12);
         house = {

@@ -36,6 +36,7 @@
     class Karakter2Renderer {
         static spriteSheetImage = null;
         static spriteAtlasData = null;
+        static USE_LEGACY_WALK_MODE = false; // Karşılaştırma stüdyosu için eski/yeni yürüyüş kıyas bayrağı
         static playerMotionStates = new Map();
         static footstepParticles = [];
         static k2AshParticles = [];
@@ -339,8 +340,8 @@
             // Dinamik Eylemsizlik, Dönüş Yumuşatması ve İniş Yaylanması (8-Way Dynamics Engine)
             const pId = p.id || p.socketId || p.name || 'player';
             const dynamics = isPreview
-                ? { motionWeight: (isMoving ? 1.0 : 0.0), turnScaleX: 1.0, turnScaleY: 1.0, turnTilt: 0.0, landingCushionY: 0.0, landingSquashScaleY: 1.0, stateRef: null }
-                : this.getPlayerMotionDynamics(pId, isMoving, facing, isLeft, now);
+                ? { motionWeight: (isMoving ? 1.0 : 0.0), turnScaleX: 1.0, turnScaleY: 1.0, turnTilt: 0.0, landingCushionY: 0.0, landingSquashScaleY: 1.0, sitSettleY: 0.0, stateRef: null }
+                : this.getPlayerMotionDynamics(pId, isMoving, facing, isLeft, now, isSitting);
             const motionWeight = dynamics.motionWeight;
             const turnScaleX = dynamics.turnScaleX;
             const turnScaleY = dynamics.turnScaleY || 1.0;
@@ -357,8 +358,16 @@
                 armSwing = 0;
                 legSwingAngle = 0;
                 legStep = 0;
-                bounceY = 0;
-                upperBodyLean = 0;
+                // Otururken canlı nefes mikro-salınımı + yumuşak banka çökme süspansiyonu
+                bounceY = Math.sin(now / 520) * 0.28 + landingCushionY;
+                // Bank sırtlığına uyumlu rahat yaslanma açısı
+                if (effFacing === 'down-right' || effFacing === 'right') {
+                    upperBodyLean = -0.042;
+                } else if (effFacing === 'up-right') {
+                    upperBodyLean = 0.032;
+                } else {
+                    upperBodyLean = 0;
+                }
                 leanY = 0;
             } else if (isPreview) {
                 armSwing = isHandHeldItem ? 0 : (Math.sin(now / 400) * 0.16);
@@ -449,10 +458,10 @@
                 // AFK Uyuklama Modülasyonu: Yavaş ve derin nefes alma + hafif öne düşen baş
                 breathChestScaleX = 1.0 + (Math.sin(now / 950) * 0.024);
                 sleepHeadNod = (Math.sin(now / 1100) * 0.5 + 0.5) * 1.8; // 0px - 1.8px yavaşça baş sallanması
-            } else if (!isMoving && !isSitting) {
-                // Nefes alıp verirken göğüs mikro-esnemesi (~2.6 saniyelik doğal döngü)
-                const breathPhase = Math.sin(now / 420);
-                breathChestScaleX = 1.0 + (breathPhase * 0.018); // %1.8 göğüs genişlemesi (0.35px)
+            } else if (!isMoving) {
+                // Hem ayakta hem otururken canlı nefes göğüs esnemesi & etrafa bakınma
+                const breathPhase = Math.sin(now / (isSitting ? 520 : 420));
+                breathChestScaleX = 1.0 + (breathPhase * (isSitting ? 0.015 : 0.018));
 
                 // Etrafa bakınma penceresi (1.6 saniye sürer)
                 if (lookTime > lookInterval - 1600) {
@@ -581,8 +590,8 @@
             if (turnTilt !== 0) ctx.rotate(turnTilt);
             ctx.translate(0, -GROUND_Y);
 
-            // 4.1 Zemin Gölgesi (İniş yaylanması ile esner)
-            this.drawGroundShadow(ctx, isMoving, bounceY, totalCushionY);
+            // 4.1 Zemin Gölgesi (Otururken kompakt ayak/minder gölgesi, ayakta iniş yaylanmalı gölge)
+            this.drawGroundShadow(ctx, isMoving, bounceY, totalCushionY, isSitting, effFacing);
 
             // 4.2 Yöne Göre Omuz ve Bacak Koordinatları Hesabı
             let farArm = null;
@@ -590,76 +599,201 @@
             let farLeg = null;
             let nearLeg = null;
 
+            const legacyWalk = !!Karakter2Renderer.USE_LEGACY_WALK_MODE;
+            // 3. Yol: Gerçek 2 Segmentli Bağlı Eklem Zinciri (Forward Kinematics)
+            // Kalça eklemi pelvise %100 kilitli; diz yalnızca geriye bükülür (kneeBend >= 0); ayak paçaya %100 perçinli!
+            const computeLegFK = (phase, viewType, maxThighAmp) => {
+                if (legacyWalk || isSitting || motionWeight < 0.02) return null;
+                const s = Math.sin(phase);       // +1: öne adım zirvesi, -1: arkaya itiş
+                const c = Math.cos(phase);       // +1: havada ileri geçiş (mid-swing), -1: yerde destek (mid-stance)
+                const swing = Math.max(0, c);    // sadece ileri sallanırken aktif!
+                const push = Math.max(0, -s);    // geriye iterken topuk hafif bükülür
+                const sprintMul = isSprinting ? 1.24 : 1.0;
+
+                if (viewType === 'down' || viewType === 'up') {
+                    const depthSign = (viewType === 'down') ? 1 : -1;
+                    return {
+                        thighAngle: 0,
+                        kin: {
+                            kneeBend: 0,
+                            shinShorten: (swing * 1.95 + push * 0.48) * sprintMul * motionWeight,
+                            depthScale: 1.0 + s * 0.065 * depthSign * motionWeight,
+                            ankleTilt: 0,
+                            kneeShadow: (swing * 0.20 + push * 0.06) * motionWeight
+                        }
+                    };
+                }
+                // 3/4 Çapraz (down-right, up-right) & Profil (right)
+                const isDiag = (viewType === 'down-right' || viewType === 'up-right');
+                const kneeScale = isDiag ? 0.90 : 1.04;
+                // İleri sallanışta uyluk hafif daha öne kalkar, kaval dizden geriye kıvrılır!
+                const thighAngle = (-s * maxThighAmp - swing * (isDiag ? 0.18 : 0.22) * sprintMul * motionWeight);
+                const kneeBend = (swing * 0.46 + push * 0.14) * sprintMul * kneeScale * motionWeight;
+                // Bilek Dengelemesi: Ayakkabı dünya açısı (thigh + knee + ankle) zemine doğal hizalanır (aşırı dikilme engellenir!)
+                const shinWorldAngle = thighAngle + kneeBend;
+                const targetShoeAngle = (
+                    -Math.max(0, s) * (isDiag ? 0.12 : 0.14)
+                    + push * (isDiag ? 0.20 : 0.24)
+                    + swing * (isDiag ? 0.09 : 0.11)
+                ) * (isSprinting ? 1.18 : 1.0) * motionWeight;
+                const ankleTilt = Math.max(-0.38, Math.min(0.28, targetShoeAngle - shinWorldAngle));
+                return {
+                    thighAngle,
+                    kin: {
+                        kneeBend,
+                        shinShorten: 0,
+                        depthScale: 1.0,
+                        ankleTilt,
+                        kneeShadow: swing * 0.16 * motionWeight
+                    }
+                };
+            };
+
+            // Öncelik 3: Yürüyüş & Koşuda 2 Segmentli Doğal Dirsek Bükülmesi (Kol ileri açıldıkça dirsek öne kıvrılır!)
+            const computeArmElbowBend = (armAngle, viewType) => {
+                if (legacyWalk || isSitting || isHandHeldItem || motionWeight < 0.02) return 0;
+                if (viewType !== 'right' && viewType !== 'down-right' && viewType !== 'up-right') return 0;
+                const forwardFactor = Math.max(0, -armAngle);
+                const viewScale = (viewType === 'right') ? 1.0 : 0.82;
+                const baseBend = isSprinting ? 0.24 : 0.07;
+                const swingBend = forwardFactor * (isSprinting ? 0.62 : 0.44);
+                return Math.min(0.62, (baseBend + swingBend) * viewScale * motionWeight);
+            };
+
             if (isSitting) {
-                // Oturma Pozisyonu (3D İzometrik Derinliğe Göre Kollar)
+                // 8 Yönlü Gerçek 3D Oturma Kolları (Dirsekten bükülmüş rahat kollar + arka yönlerde Katman 1!)
                 if (effFacing === 'down-right') {
-                    // 3/4 Sağ-Aşağı Oturuş:
-                    // Ön kol (sağ kol / ekran solu) uyluk üzerine doğal dökülür
-                    // Arka kol (sol kol / ekran sağı) uzak omuzdan koltuk minderine/uyluğa uzanır
                     const nearShoulderX = isFemale ? -6.0 : -7.0;
                     const farShoulderX = isFemale ? 5.2 : 6.2;
-                    nearArm = { x: nearShoulderX, y: -4.5, angle: 0.32, isFar: false, handPose: 'default' };
-                    farArm = { x: farShoulderX, y: -6.0, angle: 0.18, isFar: true, handPose: 'default' };
+                    nearArm = { x: nearShoulderX, y: -4.8 + bounceY, bent: true, elbowDx: -0.6, elbowDy: 6.2, wristDx: 4.8, wristDy: 10.6, angle: 0.32, isFar: false, handPose: 'default' };
+                    farArm = { x: farShoulderX, y: -6.0 + bounceY, bent: true, elbowDx: 1.2, elbowDy: 5.8, wristDx: 4.4, wristDy: 10.0, angle: 0.18, isFar: true, handPose: 'default' };
                 } else if (effFacing === 'right') {
-                    // Profil Oturuş
-                    nearArm = { x: 1.2, y: -4.5, angle: 0.35, isFar: false, handPose: 'default' };
-                    farArm = { x: -1.8, y: -5.5, angle: 0.20, isFar: true, handPose: 'default' };
+                    nearArm = { x: 0.6, y: -4.8 + bounceY, bent: true, elbowDx: -0.4, elbowDy: 6.0, wristDx: 6.2, wristDy: 9.8, angle: 0.35, isFar: false, handPose: 'default' };
+                    farArm = { x: -1.6, y: -5.6 + bounceY, bent: true, elbowDx: 1.2, elbowDy: 5.8, wristDx: 6.6, wristDy: 9.2, angle: 0.20, isFar: true, handPose: 'default' };
+                } else if (effFacing === 'up-right') {
+                    // 3/4 Arka-Çapraz Oturuş (Güney Bankları): Kameraya yakın SAĞ kol önde (Katman 6), uzak SOL kol arkada (Katman 1)!
+                    // (up-left yatay aynasında otomatik olarak SOL kol önde, SAĞ kol arkada olur)
+                    const farLeftSX = isFemale ? -6.4 : -8.0;
+                    const nearRightSX = isFemale ? 6.6 : 8.2;
+                    farArm = { x: farLeftSX, y: -5.8 + bounceY, bent: true, elbowDx: -0.8, elbowDy: 5.4, wristDx: 1.4, wristDy: 8.8, angle: 0.12, isFar: true, handPose: 'default' };
+                    nearArm = { x: nearRightSX, y: -5.2 + bounceY, bent: true, elbowDx: -0.4, elbowDy: 5.6, wristDx: 2.2, wristDy: 9.2, angle: -0.15, isFar: false, handPose: 'default' };
+                } else if (effFacing === 'up') {
+                    // Tam Arka Oturuş: İki kol tam dış omuz kenarlarında Katman 1'de (sırt arkasında)
+                    const shoulderDist = isFemale ? 7.6 : 9.4;
+                    farArm = [
+                        { x: -shoulderDist, y: -5.2 + bounceY, bent: true, elbowDx: -0.8, elbowDy: 5.8, wristDx: -0.2, wristDy: 9.6, angle: 0.10, isFar: false, handPose: 'default' },
+                        { x: shoulderDist, y: -5.2 + bounceY, bent: true, elbowDx: 0.8, elbowDy: 5.8, wristDx: 0.2, wristDy: 9.6, angle: -0.10, isFar: false, handPose: 'default' }
+                    ];
+                    nearArm = null;
                 } else {
-                    // Tam Öne Oturuş: İki kol yanlarda bacaklara doğru dengeli durur
+                    // Tam Öne Oturuş (down): İki kol dirsekten hafif içe kırılıp dizlerin üstüne yerleşir
                     const shoulderDist = isFemale ? 7.2 : 8.4;
                     nearArm = [
-                        { x: -shoulderDist, y: -4.2, angle: 0.16, isFar: false, handPose: 'default' },
-                        { x: shoulderDist, y: -4.2, angle: -0.16, isFar: false, handPose: 'default' }
+                        { x: -shoulderDist, y: -4.6 + bounceY, bent: true, elbowDx: -0.6, elbowDy: 5.8, wristDx: 2.4, wristDy: 10.6, angle: 0.16, isFar: false, handPose: 'default' },
+                        { x: shoulderDist, y: -4.6 + bounceY, bent: true, elbowDx: 0.6, elbowDy: 5.8, wristDx: -2.4, wristDy: 10.6, angle: -0.16, isFar: false, handPose: 'default' }
                     ];
                 }
             } else if (effFacing === 'down') {
-                // Tam Öne (Güney)
+                // Tam Öne (Güney: kalça sabit, ileri adım = +Y)
                 const shoulderDist = isFemale ? 7.6 : 9.5;
                 const restArmAngle = isFemale ? 0.08 : 0;
                 nearArm = [
                     { x: -shoulderDist, y: -6.0 + bounceY, angle: -armSwing * 0.7 + restArmAngle, isFar: false, handPose: 'default' },
                     { x: shoulderDist, y: -6.0 + bounceY, angle: armSwing * 0.7 - restArmAngle, isFar: false, handPose: 'default' }
                 ];
-                farLeg = { x: -4.4, y: 7.0 + bounceY - legStep * 0.5, angle: 0 };
-                nearLeg = { x: 4.4, y: 7.0 + bounceY + legStep * 0.5, angle: 0 };
+                const fkFar = computeLegFK(cycle + Math.PI, 'down', 0);
+                const fkNear = computeLegFK(cycle, 'down', 0);
+                // Yeni sistemde kalça %100 pelvise kilitli (0px kayma); adım derinliği diz kısalması + perspektif ölçeğinden gelir!
+                const stepScale = legacyWalk ? 0.5 : 0;
+                farLeg = { x: -4.4, y: 6.7 + bounceY - legStep * stepScale, angle: 0, kin: fkFar ? fkFar.kin : null };
+                nearLeg = { x: 4.4, y: 6.7 + bounceY + legStep * stepScale, angle: 0, kin: fkNear ? fkNear.kin : null };
 
             } else if (effFacing === 'down-right') {
-                // 3/4 Sağ İleri (Güney-Doğu) - Doğru 3D Perspektif Katmanlaması:
-                // Kameraya bakan ön taraf ekranın soludur (Sağ kol ve sağ bacak önde!)
+                // 3/4 Sağ İleri (Güney-Doğu: kalça pelvise %100 kilitli, 2 segmentli diz & dirsek bükülmesi!)
                 const nearShoulderX = isFemale ? -6.2 : -7.2;
                 const farShoulderX = isFemale ? 5.4 : 6.4;
-                nearArm = { x: nearShoulderX, y: -5.0 + bounceY, angle: armSwing * 0.9, isFar: false, handPose: 'default' };
-                farArm = { x: farShoulderX, y: -7.0 + bounceY, angle: -armSwing * 0.9, isFar: true, handPose: 'default' };
-                nearLeg = { x: -3.8, y: 7.0 + bounceY + legStep * 0.3, angle: -legSwingAngle * 0.75 };
-                farLeg = { x: 3.2, y: 7.0 + bounceY - legStep * 0.3, angle: legSwingAngle * 0.75 };
+                const nearAng = armSwing * 0.9;
+                const farAng = -armSwing * 0.9;
+                nearArm = { x: nearShoulderX, y: -5.0 + bounceY, angle: nearAng, elbowBend: computeArmElbowBend(nearAng, 'down-right'), isFar: false, handPose: 'default' };
+                farArm = { x: farShoulderX, y: -7.0 + bounceY, angle: farAng, elbowBend: computeArmElbowBend(farAng, 'down-right'), isFar: true, handPose: 'default' };
+                if (legacyWalk) {
+                    nearLeg = { x: -3.8, y: 7.0 + bounceY + legStep * 0.3, angle: -legSwingAngle * 0.75, kin: null };
+                    farLeg = { x: 3.2, y: 7.0 + bounceY - legStep * 0.3, angle: legSwingAngle * 0.75, kin: null };
+                } else {
+                    const fkNear = computeLegFK(cycle, 'down-right', (isSprinting ? 0.38 : 0.30) * motionWeight);
+                    const fkFar = computeLegFK(cycle + Math.PI, 'down-right', (isSprinting ? 0.38 : 0.30) * motionWeight);
+                    nearLeg = { x: -3.6, y: 6.7 + bounceY, angle: fkNear ? fkNear.thighAngle : 0, kin: fkNear ? fkNear.kin : null };
+                    farLeg = { x: 3.0, y: 6.1 + bounceY, angle: fkFar ? fkFar.thighAngle : 0, kin: fkFar ? fkFar.kin : null };
+                }
 
             } else if (effFacing === 'right') {
-                // Sağ Profil (Doğu)
+                // Sağ Profil (Doğu: kalça pelvise %100 kilitli, 2 segmentli diz & dirsek bükülmesi!)
                 const farShoulderX = isFemale ? -1.8 : -2.2;
                 const nearShoulderX = isFemale ? 1.2 : 1.6;
-                farArm = { x: farShoulderX, y: -6.2 + bounceY, angle: -armSwing * 1.15, isFar: true, handPose: 'default' };
-                nearArm = { x: nearShoulderX, y: -5.8 + bounceY, angle: armSwing * 1.15, isFar: false, handPose: 'default' };
-                farLeg = { x: -1.8, y: 7.0 + bounceY, angle: legSwingAngle * 1.05 };
-                nearLeg = { x: 1.2, y: 7.0 + bounceY, angle: -legSwingAngle * 1.05 };
+                const farAng = -armSwing * 1.15;
+                const nearAng = armSwing * 1.15;
+                farArm = { x: farShoulderX, y: -6.2 + bounceY, angle: farAng, elbowBend: computeArmElbowBend(farAng, 'right'), isFar: true, handPose: 'default' };
+                nearArm = { x: nearShoulderX, y: -5.8 + bounceY, angle: nearAng, elbowBend: computeArmElbowBend(nearAng, 'right'), isFar: false, handPose: 'default' };
+                if (legacyWalk) {
+                    farLeg = { x: -1.8, y: 7.0 + bounceY, angle: legSwingAngle * 1.05, kin: null };
+                    nearLeg = { x: 1.2, y: 7.0 + bounceY, angle: -legSwingAngle * 1.05, kin: null };
+                } else {
+                    const fkNear = computeLegFK(cycle, 'right', (isSprinting ? 0.44 : 0.35) * motionWeight);
+                    const fkFar = computeLegFK(cycle + Math.PI, 'right', (isSprinting ? 0.44 : 0.35) * motionWeight);
+                    farLeg = { x: -1.4, y: 6.6 + bounceY, angle: fkFar ? fkFar.thighAngle : 0, kin: fkFar ? fkFar.kin : null };
+                    nearLeg = { x: 1.0, y: 6.7 + bounceY, angle: fkNear ? fkNear.thighAngle : 0, kin: fkNear ? fkNear.kin : null };
+                }
 
             } else if (effFacing === 'up-right') {
-                // 3/4 Sağ Geri (Kuzey-Doğu)
-                const farShoulderX = isFemale ? -5.8 : -6.8;
-                const nearShoulderX = isFemale ? 4.8 : 5.5;
-                farArm = { x: farShoulderX, y: -6.5 + bounceY, angle: armSwing * 0.8, isFar: true, handPose: 'default' };
-                nearArm = { x: nearShoulderX, y: -6.2 + bounceY, angle: -armSwing * 0.8, isFar: true, handPose: 'default' };
-                farLeg = { x: -3.8, y: 7.0 + bounceY + legStep * 0.3, angle: -legSwingAngle * 0.7 };
-                nearLeg = { x: 3.2, y: 7.0 + bounceY - legStep * 0.3, angle: legSwingAngle * 0.7 };
+                // 3/4 Sağ Geri (Kuzey-Doğu: gövde omuz uçları -8.7..+10.7 E / -6.9..+8.4 K)
+                if (legacyWalk) {
+                    const farShoulderX = isFemale ? -5.8 : -6.8;
+                    const nearShoulderX = isFemale ? 4.8 : 5.5;
+                    farArm = { x: farShoulderX, y: -6.5 + bounceY, angle: armSwing * 0.8, isFar: true, handPose: 'default' };
+                    nearArm = { x: nearShoulderX, y: -6.2 + bounceY, angle: -armSwing * 0.8, isFar: true, handPose: 'default' };
+                    farLeg = { x: -3.8, y: 7.0 + bounceY + legStep * 0.3, angle: -legSwingAngle * 0.7, kin: null };
+                    nearLeg = { x: 3.2, y: 7.0 + bounceY - legStep * 0.3, angle: legSwingAngle * 0.7, kin: null };
+                } else {
+                    // 3D İzometrik Doğru Katmanlama:
+                    // up-right (↗): Sağ kol (+X) kameraya YAKIN -> Katman 6 (nearArm, isFar: false, dış omuz dikişinde)
+                    //               Sol kol (-X) kameradan UZAK -> Katman 1 (farArm, isFar: true, gölgeli)
+                    // up-left (↖) yatay aynasında otomatik olarak SOL kol önde & canlı, SAĞ kol arkada & gölgeli olur!
+                    const farShoulderX = isFemale ? -6.2 : -7.8;
+                    const nearShoulderX = isFemale ? 6.6 : 8.2;
+                    // Yakın kol ileri (+X, -angle) rahat açılır; geri (-X, +angle) giderken kalça hizasında ölçülü kalır (02 üstüne binmez)
+                    const farArmAngle = armSwing * 0.75;
+                    const nearArmAngle = (armSwing >= 0) ? (-armSwing * 0.78) : (-armSwing * 0.54);
+                    farArm = { x: farShoulderX, y: -6.4 + bounceY, angle: farArmAngle, elbowBend: computeArmElbowBend(farArmAngle, 'up-right'), isFar: true, handPose: 'default' };
+                    nearArm = { x: nearShoulderX, y: -5.8 + bounceY, angle: nearArmAngle, elbowBend: computeArmElbowBend(nearArmAngle, 'up-right'), isFar: false, handPose: 'default' };
+                    const fkFar = computeLegFK(cycle, 'up-right', (isSprinting ? 0.36 : 0.28) * motionWeight);
+                    const fkNear = computeLegFK(cycle + Math.PI, 'up-right', (isSprinting ? 0.36 : 0.28) * motionWeight);
+                    // 2:1 izometrik derinlik ayrımı: uzak bacak (sol) hafif daha derinde (5.9), yakın bacak (sağ) önde (6.7)
+                    farLeg = { x: -3.6, y: 5.9 + bounceY, angle: fkFar ? fkFar.thighAngle : 0, kin: fkFar ? fkFar.kin : null };
+                    nearLeg = { x: 3.0, y: 6.7 + bounceY, angle: fkNear ? fkNear.thighAngle : 0, kin: fkNear ? fkNear.kin : null };
+                }
 
             } else {
-                // Tam Arka (Kuzey) - Erkek Karakter 2 A-Stance Duruşu
+                // Tam Arka (Kuzey: iki kol da Katman 1'de dış omuzda, kanat gibi yana açılmak yerine zıt fazlı ileri-geri derinlik salınımı!)
                 const shoulderDist = isFemale ? 7.6 : 9.5;
                 const restArmAngle = isFemale ? 0.08 : (!isMoving ? 0.05 : 0);
                 const maleStanceAngle = (!isFemale && !isMoving) ? 0.05 : 0;
-                farArm = { x: shoulderDist, y: -6.0 + bounceY, angle: armSwing * 0.7 - restArmAngle, isFar: true, handPose: 'default' };
-                nearArm = { x: -shoulderDist, y: -6.0 + bounceY, angle: -armSwing * 0.7 + restArmAngle, isFar: true, handPose: 'default' };
-                farLeg = { x: -4.4, y: 7.0 + bounceY + legStep * 0.5, angle: -maleStanceAngle };
-                nearLeg = { x: 4.4, y: 7.0 + bounceY - legStep * 0.5, angle: maleStanceAngle };
+                if (legacyWalk) {
+                    farArm = { x: shoulderDist, y: -6.0 + bounceY, angle: armSwing * 0.7 - restArmAngle, isFar: true, handPose: 'default' };
+                    nearArm = { x: -shoulderDist, y: -6.0 + bounceY, angle: -armSwing * 0.7 + restArmAngle, isFar: true, handPose: 'default' };
+                } else {
+                    const armDepthStep = legStep * 0.42;
+                    farArm = [
+                        { x: shoulderDist, y: -6.0 + bounceY + armDepthStep, angle: -0.05 - Math.max(0, armSwing) * 0.14, isFar: false, handPose: 'default' },
+                        { x: -shoulderDist, y: -6.0 + bounceY - armDepthStep, angle: 0.05 + Math.max(0, -armSwing) * 0.14, isFar: false, handPose: 'default' }
+                    ];
+                    nearArm = null;
+                }
+                const fkFar = computeLegFK(cycle + Math.PI, 'up', 0);
+                const fkNear = computeLegFK(cycle, 'up', 0);
+                // Yeni sistemde kalça %100 pelvise kilitli (0px kayma); adım derinliği diz kısalması + perspektif ölçeğinden gelir!
+                const stepScale = legacyWalk ? 0.5 : 0;
+                farLeg = { x: -4.4, y: 6.7 + bounceY + legStep * stepScale, angle: -maleStanceAngle, kin: fkFar ? fkFar.kin : null };
+                nearLeg = { x: 4.4, y: 6.7 + bounceY - legStep * stepScale, angle: maleStanceAngle, kin: fkNear ? fkNear.kin : null };
             }
 
             // Sigara Tutan Kolun Ayrıştırılması (Katman 8'de Kafanın Önünde Çizilir)
@@ -709,7 +843,7 @@
                 this.drawCatTail(ctx, effFacing, isBack, isSitting, isMoving, now, cycle, customOutfitCol || teeColor);
             }
 
-            // KATMAN 1: Arka Kol (Far Arm - Gövdenin Arkasında Salınır)
+            // KATMAN 1: Arka Kol (Far Arm - Gövdenin Arkasında Salınır / Otururken Dirsekli)
             if (farArm) {
                 ctx.save();
                 if (upperBodyLean !== 0 || leanY !== 0) {
@@ -717,25 +851,43 @@
                     ctx.rotate(upperBodyLean);
                     ctx.translate(0, -PIVOT_HIP_Y);
                 }
-                if (Array.isArray(farArm)) {
-                    for (let i = 0; i < farArm.length; i++) {
-                        const a = farArm[i];
-                        this.drawStreetwearArm(ctx, a.x, a.y, a.angle, teeColor, teeAccent, skinColor, isCyberTee, true, a.handPose, null, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie);
+                const farList = Array.isArray(farArm) ? farArm : [farArm];
+                for (let i = 0; i < farList.length; i++) {
+                    const a = farList[i];
+                    const armIsFar = (a.isFar !== undefined) ? a.isFar : true;
+                    if (a.bent && typeof this.drawSittingBentArm === 'function') {
+                        this.drawSittingBentArm(ctx, a.x, a.y, a.elbowDx, a.elbowDy, a.wristDx, a.wristDy, teeColor, teeAccent, skinColor, isCyberTee, armIsFar, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie);
+                    } else {
+                        this.drawStreetwearArm(ctx, a.x, a.y, a.angle, teeColor, teeAccent, skinColor, isCyberTee, armIsFar, a.handPose, null, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie, a.elbowBend || 0);
                     }
-                } else {
-                    this.drawStreetwearArm(ctx, farArm.x, farArm.y, farArm.angle, teeColor, teeAccent, skinColor, isCyberTee, true, farArm.handPose, null, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie);
                 }
                 ctx.restore();
             }
 
-            // KATMAN 2: Bacaklar & Ayakkabılar
+            // KATMAN 2: Bacaklar & Ayakkabılar (Otururken: arka yönlerde tüm bacaklar, ön-çaprazda Arka Bacak!)
+            const splitSitLegs = isSitting && !isFloorSitting && (effFacing === 'down-right' || effFacing === 'right');
             if (isSitting) {
-                this.drawSittingCargoLegs(ctx, effFacing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants, isSkateShoes, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isSkirt, isK2GothBoots, isK2GothFishnet, isK2GothDress, isK2CyberDress, isK2CyberChic, isBarefoot);
+                if (isFloorSitting && typeof this.drawCrossLeggedFloorCargoLegs === 'function') {
+                    this.drawCrossLeggedFloorCargoLegs(ctx, effFacing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants, isSkateShoes);
+                } else {
+                    const legPart = splitSitLegs ? 'far' : 'all';
+                    this.drawSittingCargoLegs(ctx, effFacing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants, isSkateShoes, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isSkirt, isK2GothBoots, isK2GothFishnet, isK2GothDress, isK2CyberDress, isK2CyberChic, isBarefoot, legPart);
+                }
             } else {
                 // Arka Bacak (Far Leg)
                 if (farLeg && (legFilter === 'all' || legFilter === 'far')) {
-                    this.drawCargoLegAndShoe(ctx, farLeg.x, farLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, true, farLeg.angle || 0, isSkaterPants, isSkateShoes, isSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isBarefoot);
+                    this.drawCargoLegAndShoe(ctx, farLeg.x, farLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, true, farLeg.angle || 0, isSkaterPants, isSkateShoes, isSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isBarefoot, farLeg.kin || null);
                 }
+            }
+
+            // KATMAN 2.5: Yeni bağlı iskelette ayakta/yürürken Ön Bacak tişört/etek eteğinin ALTINDAN çıkar (sıfır kesik üst kenar!)
+            const tuckNearLegUnderTorso = (!isSitting && !legacyWalk);
+            if (tuckNearLegUnderTorso && !isSkirt) {
+                // Pantolonlu yürüyüşte pelvis arka bacağı kapatır, ön bacak kalça yuvasından çıkıp tişört eteğinin altında kalır
+                this.drawCargoPelvis(ctx, 5.5 + bounceY, cargoColor, pocketColor, strapColor, effFacing, isFemale, isSkaterPants, isK2CargoMini, isK2ScarletGala, isK2KpopRebel, isK2CyberChic, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo);
+            }
+            if (tuckNearLegUnderTorso && nearLeg && (legFilter === 'all' || legFilter === 'near')) {
+                this.drawCargoLegAndShoe(ctx, nearLeg.x, nearLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, false, nearLeg.angle || 0, isSkaterPants, isSkateShoes, isSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isBarefoot, nearLeg.kin || null);
             }
 
             // KATMAN 3 & 4: Pelvis ve Oversize Streetwear Tişört / Elbise Eteği ve Torso
@@ -748,12 +900,12 @@
             // KATMAN 3: Taktik Kargo Pantolon Bel / Elbise Eteği (Pelvis)
             if (isSkirt) {
                 this.drawDressSkirt(ctx, 5.5 + bounceY, effFacing, isK2CyberDress, isK2GothDress, teeColor, isK2CargoMini, isK2ScarletGala, isK2KpopRebel, isK2CyberChic);
-            } else {
+            } else if (!tuckNearLegUnderTorso) {
                 this.drawCargoPelvis(ctx, 5.5 + bounceY, cargoColor, pocketColor, strapColor, effFacing, isFemale, isSkaterPants, isK2CargoMini, isK2ScarletGala, isK2KpopRebel, isK2CyberChic, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo);
             }
 
             // KATMAN 4: Oversize Streetwear Tişört / Elbise Üstü (Torso)
-            this.drawStreetwearTorso(ctx, 0 + bounceY, teeColor, teeAccent, isCyberTee, effFacing, isFemale, breathChestScaleX, isGraffitiTee, isDress, isK2CyberDress, isK2GothDress, isK2CyberCrop, isK2GrungeOversize, isK2PastelHoodie, skinColor, isK2Tuxedo, isK2Overcoat, isK2ScarletGala, isK2KpopRebel, isK2TechwearBomber, isK2CyberChic, isK2Y2KCrop, isK2BoxyTee, isK2CorsetBustier, isK2AsymmCutout, isK2CatCostume, isK2UrbanHoodie);
+            this.drawStreetwearTorso(ctx, 0 + bounceY, teeColor, teeAccent, isCyberTee, effFacing, isFemale, breathChestScaleX, isGraffitiTee, isDress, isK2CyberDress, isK2GothDress, isK2CyberCrop, isK2GrungeOversize, isK2PastelHoodie, skinColor, isK2Tuxedo, isK2Overcoat, isK2ScarletGala, isK2KpopRebel, isK2TechwearBomber, isK2CyberChic, isK2Y2KCrop, isK2BoxyTee, isK2CorsetBustier, isK2AsymmCutout, isK2CatCostume, isK2UrbanHoodie, (!legacyWalk && isLeft));
             ctx.restore();
 
             // KATMAN 4.5: K2 Kedi Kostümü Sallanan Kuyruk (Arkadan Bakışta Pelvisin Üstünde / Ön Plana Çıkar)
@@ -761,12 +913,14 @@
                 this.drawCatTail(ctx, effFacing, isBack, isSitting, isMoving, now, cycle, customOutfitCol || teeColor);
             }
 
-            // KATMAN 5: Ön Bacak (Near Leg)
-            if (!isSitting && nearLeg && (legFilter === 'all' || legFilter === 'near')) {
-                this.drawCargoLegAndShoe(ctx, nearLeg.x, nearLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, false, nearLeg.angle || 0, isSkaterPants, isSkateShoes, isSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isBarefoot);
+            // KATMAN 5: Ön Bacak (Otururken 3/4 ön-çapraz dizler pelvisin önünde; eski modda yürüyüş ön bacağı)
+            if (splitSitLegs) {
+                this.drawSittingCargoLegs(ctx, effFacing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants, isSkateShoes, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isSkirt, isK2GothBoots, isK2GothFishnet, isK2GothDress, isK2CyberDress, isK2CyberChic, isBarefoot, 'near');
+            } else if (!isSitting && !tuckNearLegUnderTorso && nearLeg && (legFilter === 'all' || legFilter === 'near')) {
+                this.drawCargoLegAndShoe(ctx, nearLeg.x, nearLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, false, nearLeg.angle || 0, isSkaterPants, isSkateShoes, isSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isBarefoot, nearLeg.kin || null);
             }
 
-            // KATMAN 6: Ön Kol (Near Arm - Gövdenin Önünde Salınır)
+            // KATMAN 6: Ön Kol (Near Arm - Gövdenin Önünde Salınır / Otururken Dirsekli)
             if (nearArm) {
                 ctx.save();
                 if (upperBodyLean !== 0 || leanY !== 0) {
@@ -774,13 +928,14 @@
                     ctx.rotate(upperBodyLean);
                     ctx.translate(0, -PIVOT_HIP_Y);
                 }
-                if (Array.isArray(nearArm)) {
-                    for (let i = 0; i < nearArm.length; i++) {
-                        const a = nearArm[i];
-                        this.drawStreetwearArm(ctx, a.x, a.y, a.angle, teeColor, teeAccent, skinColor, isCyberTee, false, a.handPose, smokeState, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie);
+                const nearList = Array.isArray(nearArm) ? nearArm : [nearArm];
+                for (let i = 0; i < nearList.length; i++) {
+                    const a = nearList[i];
+                    if (a.bent && typeof this.drawSittingBentArm === 'function') {
+                        this.drawSittingBentArm(ctx, a.x, a.y, a.elbowDx, a.elbowDy, a.wristDx, a.wristDy, teeColor, teeAccent, skinColor, isCyberTee, false, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie);
+                    } else {
+                        this.drawStreetwearArm(ctx, a.x, a.y, a.angle, teeColor, teeAccent, skinColor, isCyberTee, false, a.handPose, smokeState, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie, a.elbowBend || 0);
                     }
-                } else {
-                    this.drawStreetwearArm(ctx, nearArm.x, nearArm.y, nearArm.angle, teeColor, teeAccent, skinColor, isCyberTee, false, nearArm.handPose, smokeState, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie);
                 }
                 ctx.restore();
             }

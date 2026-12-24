@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K4C Arkadan Anatomi — Öncesi / Sonrası (Çıplak, İçlik ve Kıyafetli)</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at top, #271b15 0%, #110b08 80%);
+            color: #f5ede6;
+            min-height: 100vh;
+            padding: 16px 20px 28px;
+        }
+        .header { text-align: center; margin-bottom: 14px; }
+        .header h1 { font-size: 20px; font-weight: 800; }
+        .header h1 span { color: #38bdf8; }
+        .header p { font-size: 12.5px; color: #b9a89b; margin-top: 4px; max-width: 860px; margin-inline: auto; line-height: 1.5; }
+        .controls {
+            max-width: 1180px; margin: 0 auto 14px;
+            background: rgba(32, 22, 17, 0.9); border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 14px; padding: 11px 14px;
+            display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: center;
+        }
+        .ctrl-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .ctrl-label { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #b9a89b; margin-right: 2px; }
+        button {
+            background: #33241c; color: #f5ede6; border: 1px solid #5a4134; border-radius: 8px;
+            padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+        }
+        button:hover { background: #4a3328; border-color: #8a6450; }
+        button.active { background: linear-gradient(135deg, #0ea5e9, #0369a1); border-color: #bae6fd; color: #fff; box-shadow: 0 0 12px rgba(14, 165, 233, 0.35); }
+        button.dir-btn.active { background: linear-gradient(135deg, #f2e3cf, #d9b894); border-color: #fff4e6; color: #2a1d17; }
+        .compare-grid { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        @media (max-width: 900px) { .compare-grid { grid-template-columns: 1fr; } }
+        .card { background: #1c1410; border-radius: 16px; border: 1px solid rgba(185, 168, 155, 0.24); overflow: hidden; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45); }
+        .card.before { border-color: rgba(248, 113, 113, 0.45); }
+        .card.after { border-color: rgba(56, 189, 248, 0.7); box-shadow: 0 16px 36px rgba(14, 165, 233, 0.16); }
+        .card-head { padding: 11px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(185, 168, 155, 0.14); gap: 8px; flex-wrap: wrap; }
+        .card.before .card-head { background: rgba(248, 113, 113, 0.12); }
+        .card.after .card-head { background: rgba(14, 165, 233, 0.15); }
+        .card-title { font-size: 14.5px; font-weight: 800; }
+        .badge { font-size: 10.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+        .before .badge { background: rgba(248, 113, 113, 0.2); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.45); }
+        .after .badge { background: rgba(14, 165, 233, 0.22); color: #e0f2fe; border: 1px solid rgba(56, 189, 248, 0.55); }
+        .canvas-wrap { position: relative; background: #e9dcc6; }
+        canvas { display: block; width: 100%; height: 350px; }
+        .hud { position: absolute; left: 12px; bottom: 10px; background: rgba(20, 14, 11, 0.88); color: #f5ede6; font-size: 11.5px; font-weight: 700; padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); font-variant-numeric: tabular-nums; }
+        .hud .ok { color: #4ade80; }
+        .hud .warn { color: #fca5a5; }
+        .track-card { max-width: 1180px; margin: 16px auto 0; }
+        #cvTrack { height: 195px; }
+        .notes { max-width: 1180px; margin: 14px auto 0; font-size: 12px; color: #e2d5ca; line-height: 1.7; background: rgba(32, 22, 17, 0.88); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 14px; padding: 12px 16px; }
+        .notes b { color: #bae6fd; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>K4C Arkadan (<code>↑</code>) Omuz &amp; Kol Anatomisi — <span>Öncesi / Sonrası</span></h1>
+        <p>Solda <b>ÖNCESİ</b> (sırt kolların önünde çiziliyor ve omuz kökü içeride olduğu için sırt kolun %65–80'ini yutuyor), sağda <b>SONRASI</b> (omuz kökü dış köşeye alındı + omuz-sırt kaynaşması <code>shoulderBlend</code> arkada da çalışıyor; çıplak, içlikli ve kıyafetli hepsi otomatik uyumlu).</p>
+    </div>
+
+    <div class="controls">
+        <div class="ctrl-group">
+            <span class="ctrl-label">Katman</span>
+            <button id="wNaked" onclick="setWear('naked')">Çıplak Taban</button>
+            <button id="wBase" onclick="setWear('base')">İçlikli</button>
+            <button id="wTee" class="active" onclick="setWear('tee')">Tişört 04</button>
+            <button id="wHoodie" onclick="setWear('hoodie')">Urban Hoodie</button>
+            <button id="wCrop" onclick="setWear('crop')">Spor Crop</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Hareket</span>
+            <button id="mIdle" onclick="setMode('idle')">Dur</button>
+            <button id="mWalk" onclick="setMode('walk')">Yürü</button>
+            <button id="mSprint" class="active" onclick="setMode('sprint')">Koş</button>
+            <button id="mSit" onclick="setMode('sit')">Otur</button>
+            <button id="mClap" onclick="setMode('clap')">Alkış</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Hız</span>
+            <button id="sp100" class="active" onclick="setSpeed(1.0)">1.0x</button>
+            <button id="sp035" onclick="setSpeed(0.35)">0.35x Ağır</button>
+            <button id="spPause" onclick="togglePause()">Duraklat</button>
+        </div>
+        <div class="ctrl-group">
+            <span class="ctrl-label">Yön &amp; Cinsiyet</span>
+            <button class="dir-btn active" data-dir="up" onclick="setDir('up')">↑ Arkadan</button>
+            <button class="dir-btn" data-dir="down" onclick="setDir('down')">↓ Önden</button>
+            <button class="dir-btn" data-dir="up-right" onclick="setDir('up-right')">↗</button>
+            <button class="dir-btn" data-dir="right" onclick="setDir('right')">→</button>
+            <button id="btnGender" onclick="toggleGender()">Erkek</button>
+        </div>
+    </div>
+
+    <div class="compare-grid">
+        <div class="card before">
+            <div class="card-head">
+                <div class="card-title">ÖNCESİ — Sırt Önde &amp; Kol İçeride Gömülü</div>
+                <span class="badge">sprintStep = 2</span>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="cvBefore" width="560" height="350"></canvas>
+                <div class="hud" id="hudBefore">-</div>
+            </div>
+        </div>
+        <div class="card after">
+            <div class="card-head">
+                <div class="card-title">SONRASI — Anatomik Dış Omuz &amp; Sırt-Omuz Kaynaşması</div>
+                <span class="badge">sprintStep = 3</span>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="cvAfter" width="560" height="350"></canvas>
+                <div class="hud" id="hudAfter">-</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card after track-card">
+        <div class="card-head">
+            <div class="card-title">1x GERÇEK OYUN ÖLÇEĞİ — ÇIPLAK / İÇLİK / TİŞÖRT AYNI ANDA (↑ ARKADAN)</div>
+            <span class="badge">1:1 ÜÇLÜ ANATOMİ KIYASI</span>
+        </div>
+        <div class="canvas-wrap">
+            <canvas id="cvTrack" width="1180" height="195"></canvas>
+        </div>
+    </div>
+
+    <div class="notes">
+        <b>Ne Değişti? (Yukarıdan <code>Çıplak Taban</code>, <code>İçlikli</code> ve <code>Tişört 04</code> arasında geçiş yaparak bak!)</b>
+        ① <b>Çıplak &amp; İçlikli Taban Anatomisi:</b> Solda sırtın dış çizgisi çıplak omzu boydan boya kesip kolun iç yarısını yutuyordu; sağda kol dış omuz köşesinden (<code>sh - 0.95</code>) başlıyor, omuz başı sırtla tek parça ten olarak kaynaşıyor ve çizgi sadece koltuk altından aşağıda başlıyor.
+        ② <b>Evrensel Kıyafet Uyumu:</b> Kıyafet motoru yeni omuz kemiğini otomatik okuduğu için hiçbir kıyafet kodunu değiştirmeden Tişört 04, Urban Hoodie ve Spor Crop kolları da doğrudan omuzdan aşağı doğal kalınlığıyla akıyor.
+        ③ <b>Oturma &amp; Alkış Koruması:</b> <code>Otur</code> ve <code>Alkış</code> modlarında eller kucakta/göğüs önünde olduğu için arkadan bakarken doğal olarak gövdenin arkasında (ön tarafta) kalmaya devam ediyor.
+    </div>
+
+    <script src="js/renderers/wardrobe/garmentCatalog.js?v=k4c21"></script>
+    <script src="js/renderers/wardrobe/garmentEngine.js?v=k4c21"></script>
+    <script src="js/renderers/wardrobe/hairCatalog.js?v=k4c21"></script>
+    <script src="js/renderers/wardrobe/hairEngine.js?v=k4c21"></script>
+    <script src="js/renderers/k4c/karakter4cRenderer.js?v=k4c21"></script>
+    <script src="js/renderers/k4c/k4cItems.js?v=k4c21"></script>
+
+    <script>
+        const cvB = document.getElementById('cvBefore'), cxB = cvB.getContext('2d');
+        const cvA = document.getElementById('cvAfter'), cxA = cvA.getContext('2d');
+        const cvT = document.getElementById('cvTrack'), cxT = cvT.getContext('2d');
+
+        let wearMode = 'tee', mode = 'sprint', facing = 'up', speed = 1.0, paused = false, gender = 'male';
+        let walkCycle = 0, scrollX = 0, scrollY = 0, lastFrame = performance.now();
+        const ZOOM = 3.4, ANCHOR_Y = 0.54;
+
+        function setWear(w) {
+            wearMode = w;
+            [['wNaked', 'naked'], ['wBase', 'base'], ['wTee', 'tee'], ['wHoodie', 'hoodie'], ['wCrop', 'crop']]
+                .forEach(([id, k]) => document.getElementById(id).classList.toggle('active', k === w));
+        }
+        function setMode(m) {
+            mode = m;
+            [['mIdle', 'idle'], ['mWalk', 'walk'], ['mSprint', 'sprint'], ['mSit', 'sit'], ['mClap', 'clap']]
+                .forEach(([id, k]) => document.getElementById(id).classList.toggle('active', k === m));
+        }
+        function setSpeed(s) {
+            speed = s; paused = false;
+            [['sp100', 1.0], ['sp035', 0.35]].forEach(([id, v]) => document.getElementById(id).classList.toggle('active', v === s));
+            document.getElementById('spPause').classList.remove('active');
+        }
+        function togglePause() {
+            paused = !paused;
+            document.getElementById('spPause').classList.toggle('active', paused);
+        }
+        function setDir(d) {
+            facing = d;
+            document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', b.dataset.dir === d));
+        }
+        function toggleGender() {
+            gender = gender === 'male' ? 'female' : 'male';
+            document.getElementById('btnGender').textContent = gender === 'male' ? 'Erkek' : 'Kadın';
+        }
+
+        function buildProfile(wm) {
+            const mov = mode === 'walk' || mode === 'sprint';
+            const spr = mode === 'sprint';
+            const p = {
+                id: 'anat_' + wm, gender, skinColor: '#f6c8a0', eyeColor: '#3a6ea5',
+                isSprinting: spr,
+                action: mode === 'clap' ? 'clap' : null,
+                hair: 'hair_fade_quiff'
+            };
+            if (wm === 'tee') { p.top = 'tee_street_04'; p.bottom = 'pants_cargo'; p.shoes = 'sneaker_street'; }
+            else if (wm === 'hoodie') { p.top = 'hoodie_urban'; p.bottom = 'jeans_classic'; p.shoes = 'sneaker_runner'; }
+            else if (wm === 'crop') { p.top = 'crop_sport'; p.bottom = 'shorts_street'; p.shoes = 'sneaker_street'; }
+            return { p, showBasewear: wm !== 'naked', mov, sit: mode === 'sit' };
+        }
+
+        function drawStage(ctx, w, h, zoom, anchorRatio) {
+            const bg = ctx.createLinearGradient(0, 0, 0, h);
+            bg.addColorStop(0, '#f2e8d7'); bg.addColorStop(1, '#dfd0b6');
+            ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(130, 106, 74, 0.22)'; ctx.lineWidth = 1;
+            const tileW = 48, tileH = 24;
+            const ox = ((scrollX % tileW) + tileW) % tileW, oy = ((scrollY % tileH) + tileH) % tileH;
+            for (let gx = -tileW * 6; gx < w + tileW * 6; gx += tileW) {
+                ctx.beginPath(); ctx.moveTo(gx - ox, -tileH * 2 - oy); ctx.lineTo(gx - ox + h * 2, h + tileH * 2 - oy); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(gx - ox, -tileH * 2 - oy); ctx.lineTo(gx - ox - h * 2, h + tileH * 2 - oy); ctx.stroke();
+            }
+            const footY = h * anchorRatio + 21.5 * zoom;
+            ctx.strokeStyle = 'rgba(220, 38, 38, 0.45)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath(); ctx.moveTo(16, footY); ctx.lineTo(w - 16, footY); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+        }
+
+        function telemetry(P, isAfter) {
+            const shX = Math.abs(P.arms.near.sh.x).toFixed(2);
+            const elX = Math.abs(P.arms.near.elbow.x).toFixed(2);
+            const zTxt = P.backArmsOver ? '<span class="ok">Omuz kaynaşmalı (tam kalınlık)</span>' : '<span class="warn">Sırt kolun önünde (gömülü)</span>';
+            return `Omuz X: ${shX} | Dirsek X: ${elX} | ${P.view === 'back' ? zTxt : 'Diğer yön (değişmedi)'}`;
+        }
+
+        function tick(now) {
+            const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+            const mov = mode === 'walk' || mode === 'sprint';
+            const spr = mode === 'sprint';
+            if (mov && !paused) {
+                walkCycle = (walkCycle + dt * (spr ? 13.4 : 9.4) * speed) % (Math.PI * 2);
+                let vx = 0, vy = 0;
+                if (facing.includes('right')) vx = 1; if (facing.includes('left')) vx = -1;
+                if (facing.includes('down')) vy = 1; if (facing.includes('up')) vy = -1;
+                const len = Math.hypot(vx, vy) || 1;
+                const spd = spr ? 95 : 62;
+                scrollX += (vx / len) * spd * speed * dt;
+                scrollY += (vy / len) * spd * 0.55 * speed * dt;
+            }
+
+            const tNow = paused ? (window.__tPaused || (window.__tPaused = Date.now())) : (window.__tPaused = 0, Date.now());
+            const cfg = buildProfile(wearMode);
+
+            drawStage(cxB, cvB.width, cvB.height, ZOOM, ANCHOR_Y);
+            cxB.save(); cxB.translate(cvB.width / 2, cvB.height * ANCHOR_Y); cxB.scale(ZOOM, ZOOM);
+            const pB = Karakter4CRenderer.draw(cxB, 0, 0, cfg.p, facing, cfg.sit, 0, walkCycle, cfg.mov, false, { showBasewear: cfg.showBasewear, now: tNow, sprintStep: 2 });
+            cxB.restore();
+            document.getElementById('hudBefore').innerHTML = telemetry(pB, false);
+
+            drawStage(cxA, cvA.width, cvA.height, ZOOM, ANCHOR_Y);
+            cxA.save(); cxA.translate(cvA.width / 2, cvA.height * ANCHOR_Y); cxA.scale(ZOOM, ZOOM);
+            const pA = Karakter4CRenderer.draw(cxA, 0, 0, cfg.p, facing, cfg.sit, 0, walkCycle, cfg.mov, false, { showBasewear: cfg.showBasewear, now: tNow, sprintStep: 3 });
+            cxA.restore();
+            document.getElementById('hudAfter').innerHTML = telemetry(pA, true);
+
+            // 1x Gerçek Ölçek Pisti: Çıplak, İçlikli ve Tişörtlü aynı anda (Öncesi vs Sonrası)!
+            drawStage(cxT, cvT.width, cvT.height, 1.0, 0.58);
+            const groups = [
+                { wm: 'naked', cx: 195, label: 'ÇIPLAK TABAN (↑)' },
+                { wm: 'base',  cx: 590, label: 'İÇLİKLİ (↑)' },
+                { wm: 'tee',   cx: 985, label: 'TİŞÖRT 04 + KARGO (↑)' }
+            ];
+            groups.forEach(g => {
+                const c = buildProfile(g.wm);
+                const y = cvT.height * 0.58;
+                Karakter4CRenderer.draw(cxT, g.cx - 56, y, Object.assign({}, c.p, { id: 'trB_' + g.wm }), 'up', c.sit, 0, walkCycle, c.mov, false, { showBasewear: c.showBasewear, now: tNow, sprintStep: 2 });
+                Karakter4CRenderer.draw(cxT, g.cx + 56, y, Object.assign({}, c.p, { id: 'trA_' + g.wm }), 'up', c.sit, 0, walkCycle, c.mov, false, { showBasewear: c.showBasewear, now: tNow, sprintStep: 3 });
+                cxT.save();
+                cxT.font = 'bold 11px Segoe UI'; cxT.textAlign = 'center';
+                cxT.fillStyle = '#991b1b'; cxT.fillText('ÖNCESİ', g.cx - 56, y + 42);
+                cxT.fillStyle = '#0369a1'; cxT.fillText('SONRASI', g.cx + 56, y + 42);
+                cxT.fillStyle = '#3f2e25'; cxT.fillText(g.label, g.cx, 22);
+                cxT.restore();
+            });
+
+            requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+    </script>
+</body>
+</html>

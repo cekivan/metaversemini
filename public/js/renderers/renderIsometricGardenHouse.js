@@ -1753,19 +1753,17 @@
     // ==============================================================
 
     function handleGardenMouseMove(e) {
-        let canvas = document.getElementById('gameCanvas');
-        if (!canvas) return;
         if (typeof window.currentRoom === 'undefined' || !window.currentRoom.startsWith('house_')) {
             hoveredPlotIndex = -1;
-            canvas.style.cursor = 'default';
             return;
         }
         let house = (typeof window.getCurrentViewingHouse === 'function') ? window.getCurrentViewingHouse() : null;
         if (!house || house.type !== 'garden') {
             hoveredPlotIndex = -1;
-            canvas.style.cursor = 'default';
             return;
         }
+        let canvas = document.getElementById('gameCanvas');
+        if (!canvas) return;
 
         let rect = canvas.getBoundingClientRect();
         let scaleX = canvas.width / rect.width;

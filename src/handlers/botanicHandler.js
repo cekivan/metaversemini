@@ -143,6 +143,46 @@ function getBotanicMarketStock() {
     return dataManager.persistentData.botanicMarketStock;
 }
 
+const activeFarmOwners = new Set();
+let _lastKnownUsersRef = null;
+let _lastKnownUserCount = -1;
+
+function hasActiveTimedPlot(plots) {
+    return Array.isArray(plots) && plots.some(p => p && p.state !== 'EMPTY' && p.state !== 'WITHERED');
+}
+
+function syncActiveFarmOwnersIfNeeded(users) {
+    const keys = Object.keys(users);
+    if (users === _lastKnownUsersRef && keys.length === _lastKnownUserCount) return;
+    _lastKnownUsersRef = users;
+    _lastKnownUserCount = keys.length;
+    for (let i = 0; i < keys.length; i++) {
+        const uKey = keys[i];
+        const uData = users[uKey];
+        if (uData && hasActiveTimedPlot(uData.farmPlots)) {
+            activeFarmOwners.add(uKey);
+        }
+    }
+}
+
+function emitFarmPlotsUpdate(targetIo, ownerName, plots, now) {
+    if (!targetIo) return;
+    const payload = { owner: ownerName, plots: plots, now: now };
+    const onlinePlayers = (dataManager.serverContext && dataManager.serverContext.players) || dataManager.players;
+    if (onlinePlayers && Object.keys(onlinePlayers).length > 0 && typeof targetIo.to === 'function') {
+        const ownerLower = String(ownerName || '').toLowerCase();
+        for (const sid in onlinePlayers) {
+            const p = onlinePlayers[sid];
+            if (!p) continue;
+            if ((p.name && p.name.toLowerCase() === ownerLower) || (p.room && p.room.startsWith('house_'))) {
+                targetIo.to(sid).emit('farmPlotsUpdate', payload);
+            }
+        }
+    } else if (typeof targetIo.emit === 'function') {
+        targetIo.emit('farmPlotsUpdate', payload);
+    }
+}
+
 /**
  * 1 Saniyelik Sunucu Otoriteli Durum Makinesi Döngüsü (State Machine Tick)
  */
@@ -154,10 +194,14 @@ function startBotanicEngine(io) {
         let now = Date.now();
         let anyPlotChanged = false;
         let users = dataManager.persistentData.users || {};
+        syncActiveFarmOwnersIfNeeded(users);
 
-        for (let username in users) {
+        for (let username of activeFarmOwners) {
             let uData = users[username];
-            if (!uData || !uData.farmPlots) continue;
+            if (!uData || !uData.farmPlots) {
+                activeFarmOwners.delete(username);
+                continue;
+            }
 
             let userDirty = false;
             let plots = uData.farmPlots;
@@ -215,16 +259,13 @@ function startBotanicEngine(io) {
                 }
             });
 
+            if (!hasActiveTimedPlot(plots)) {
+                activeFarmOwners.delete(username);
+            }
+
             if (userDirty) {
                 anyPlotChanged = true;
-                // Çevrimiçi ise doğrudan veya odadaki herkese bildir
-                if (ioInstance) {
-                    ioInstance.emit('farmPlotsUpdate', {
-                        owner: username,
-                        plots: plots,
-                        now: now
-                    });
-                }
+                emitFarmPlotsUpdate(ioInstance, username, plots, now);
             }
         }
 
@@ -318,10 +359,11 @@ function registerBotanicHandlers(io, socket, players, helpers) {
         targetPlot.hasWater = false;
         targetPlot.hasFertilizer = false;
 
+        activeFarmOwners.add(uKey);
         dataManager.savePersistentData();
 
         socket.emit('propInventoryUpdate', uData.propInventory);
-        io.emit('farmPlotsUpdate', { owner: p.name, plots: plots, now: now });
+        emitFarmPlotsUpdate(io, p.name, plots, now);
         socket.emit('systemMessage', `🌱 Parsel #${plotIndex + 1}'e ${seedType.toUpperCase()} tohumu başarıyla ekildi! (1 Saat sonra fide olacak)`);
         socket.emit('farmActionSuccess', { type: 'plant', plotIndex: plotIndex, seedType: seedType });
     });
@@ -369,10 +411,11 @@ function registerBotanicHandlers(io, socket, players, helpers) {
         targetPlot.stageChangedAt = now;
         targetPlot.expiresAt = null;
 
+        activeFarmOwners.add(uKey);
         dataManager.savePersistentData();
 
         socket.emit('propInventoryUpdate', uData.propInventory);
-        io.emit('farmPlotsUpdate', { owner: p.name, plots: plots, now: now });
+        emitFarmPlotsUpdate(io, p.name, plots, now);
         socket.emit('systemMessage', `💧🌿 Parsel #${plotIndex + 1}'deki fideye can suyu ve gübre verildi! Çiçek açmaya başladı (2 Saat sürecek).`);
         socket.emit('farmActionSuccess', { type: 'water_fertilize', plotIndex: plotIndex });
     });
@@ -419,10 +462,11 @@ function registerBotanicHandlers(io, socket, players, helpers) {
             const fideXP = ['papatya', 'lale', 'gul'].includes(seedType) ? 2 : 4;
             addPlayerXP(io, players, socket.id, uData, fideXP, 'tarim');
 
+            if (!hasActiveTimedPlot(plots)) activeFarmOwners.delete(uKey);
             dataManager.savePersistentData();
 
             socket.emit('propInventoryUpdate', uData.propInventory);
-            io.emit('farmPlotsUpdate', { owner: p.name, plots: plots, now: Date.now() });
+            emitFarmPlotsUpdate(io, p.name, plots, Date.now());
             socket.emit('systemMessage', `🌿 Parsel #${plotIndex + 1}'den 1 adet ${seedType.toUpperCase()} FİDESİ hasat edildi! Eşya Çantanıza eklendi.`);
             socket.emit('farmActionSuccess', { type: 'harvest_fide', plotIndex: plotIndex, seedType: seedType });
             return;
@@ -452,10 +496,11 @@ function registerBotanicHandlers(io, socket, players, helpers) {
             const flowerXP = ['papatya', 'lale', 'gul'].includes(seedType) ? 4 : 6;
             addPlayerXP(io, players, socket.id, uData, flowerXP, 'tarim');
 
+            if (!hasActiveTimedPlot(plots)) activeFarmOwners.delete(uKey);
             dataManager.savePersistentData();
 
             socket.emit('propInventoryUpdate', uData.propInventory);
-            io.emit('farmPlotsUpdate', { owner: p.name, plots: plots, now: Date.now() });
+            emitFarmPlotsUpdate(io, p.name, plots, Date.now());
             socket.emit('systemMessage', `🌸 Parsel #${plotIndex + 1}'den muhteşem bir ${seedType.toUpperCase()} ÇİÇEĞİ hasat edildi! Çantanızdan elinize alabilir veya Tüccara satabilirsiniz.`);
             socket.emit('farmActionSuccess', { type: 'harvest_flower', plotIndex: plotIndex, seedType: seedType });
             return;
@@ -498,10 +543,11 @@ function registerBotanicHandlers(io, socket, players, helpers) {
         targetPlot.state = 'CLEANING';
         targetPlot.cleaningEndsAt = now + CLEANING_DURATION_MS; // 30 Saniye
 
+        activeFarmOwners.add(uKey);
         dataManager.savePersistentData();
 
         socket.emit('moneyUpdate', uData.money);
-        io.emit('farmPlotsUpdate', { owner: p.name, plots: plots, now: now });
+        emitFarmPlotsUpdate(io, p.name, plots, now);
         socket.emit('systemMessage', `🧹 50 TL temizlik bedeli ödendi! Parsel #${plotIndex + 1} temizleniyor (30 saniye sürer)...`);
         socket.emit('farmActionSuccess', { type: 'clean_started', plotIndex: plotIndex });
     });
@@ -523,9 +569,11 @@ function registerBotanicHandlers(io, socket, players, helpers) {
         if (!p || !data) return;
 
         let itemKey = String(data.itemKey || '').trim();
-        let qty = Math.max(1, Math.min(50, parseInt(data.quantity || 1, 10)));
+        let parsedQty = parseInt(data.quantity, 10);
+        if (!Number.isFinite(parsedQty) || parsedQty < 1) parsedQty = 1;
+        let qty = Math.max(1, Math.min(50, parsedQty));
 
-        let itemInfo = BOTANIC_PRICES.supplies[itemKey];
+        let itemInfo = Object.prototype.hasOwnProperty.call(BOTANIC_PRICES.supplies, itemKey) ? BOTANIC_PRICES.supplies[itemKey] : null;
         if (!itemInfo) {
             socket.emit('gameError', "Geçersiz tedarik malzemesi!");
             return;
@@ -563,9 +611,12 @@ function registerBotanicHandlers(io, socket, players, helpers) {
 
         let cropType = String(data.cropType || '').toLowerCase(); // "gul" | "papatya" | "orkide"
         let isFlower = !!data.isFlower;
-        let qty = Math.max(1, Math.min(50, parseInt(data.quantity || 1, 10)));
+        let parsedQty = parseInt(data.quantity, 10);
+        if (!Number.isFinite(parsedQty) || parsedQty < 1) parsedQty = 1;
+        let qty = Math.max(1, Math.min(50, parsedQty));
 
-        let cropTable = isFlower ? BOTANIC_PRICES.crops.flower[cropType] : BOTANIC_PRICES.crops.fide[cropType];
+        const cropMap = isFlower ? BOTANIC_PRICES.crops.flower : BOTANIC_PRICES.crops.fide;
+        let cropTable = Object.prototype.hasOwnProperty.call(cropMap, cropType) ? cropMap[cropType] : null;
         if (!cropTable) {
             socket.emit('gameError', "Geçersiz ürün!");
             return;
@@ -612,9 +663,11 @@ function registerBotanicHandlers(io, socket, players, helpers) {
         if (!p || !data) return;
 
         let flowerType = String(data.flowerType || '').toLowerCase(); // "gul" | "papatya" | "orkide"
-        let qty = Math.max(1, Math.min(20, parseInt(data.quantity || 1, 10)));
+        let parsedQty = parseInt(data.quantity, 10);
+        if (!Number.isFinite(parsedQty) || parsedQty < 1) parsedQty = 1;
+        let qty = Math.max(1, Math.min(20, parsedQty));
 
-        let flowerInfo = BOTANIC_PRICES.crops.flower[flowerType];
+        let flowerInfo = Object.prototype.hasOwnProperty.call(BOTANIC_PRICES.crops.flower, flowerType) ? BOTANIC_PRICES.crops.flower[flowerType] : null;
         if (!flowerInfo) {
             socket.emit('gameError', "Geçersiz çiçek türü!");
             return;

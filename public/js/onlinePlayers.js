@@ -165,7 +165,7 @@ function renderOnlinePlayersCards(list) {
         if (p.isAdmin) {
             badgesHtml += `<span style="background: rgba(239, 68, 68, 0.25); border: 1px solid #ef4444; color: #fca5a5; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 8px;">👑 Admin</span>`;
         }
-        if (p.isMod || p.role === 'mod' || p.role === 'moderator' || (p.username && p.username.toLowerCase() === 'elyesa')) {
+        if (p.role === 'mod') {
             badgesHtml += `<span style="background: rgba(2, 132, 199, 0.25); border: 1px solid #0284c7; color: #38bdf8; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 8px;">🛡️ Mod</span>`;
         }
         if (p.isVip) {
@@ -207,6 +207,17 @@ function renderOnlinePlayersCards(list) {
                 `;
             }
 
+            // Yanına Git butonu (Farklı açık bir odadaysa ve maskeli değilse tek tık ışınlan)
+            if (!isMasked && p.room && p.room !== 'hidden' && (typeof currentRoom === 'undefined' || currentRoom !== p.room)) {
+                const safeRoom = String(p.room).replace(/'/g, "\\'");
+                const safeUser = String(p.username || '').replace(/'/g, "\\'");
+                actionsHtml += `
+                    <button type="button" onclick="if(window.WorldRadar){window.WorldRadar.jumpToPlayerRoom('${safeRoom}','${safeUser}');}else if(typeof changeRoom==='function'){changeRoom('${safeRoom}');closeOnlinePlayersModal();}" style="background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #6ee7b7; padding: 6px 10px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer;" title="${p.username} oyuncusunun bulunduğu mekana git">
+                        📍 Git
+                    </button>
+                `;
+            }
+
             // Evine Git butonu (Eğer evi varsa ve maskeli değilse)
             if (!isMasked && p.house && typeof visitFriendHouse === 'function') {
                 actionsHtml += `
@@ -226,6 +237,7 @@ function renderOnlinePlayersCards(list) {
             }
         }
 
+        const escOnline = (s) => (typeof window.escapeHtml === 'function') ? window.escapeHtml(s) : String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         card.innerHTML = `
             <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0;">
                 <div style="position: relative; width: 42px; height: 42px; border-radius: 12px; background: ${avatarBg}; display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); flex-shrink: 0;">
@@ -234,12 +246,12 @@ function renderOnlinePlayersCards(list) {
                 </div>
                 <div style="display: flex; flex-direction: column; min-width: 0; flex: 1;">
                     <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                        <span style="font-weight: 800; font-size: 14.5px; color: ${p.isSelf ? '#38bdf8' : '#f8fafc'}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${p.username}</span>
+                        <span style="font-weight: 800; font-size: 14.5px; color: ${p.isSelf ? '#38bdf8' : '#f8fafc'}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escOnline(p.username)}</span>
                         ${badgesHtml}
                     </div>
                     <div style="font-size: 12px; color: #94a3b8; margin-top: 3px; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                         <span style="color: #38bdf8;">📍</span>
-                        <span style="color: #cbd5e1;">${p.location || '🌳 Meydan'}</span>
+                        <span style="color: #cbd5e1;">${escOnline(p.location || '🌳 Meydan')}</span>
                     </div>
                 </div>
             </div>
@@ -313,10 +325,28 @@ if (window.socket) {
         if (modalBadge) modalBadge.innerText = `${total} Kişi Aktif`;
     });
 
+    // Oda bazlı canlı kişi sayısı (Kapı hover etiketleri & Dünya Radarı için)
+    window.socket.on('roomCountsUpdate', (counts) => {
+        if (counts && typeof counts === 'object') {
+            window.roomPlayerCounts = counts;
+            if (window.WorldRadar && typeof window.WorldRadar.syncRoomCounts === 'function') {
+                window.WorldRadar.syncRoomCounts(counts);
+            }
+        }
+    });
+
     // Detaylı liste güncellemesi
     window.socket.on('onlinePlayersListUpdate', (data) => {
         if (!data) return;
         cachedOnlinePlayers = data.players || [];
+        const derivedCounts = { housing_portal: 0 };
+        for (let i = 0; i < cachedOnlinePlayers.length; i++) {
+            const r = cachedOnlinePlayers[i] && cachedOnlinePlayers[i].room;
+            if (!r) continue;
+            derivedCounts[r] = (derivedCounts[r] || 0) + 1;
+            if (r.startsWith('house_')) derivedCounts.housing_portal += 1;
+        }
+        window.roomPlayerCounts = derivedCounts;
         let total = data.total !== undefined ? data.total : cachedOnlinePlayers.length;
 
         const navBadge = document.getElementById('onlinePlayersCountBadge');

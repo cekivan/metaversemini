@@ -73,25 +73,23 @@ function makeChessMove(game, playerId, moveData) {
     const chess = game.chessInstance;
     const now = Date.now();
 
-    // Süreli modda süreyi güncelle
+    // Süreli modda zaman aşımı ön kontrolü (Geçersiz hamlede süre iki kez düşülmesin diye gerçek düşüm hamle geçerliyse yapılır)
+    let elapsedSeconds = 0;
     if (game.timeMode === '10m') {
-        const elapsedSeconds = Math.max(0, (now - game.lastMoveTimestamp) / 1000);
-        if (playerColor === 'w') {
-            game.whiteTime = Math.max(0, game.whiteTime - elapsedSeconds);
-            if (game.whiteTime <= 0) {
-                game.gameOver = true;
-                game.winner = 'b';
-                game.winReason = 'timeout';
-                return { success: true, gameOver: true, winner: 'b', winReason: 'timeout' };
-            }
-        } else {
-            game.blackTime = Math.max(0, game.blackTime - elapsedSeconds);
-            if (game.blackTime <= 0) {
-                game.gameOver = true;
-                game.winner = 'w';
-                game.winReason = 'timeout';
-                return { success: true, gameOver: true, winner: 'w', winReason: 'timeout' };
-            }
+        elapsedSeconds = Math.max(0, (now - game.lastMoveTimestamp) / 1000);
+        if (playerColor === 'w' && (game.whiteTime - elapsedSeconds) <= 0) {
+            game.whiteTime = 0;
+            game.gameOver = true;
+            game.winner = 'b';
+            game.winReason = 'timeout';
+            return { success: true, gameOver: true, winner: 'b', winReason: 'timeout' };
+        }
+        if (playerColor === 'b' && (game.blackTime - elapsedSeconds) <= 0) {
+            game.blackTime = 0;
+            game.gameOver = true;
+            game.winner = 'w';
+            game.winReason = 'timeout';
+            return { success: true, gameOver: true, winner: 'w', winReason: 'timeout' };
         }
     }
 
@@ -101,12 +99,17 @@ function makeChessMove(game, playerId, moveData) {
             to: moveData.to
         };
         if (moveData.promotion) {
-            moveOptions.promotion = moveData.promotion.toLowerCase();
+            moveOptions.promotion = String(moveData.promotion).toLowerCase();
         }
 
         const moveResult = chess.move(moveOptions);
         if (!moveResult) {
             return { success: false, message: "Geçersiz satranç hamlesi." };
+        }
+
+        if (game.timeMode === '10m') {
+            if (playerColor === 'w') game.whiteTime = Math.max(0, game.whiteTime - elapsedSeconds);
+            else game.blackTime = Math.max(0, game.blackTime - elapsedSeconds);
         }
 
         // Ele geçirilen taş varsa listeye ekle

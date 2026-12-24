@@ -5,6 +5,7 @@ const amiralEngine = require('../engines/amiral');
 const chessEngine = require('../engines/chessEngine');
 const dataManager = require('../dataManager');
 const { handleTableGameEndXP } = require('../utils/levelSystem');
+const { activeGames } = require('./gameState');
 
 const tavlaBotTimers = {};
 const xoxBotTimers = {};
@@ -65,7 +66,10 @@ function recordTavlaWinnerIfNeeded(game, io) {
             game.pot = 0;
         }
         if (isHuman && dataManager.persistentData.users[wName]) {
-            dataManager.persistentData.users[wName].money = (dataManager.persistentData.users[wName].money || 100) + winPrize;
+            const curM = Number.isFinite(Number(dataManager.persistentData.users[wName].money)) ? Number(dataManager.persistentData.users[wName].money) : 0;
+            dataManager.persistentData.users[wName].money = curM + winPrize;
+            const livePlayers = dataManager.serverContext?.players;
+            if (livePlayers && livePlayers[game.winner]) livePlayers[game.winner].money = dataManager.persistentData.users[wName].money;
             io.to(game.winner).emit('moneyUpdate', dataManager.persistentData.users[wName].money);
         }
         dataManager.savePersistentData();
@@ -232,6 +236,8 @@ function sendXoxUpdate(game, io) {
                     let isBot = isBotPlayer(pid, game.playerProfiles?.[pid]);
                     if (!isBot && pName && dataManager.persistentData.users[pName]) {
                         dataManager.persistentData.users[pName].money = (dataManager.persistentData.users[pName].money || 0) + refund;
+                        const livePlayer = dataManager.serverContext?.players?.[pid];
+                        if (livePlayer) livePlayer.money = dataManager.persistentData.users[pName].money;
                         io.to(pid).emit('moneyUpdate', dataManager.persistentData.users[pName].money);
                     }
                 });
@@ -261,7 +267,10 @@ function sendXoxUpdate(game, io) {
                     dataManager.persistentData.leaderboard.xox[wName] = (dataManager.persistentData.leaderboard.xox[wName] || 0) + 1;
                 }
                 if (isHuman && dataManager.persistentData.users[wName]) {
-                    dataManager.persistentData.users[wName].money = (dataManager.persistentData.users[wName].money || 100) + winPrize;
+                    const curM = Number.isFinite(Number(dataManager.persistentData.users[wName].money)) ? Number(dataManager.persistentData.users[wName].money) : 0;
+                    dataManager.persistentData.users[wName].money = curM + winPrize;
+                    const livePlayers = dataManager.serverContext?.players;
+                    if (livePlayers && livePlayers[winPid]) livePlayers[winPid].money = dataManager.persistentData.users[wName].money;
                     io.to(winPid).emit('moneyUpdate', dataManager.persistentData.users[wName].money);
                 }
                 dataManager.savePersistentData();
@@ -342,12 +351,14 @@ function handleXoxVoteRematch(game, pid, vote, io, players = {}) {
                 if (!p.startsWith('bot_')) {
                     let uName = game.playerProfiles[p]?.name;
                     if (uName && dataManager.persistentData.users[uName]) {
-                        dataManager.persistentData.users[uName].money = Math.max(0, (dataManager.persistentData.users[uName].money || 0) - bet);
-                        if (players[p]) players[p].money = dataManager.persistentData.users[uName].money;
+                        const curM = Number.isFinite(Number(dataManager.persistentData.users[uName].money)) ? Number(dataManager.persistentData.users[uName].money) : 0;
+                        dataManager.persistentData.users[uName].money = Math.max(0, curM - bet);
+                        const livePlayers = players[p] ? players : (dataManager.serverContext?.players || {});
+                        if (livePlayers[p]) livePlayers[p].money = dataManager.persistentData.users[uName].money;
                         io.to(p).emit('moneyUpdate', dataManager.persistentData.users[uName].money);
+                        newPot += bet;
                     }
                 }
-                newPot += bet;
             });
             dataManager.savePersistentData();
             game.pot = newPot;
@@ -467,7 +478,10 @@ function sendAmiralUpdate(game, io) {
                 dataManager.persistentData.leaderboard.amiral[wName] = (dataManager.persistentData.leaderboard.amiral[wName] || 0) + 1;
             }
             if (isHuman && dataManager.persistentData.users[wName]) {
-                dataManager.persistentData.users[wName].money = (dataManager.persistentData.users[wName].money || 100) + winPrize;
+                const curM = Number.isFinite(Number(dataManager.persistentData.users[wName].money)) ? Number(dataManager.persistentData.users[wName].money) : 0;
+                dataManager.persistentData.users[wName].money = curM + winPrize;
+                const livePlayers = dataManager.serverContext?.players;
+                if (livePlayers && livePlayers[game.winner]) livePlayers[game.winner].money = dataManager.persistentData.users[wName].money;
                 io.to(game.winner).emit('moneyUpdate', dataManager.persistentData.users[wName].money);
             }
             dataManager.savePersistentData();
@@ -547,12 +561,14 @@ function handleAmiralVoteRematch(game, pid, vote, io, players = {}) {
                 if (!p.startsWith('bot_')) {
                     let uName = game.playerProfiles[p]?.name;
                     if (uName && dataManager.persistentData.users[uName]) {
-                        dataManager.persistentData.users[uName].money = Math.max(0, (dataManager.persistentData.users[uName].money || 0) - bet);
-                        if (players[p]) players[p].money = dataManager.persistentData.users[uName].money;
+                        const curM = Number.isFinite(Number(dataManager.persistentData.users[uName].money)) ? Number(dataManager.persistentData.users[uName].money) : 0;
+                        dataManager.persistentData.users[uName].money = Math.max(0, curM - bet);
+                        const livePlayers = players[p] ? players : (dataManager.serverContext?.players || {});
+                        if (livePlayers[p]) livePlayers[p].money = dataManager.persistentData.users[uName].money;
                         io.to(p).emit('moneyUpdate', dataManager.persistentData.users[uName].money);
+                        newPot += bet;
                     }
                 }
-                newPot += bet;
             });
             dataManager.savePersistentData();
             game.pot = newPot;
@@ -681,7 +697,8 @@ function sendChessUpdate(game, io) {
             }
 
             let isDraw = game.winner === 'draw' || game.winner === 'tie';
-            handleTableGameEndXP(io, null, 'chess', game.players.map(pid => ({ socketId: pid, name: game.playerProfiles?.[pid]?.name, isBot: isBotPlayer(pid, game.playerProfiles?.[pid]) })), isDraw ? [] : [game.winner]);
+            let chessWinPid = !isDraw ? game.players.find(p => game.playerColors[p] === game.winner) : null;
+            handleTableGameEndXP(io, null, 'chess', game.players.map(pid => ({ socketId: pid, name: game.playerProfiles?.[pid]?.name, isBot: isBotPlayer(pid, game.playerProfiles?.[pid]) })), chessWinPid ? [chessWinPid] : []);
 
             if (isDraw) {
                 let reasonTr = "Beraberlik";
@@ -701,6 +718,8 @@ function sendChessUpdate(game, io) {
                         let isBot = isBotPlayer(pid, game.playerProfiles?.[pid]);
                         if (!isBot && pName && dataManager.persistentData.users[pName]) {
                             dataManager.persistentData.users[pName].money = (dataManager.persistentData.users[pName].money || 0) + refund;
+                        const livePlayer = dataManager.serverContext?.players?.[pid];
+                        if (livePlayer) livePlayer.money = dataManager.persistentData.users[pName].money;
                             io.to(pid).emit('moneyUpdate', dataManager.persistentData.users[pName].money);
                         }
                     });
@@ -735,7 +754,10 @@ function sendChessUpdate(game, io) {
                         dataManager.persistentData.leaderboard.chess[wName] = (dataManager.persistentData.leaderboard.chess[wName] || 0) + 1;
                     }
                     if (isHuman && dataManager.persistentData.users[wName]) {
-                        dataManager.persistentData.users[wName].money = (dataManager.persistentData.users[wName].money || 100) + winPrize;
+                        const curM = Number.isFinite(Number(dataManager.persistentData.users[wName].money)) ? Number(dataManager.persistentData.users[wName].money) : 0;
+                        dataManager.persistentData.users[wName].money = curM + winPrize;
+                        const livePlayers = dataManager.serverContext?.players;
+                        if (livePlayers && livePlayers[winPid]) livePlayers[winPid].money = dataManager.persistentData.users[wName].money;
                         io.to(winPid).emit('moneyUpdate', dataManager.persistentData.users[wName].money);
                     }
                     dataManager.savePersistentData();
@@ -756,7 +778,7 @@ function sendChessUpdate(game, io) {
         // Oyun devam ediyor: Süreli modda 1 saniyelik saat döngüsü başlat
         if (game.timeMode === '10m' && !chessClockIntervals[game.tableId]) {
             chessClockIntervals[game.tableId] = setInterval(() => {
-                if (!game || game.gameOver) {
+                if (!game || game.gameOver || activeGames[game.tableId] !== game) {
                     if (chessClockIntervals[game.tableId]) {
                         clearInterval(chessClockIntervals[game.tableId]);
                         delete chessClockIntervals[game.tableId];
@@ -895,12 +917,14 @@ function handleChessVoteRematch(game, pid, vote, io, players = {}) {
                 if (!p.startsWith('bot_')) {
                     let uName = game.playerProfiles[p]?.name;
                     if (uName && dataManager.persistentData.users[uName]) {
-                        dataManager.persistentData.users[uName].money = Math.max(0, (dataManager.persistentData.users[uName].money || 0) - bet);
-                        if (players[p]) players[p].money = dataManager.persistentData.users[uName].money;
+                        const curM = Number.isFinite(Number(dataManager.persistentData.users[uName].money)) ? Number(dataManager.persistentData.users[uName].money) : 0;
+                        dataManager.persistentData.users[uName].money = Math.max(0, curM - bet);
+                        const livePlayers = players[p] ? players : (dataManager.serverContext?.players || {});
+                        if (livePlayers[p]) livePlayers[p].money = dataManager.persistentData.users[uName].money;
                         io.to(p).emit('moneyUpdate', dataManager.persistentData.users[uName].money);
+                        newPot += bet;
                     }
                 }
-                newPot += bet;
             });
             dataManager.savePersistentData();
             game.pot = newPot;

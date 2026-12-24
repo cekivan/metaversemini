@@ -10,34 +10,51 @@ function setGameCursor(cursor) {
 }
 window.setGameCursor = setGameCursor;
 
-// --- 8.9 STATİK ARKA PLAN ÖNBELLEKLEME MOTORU (OFFSCREEN CANVAS CACHE) ---
+// --- 8.9 STATİK ARKA PLAN ÖNBELLEKLEME MOTORU (OFFSCREEN CANVAS LRU CACHE) ---
 const bgCache = {
-    canvas: null,
-    ctx: null,
-    currentKey: '',
-    isValid: false,
+    entries: new Map(), // key -> { canvas, ctx } (En fazla 6 oda önbellekte tutulur)
+    maxEntries: 6,
 
     getCanvas(roomKey, width, height) {
         let isNight = (typeof isNightMode !== 'undefined' ? isNightMode : (window.isNightMode || false));
         let key = `${roomKey}_${width}x${height}_${isNight ? 'night' : 'day'}`;
-        if (this.isValid && this.currentKey === key && this.canvas) {
-            return this.canvas;
+        if (this.entries.has(key)) {
+            const cached = this.entries.get(key);
+            // LRU tazeleme: en son kullanılanı sona al
+            this.entries.delete(key);
+            this.entries.set(key, cached);
+            return cached.canvas;
         }
-        if (!this.canvas) {
-            this.canvas = document.createElement('canvas');
-        }
-        this.canvas.width = width;
-        this.canvas.height = height;
-        this.ctx = this.canvas.getContext('2d');
-        this.currentKey = key;
-        this.isValid = true;
 
-        renderStaticRoomTo(this.ctx, roomKey, width, height);
-        return this.canvas;
+        let offCanvas;
+        let offCtx;
+        if (this.entries.size >= this.maxEntries) {
+            const oldestKey = this.entries.keys().next().value;
+            const oldest = this.entries.get(oldestKey);
+            this.entries.delete(oldestKey);
+            offCanvas = oldest.canvas;
+            offCanvas.width = width;
+            offCanvas.height = height;
+            offCtx = offCanvas.getContext('2d');
+        } else {
+            offCanvas = document.createElement('canvas');
+            offCanvas.width = width;
+            offCanvas.height = height;
+            offCtx = offCanvas.getContext('2d');
+        }
+
+        offCtx.setTransform(1, 0, 0, 1, 0, 0);
+        offCtx.globalAlpha = 1;
+        offCtx.globalCompositeOperation = 'source-over';
+        const rendered = renderStaticRoomTo(offCtx, roomKey, width, height);
+        if (rendered !== false) {
+            this.entries.set(key, { canvas: offCanvas, ctx: offCtx });
+        }
+        return offCanvas;
     },
 
     invalidate() {
-        this.isValid = false;
+        this.entries.clear();
     }
 };
 window.invalidateBgCache = () => bgCache.invalidate();
@@ -47,107 +64,184 @@ function renderStaticRoomTo(bctx, room, width, height) {
     if (room === 'kafe') {
         if (typeof renderStaticOyunSalonuTo === 'function') {
             renderStaticOyunSalonuTo(bctx, width, height);
-        } else {
-            renderStaticCafeTo(bctx, width, height);
+            return true;
         }
+        renderStaticCafeTo(bctx, width, height);
+        return false;
     } else if (room === 'sokak') {
         renderStaticStreetTo(bctx, width, height);
+        return true;
     } else if (room === 'sahil') {
-        renderStaticBeachTo(bctx, width, height);
+        if (typeof renderStaticBeachTo === 'function') {
+            renderStaticBeachTo(bctx, width, height);
+            return true;
+        }
+        return false;
     } else if (room === 'nargile_cafe') {
-        renderStaticNargileCafeTo(bctx, width, height);
+        if (typeof renderStaticNargileCafeTo === 'function') {
+            renderStaticNargileCafeTo(bctx, width, height);
+            return true;
+        }
+        return false;
     } else if (room === 'market') {
-        renderStaticMarketTo(bctx, width, height);
+        if (typeof renderStaticMarketTo === 'function') {
+            renderStaticMarketTo(bctx, width, height);
+            return true;
+        }
+        return false;
     } else if (room === 'ganyan') {
-        renderStaticGanyanTo(bctx, width, height);
+        if (typeof renderStaticGanyanTo === 'function') {
+            renderStaticGanyanTo(bctx, width, height);
+            return true;
+        }
+        return false;
     } else if (room === 'cadde') {
-        renderStaticCaddeTo(bctx, width, height);
+        if (typeof renderStaticCaddeTo === 'function') {
+            renderStaticCaddeTo(bctx, width, height);
+            return true;
+        }
+        return false;
     } else if (room === 'dedenin_yeri') {
-        renderStaticDedeninYeriTo(bctx, width, height);
+        if (typeof renderStaticDedeninYeriTo === 'function') {
+            renderStaticDedeninYeriTo(bctx, width, height);
+            return true;
+        }
+        return false;
     } else if (room === 'emlakci') {
-        renderStaticEmlakciTo(bctx, width, height);
+        if (typeof renderStaticEmlakciTo === 'function') {
+            renderStaticEmlakciTo(bctx, width, height);
+            return true;
+        }
+        return false;
     } else if (room === 'dostlar_kiraathanesi') {
         if (typeof renderStaticDostlarKiraathanesiTo === 'function') {
             renderStaticDostlarKiraathanesiTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'sanalika_cadde') {
         if (typeof renderStaticSanalikaCaddeTo === 'function') {
             renderStaticSanalikaCaddeTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'star_caddesi') {
         if (typeof renderStaticStarCaddesiTo === 'function') {
             renderStaticStarCaddesiTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'meydanv2') {
         if (typeof renderStaticMeydanV2To === 'function') {
             renderStaticMeydanV2To(bctx, width, height);
+            return true;
         }
+        return false;
+    } else if (room === 'meydan_neon') {
+        if (typeof renderStaticMeydanNeonTo === 'function') {
+            renderStaticMeydanNeonTo(bctx, width, height);
+            return true;
+        }
+        return false;
     } else if (room === 'sahilv2') {
         if (typeof renderStaticSahilV2To === 'function') {
             renderStaticSahilV2To(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'sahil_yolu') {
         if (typeof renderStaticSahilYoluTo === 'function') {
             renderStaticSahilYoluTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'cadde2') {
         if (typeof renderStaticCadde2To === 'function') {
             renderStaticCadde2To(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'botanic_shop') {
         if (typeof renderStaticBotanicShopTo === 'function') {
             renderStaticBotanicShopTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'pet_shop') {
         if (typeof renderStaticPetShopTo === 'function') {
             renderStaticPetShopTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'vip_club') {
         if (typeof renderStaticVipClubTo === 'function') {
             renderStaticVipClubTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'mine_cave') {
         if (typeof renderStaticMineCaveTo === 'function') {
             renderStaticMineCaveTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'optik' || room === 'optika') {
         if (typeof renderStaticOptikaTo === 'function') {
             renderStaticOptikaTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'kultur_merkezi_lobi') {
         if (typeof renderStaticKulturLobiTo === 'function') {
             renderStaticKulturLobiTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'kultur_merkezi_sahne') {
         if (typeof renderStaticKulturSahneTo === 'function') {
             renderStaticKulturSahneTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'kultur_merkezi_kulis') {
         if (typeof renderStaticKulturKulisTo === 'function') {
             renderStaticKulturKulisTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'kultur_merkezi_sinema') {
         if (typeof renderStaticKulturSinemaTo === 'function') {
             renderStaticKulturSinemaTo(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'avm_kat1') {
         if (typeof renderStaticAvmKat1To === 'function') {
             renderStaticAvmKat1To(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room === 'avm_kat2') {
         if (typeof renderStaticAvmKat2To === 'function') {
             renderStaticAvmKat2To(bctx, width, height);
+            return true;
         }
+        return false;
     } else if (room.startsWith('avm_magaza_')) {
         if (typeof renderStaticShopInteriorTo === 'function') {
             renderStaticShopInteriorTo(bctx, room, width, height);
+            return true;
         }
+        return false;
     } else if (room.startsWith('house_')) {
         let type = room.replace('house_', '');
         if (typeof renderStaticHouseTo === 'function') {
             renderStaticHouseTo(bctx, type, width, height);
+            return true;
         }
+        return false;
     }
+    return true;
 }
 
 function renderStaticCafeTo(bctx, width, height) {
@@ -1384,6 +1478,12 @@ if (currentRoom === "sanalika_cadde") {
         }
         return false;
     }
+    if (currentRoom === "meydan_neon") {
+        if (typeof checkMeydanNeonCollision === 'function') {
+            return checkMeydanNeonCollision(x, y);
+        }
+        return false;
+    }
     if (currentRoom === "sahilv2") {
         if (typeof checkSahilV2Collision === 'function') {
             return checkSahilV2Collision(x, y);
@@ -1811,7 +1911,7 @@ if (currentRoom === "sanalika_cadde") {
         } else {
             // Kuğu kiralamayan oyuncu: Yalnızca iskelede ve kumsalda yürüyebilir, denize yürüyerek kesinlikle giremez!
             let onPier = (x >= 105 && x <= 555 && y >= 155 && y <= 230);
-            let shoreX = getBeachShoreX(y);
+            let shoreX = typeof getBeachShoreX === 'function' ? getBeachShoreX(y) : 320;
             let onSand = (x >= shoreX && y >= 115 && y <= canvas.height - 15);
 
             // Deniz veya kayalıklara basılamaz!

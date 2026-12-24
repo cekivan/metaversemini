@@ -862,8 +862,13 @@ function openHand(gameData, playerId, persPayload, typeFallback) {
     // A) ÇİFT AÇMA / ÇİFT İNDİRME / ÇİFT İŞLEME KONTROLÜ
     if (persPayload.type === 'cift') {
         let pairs = persPayload.pairs;
-        if (!pairs || pairs.length === 0) {
+        if (!Array.isArray(pairs) || pairs.length === 0) {
             return { success: false, msg: "Açılacak çift seçilmedi!" };
+        }
+        // Bozuk veri ya da aynı taşı iki kez sayma (tek taşla "çift") denemesi
+        const pairTileIds = pairs.flatMap(p => (Array.isArray(p) ? p : [null]));
+        if (pairTileIds.some(id => id === null || id === undefined) || new Set(pairTileIds).size !== pairTileIds.length) {
+            return { success: false, msg: "Geçersiz çift verisi: aynı taş iki kez kullanılamaz!" };
         }
 
         // İlk kez çift açılışı ise en az 5 çift gereklidir
@@ -979,6 +984,13 @@ function openHand(gameData, playerId, persPayload, typeFallback) {
             gameData.openedType[playerId] = 'cift';
         }
 
+        if (gameData.hands[playerId].length === 0) {
+            gameData.gameOver = true;
+            gameData.winner = playerId;
+            calculateRoundEndScores(gameData, playerId, false);
+            return { success: true, finished: true, msg: "🎉 Tüm taşlarını çift açarak elini bitirdin!" };
+        }
+
         let msg = isAlreadyOpened 
             ? (myOpenedType === 'seri' ? `Elinizdeki ${pairs.length} çift masaya başarıyla işlendi!` : `${pairs.length} çift başarıyla masaya indirildi!`)
             : `Tebrikler! ${pairs.length} Çift ile el açtın.`;
@@ -993,14 +1005,29 @@ function openHand(gameData, playerId, persPayload, typeFallback) {
     }
 
     let pers = persPayload.pers || persPayload;
-    if (!Array.isArray(pers) || pers.length === 0) {
+    if (!Array.isArray(pers) || pers.length === 0 || pers.length > 10) {
         return { success: false, msg: "Açılacak per seçilmedi!" };
     }
 
+    // Backtracking DoS ve mükerrer taş koruması: Partitioner çalışmadan ÖNCE doğrula
+    const preCheckIds = new Set();
+    for (let p of pers) {
+        if (!p || !Array.isArray(p.tileIds) || p.tileIds.length === 0 || p.tileIds.length > hand.length) {
+            return { success: false, msg: "Geçersiz per verisi!" };
+        }
+        for (let tid of p.tileIds) {
+            if (preCheckIds.has(tid)) return { success: false, msg: "Aynı taş iki yerde kullanılamaz!" };
+            preCheckIds.add(tid);
+        }
+    }
+    if (preCheckIds.size > hand.length) {
+        return { success: false, msg: "Geçersiz taş adedi!" };
+    }
+
     // Eğer tek bir per içine çoklu per atıldıysa (ve tek başına tek bir seri değilse) otomatik olarak geçerli perlere böl
-    if (pers.length === 1 && pers[0].tileIds.length >= 6) {
+    if (pers.length === 1 && pers[0].tileIds.length >= 6 && pers[0].tileIds.length <= hand.length) {
         let allTiles = pers[0].tileIds.map(tid => hand.find(t => t.id === tid)).filter(Boolean);
-        if (!isValidSeries(allTiles, okeyDef) && !isValidGroup(allTiles, okeyDef)) {
+        if (allTiles.length === pers[0].tileIds.length && !isValidSeries(allTiles, okeyDef) && !isValidGroup(allTiles, okeyDef)) {
             let partitioned = findValidPartition(allTiles, okeyDef);
             if (partitioned && partitioned.length >= 2) {
                 pers = partitioned.map(group => ({ tileIds: group.map(t => t.id) }));
@@ -1105,6 +1132,13 @@ function openHand(gameData, playerId, persPayload, typeFallback) {
         gameData.openedType[playerId] = 'seri';
     }
 
+    if (gameData.hands[playerId].length === 0) {
+        gameData.gameOver = true;
+        gameData.winner = playerId;
+        calculateRoundEndScores(gameData, playerId, false);
+        return { success: true, finished: true, totalScore: totalScore, msg: "🎉 Tüm taşlarını masaya açarak elini bitirdin!" };
+    }
+
     let msg = isAlreadyOpened
         ? `Yeni per(ler) başarıyla masaya indirildi!`
         : `Tebrikler! ${totalScore} puan ile elini masaya açtın!`;
@@ -1142,6 +1176,7 @@ function addTileToTablePer(gameData, playerId, tileIdOrIds, targetPerIndex, posi
 
     let tileIds = Array.isArray(tileIdOrIds) ? tileIdOrIds : [tileIdOrIds];
     if (tileIds.length === 0) return { success: false, msg: "İşlenecek taş seçilmedi!" };
+    if (new Set(tileIds).size !== tileIds.length) return { success: false, msg: "Aynı taş birden fazla kez işlenemez!" };
 
     let hand = gameData.hands[playerId];
     let selectedTiles = [];

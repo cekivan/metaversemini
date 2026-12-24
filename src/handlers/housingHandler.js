@@ -3,7 +3,9 @@ const mongoose = require('mongoose');
 const config = require('../config');
 const dataManager = require('../dataManager');
 const User = require('../models/User');
-const { checkRateLimit } = require('../utils/securityUtils');
+const { checkRateLimit, getOwn } = require('../utils/securityUtils');
+
+const gramophonePlayingRooms = {};
 
 function registerHousingHandlers(io, socket, players) {
     // 1. EV SATIN ALMA
@@ -15,7 +17,7 @@ function registerHousingHandlers(io, socket, players) {
         let uData = dataManager.persistentData.users[uKey];
         if (!uData) return;
 
-        let price = config.HOUSE_PRICES[houseType];
+        let price = getOwn(config.HOUSE_PRICES, houseType);
         if (!price) {
             socket.emit('gameError', "Geçersiz ev tipi!");
             return;
@@ -30,7 +32,7 @@ function registerHousingHandlers(io, socket, players) {
             socket.emit('gameError', "Zaten bu tip bir eve sahipsiniz!");
             return;
         }
-        if (uData.money < price) {
+        if (!(uData.money >= price)) {
             socket.emit('gameError', `Bu ev ${price} TL! Bakiyeniz: ${uData.money} TL.`);
             return;
         }
@@ -65,17 +67,18 @@ function registerHousingHandlers(io, socket, players) {
         let uData = dataManager.persistentData.users[uKey];
         if (!uData) return;
 
-        let cost = config.FURNITURE_PRICES[itemId];
-        if (!cost) {
+        let cost = (typeof itemId === 'string' && Object.prototype.hasOwnProperty.call(config.FURNITURE_PRICES, itemId)) ? config.FURNITURE_PRICES[itemId] : null;
+        if (typeof cost !== 'number' || !Number.isFinite(cost) || cost <= 0) {
             socket.emit('gameError', "Geçersiz mobilya!");
             return;
         }
-        if (uData.money < cost) {
-            socket.emit('gameError', `Bu mobilya ${cost} TL! Bakiyeniz: ${uData.money} TL.`);
+        const curMoney = Number.isFinite(Number(uData.money)) ? Number(uData.money) : 0;
+        if (curMoney < cost) {
+            socket.emit('gameError', `Bu mobilya ${cost} TL! Bakiyeniz: ${curMoney} TL.`);
             return;
         }
 
-        uData.money -= cost;
+        uData.money = curMoney - cost;
         players[socket.id].money = uData.money;
         if (!uData.furnitureInventory) uData.furnitureInventory = [];
         uData.furnitureInventory.push(itemId);
@@ -108,8 +111,17 @@ function registerHousingHandlers(io, socket, players) {
 
         if (!uData.houses) uData.houses = {};
         let hType = parsed.houseType || (uData.house ? uData.house.type : 'standart');
+        if (!['standart', 'garden', 'pool'].includes(hType)) {
+            socket.emit('gameError', 'Geçersiz ev tipi!');
+            return;
+        }
         if (!uData.houses[hType]) {
-            uData.houses[hType] = (uData.house && uData.house.type === hType) ? uData.house : { type: hType, furniture: [] };
+            if (uData.house && uData.house.type === hType) {
+                uData.houses[hType] = uData.house;
+            } else {
+                socket.emit('gameError', 'Bu ev tipine sahip değilsiniz! Önce Emlakçıdan satın almalısınız.');
+                return;
+            }
         }
         let targetHouse = uData.houses[hType];
 
@@ -124,7 +136,7 @@ function registerHousingHandlers(io, socket, players) {
 
         let safeX = Math.max(-500, Math.min(2500, Number.isFinite(Number(data.x)) ? Math.round(Number(data.x)) : 400));
         let safeY = Math.max(-500, Math.min(2500, Number.isFinite(Number(data.y)) ? Math.round(Number(data.y)) : 300));
-        let safeRot = Number.isFinite(Number(data.rotation)) ? Math.round(Number(data.rotation)) % 4 : 0;
+        let safeRot = Number.isFinite(Number(data.rotation)) ? (((Math.round(Number(data.rotation)) % 4) + 4) % 4) : 0;
 
         targetHouse.furniture.push({
             id: String(data.itemId),
@@ -164,7 +176,7 @@ function registerHousingHandlers(io, socket, players) {
             targetHouse.furniture[index].x = safeX;
             targetHouse.furniture[index].y = safeY;
             if (data.rotation !== undefined && Number.isFinite(Number(data.rotation))) {
-                targetHouse.furniture[index].rotation = parseInt(data.rotation, 10) % 4;
+                targetHouse.furniture[index].rotation = ((Math.round(Number(data.rotation)) % 4) + 4) % 4;
             }
             uData.house = targetHouse;
             dataManager.savePersistentData();
@@ -197,7 +209,7 @@ function registerHousingHandlers(io, socket, players) {
             let newRot = (data.rotation !== undefined && Number.isFinite(Number(data.rotation))) ? (parseInt(data.rotation, 10) % 4) : ((curRot + 1) % 4);
             if (newRot < 0) newRot += 4;
             let facingList = ['front-right', 'front-left', 'back-left', 'back-right'];
-            let newFacing = (data.facing !== undefined) ? String(data.facing) : facingList[newRot];
+            let newFacing = (typeof data.facing === 'string' && /^[a-z0-9_-]{1,24}$/i.test(data.facing)) ? data.facing : facingList[newRot];
             
             curItem.rotation = newRot;
             curItem.facing = newFacing;
@@ -242,7 +254,7 @@ function registerHousingHandlers(io, socket, players) {
     // 6. EV VERİSİ SORGULAMA (KAPI KİLİDİ KONTROLLÜ)
     socket.on('getHouseData', (data) => {
         let rawTarget = typeof data === 'object' && data ? data.owner : data;
-        rawTarget = (rawTarget || players[socket.id]?.name || "").trim();
+        rawTarget = String((typeof rawTarget === 'string' && rawTarget) || players[socket.id]?.name || "").trim();
         let targetUser = dataManager.findUserKey(rawTarget) || rawTarget;
         let tData = dataManager.persistentData.users[targetUser];
         let reqType = typeof data === 'object' && data ? data.type : null;
@@ -304,9 +316,10 @@ function registerHousingHandlers(io, socket, players) {
         let uData = dataManager.persistentData.users[uKey];
         if (!uData) return;
 
-        let hType = data.type || (uData.house ? uData.house.type : 'standart');
+        let hType = typeof data.type === 'string' ? data.type : (uData.house ? uData.house.type : 'standart');
+        if (!['standart', 'garden', 'pool'].includes(hType)) return;
         if (!uData.houses) uData.houses = {};
-        let targetHouse = uData.houses[hType] || uData.house;
+        let targetHouse = uData.houses[hType] || (uData.house && uData.house.type === hType ? uData.house : null);
         if (!targetHouse) return;
 
         const allowed = ['public', 'friends', 'locked'];
@@ -324,7 +337,6 @@ function registerHousingHandlers(io, socket, players) {
     });
 
     // 6.2 GRAMOFON MÜZİK ÇALARI (SADECE EV SAHİBİ ÇALABİLİR)
-    let gramophonePlayingRooms = {};
     socket.on('toggleGramophone', () => {
         if (!players[socket.id]) return;
         let username = players[socket.id].name;
@@ -351,17 +363,24 @@ function registerHousingHandlers(io, socket, players) {
 
     // 6.1 LİMONATA STANDINDAN LİMONATA SATIN ALMA (15 TL)
     socket.on('buyLemonadeFromStand', (data) => {
-        if (!players[socket.id] || !data) return;
+        if (!players[socket.id] || !data || typeof data.owner !== 'string') return;
         if (!checkRateLimit(socket, 'buyLemonade', 3, 2000)) return;
         let buyerName = players[socket.id].name;
         let buyerKey = (dataManager.findUserKey ? dataManager.findUserKey(buyerName) : null) || buyerName;
         let buyerData = dataManager.persistentData.users[buyerKey];
         if (!buyerData) return;
 
-        let ownerName = data.owner;
+        let ownerName = data.owner.trim();
         let ownerKey = (dataManager.findUserKey ? dataManager.findUserKey(ownerName) : null) || ownerName;
-        if (!ownerKey || !dataManager.persistentData.users[ownerKey]) {
+        let ownerData = ownerKey ? dataManager.persistentData.users[ownerKey] : null;
+        if (!ownerKey || !ownerData) {
             socket.emit('gameError', "Stand sahibi bulunamadı!");
+            return;
+        }
+
+        const parsedRoom = dataManager.parseHouseRoom(players[socket.id].room);
+        if (!parsedRoom || parsedRoom.owner.toLowerCase() !== ownerKey.toLowerCase()) {
+            socket.emit('gameError', "Limonata almak için standın bulunduğu evin içinde olmalısınız!");
             return;
         }
 
@@ -371,12 +390,11 @@ function registerHousingHandlers(io, socket, players) {
         }
 
         const LEMONADE_PRICE = 15;
-        if ((buyerData.money || 0) < LEMONADE_PRICE) {
+        const buyerMoney = Number.isFinite(Number(buyerData.money)) ? Number(buyerData.money) : 0;
+        if (buyerMoney < LEMONADE_PRICE) {
             socket.emit('gameError', "Limonata satın almak için yeterli paranız yok! (15 TL gerekli)");
             return;
         }
-
-        let ownerData = dataManager.persistentData.users[ownerKey];
 
         // Alıcıdan 15 TL düş
         buyerData.money = Math.max(0, (buyerData.money || 0) - LEMONADE_PRICE);
@@ -417,7 +435,9 @@ function registerHousingHandlers(io, socket, players) {
 
     // 7. TÜM KULLANILABİLİR EVLERİ VE ARKADAŞ EVLERİNİ LİSTELEME (KONUTLAR PORTALI)
     socket.on('getAvailableHouses', async () => {
-        if (!players[socket.id]) return;
+        try {
+            if (!players[socket.id]) return;
+            if (!checkRateLimit(socket, 'getAvailableHouses', 3, 3000)) return;
         let username = players[socket.id].name;
         let uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
         let uData = dataManager.persistentData.users[uKey];
@@ -512,11 +532,14 @@ function registerHousingHandlers(io, socket, players) {
             }
         }
 
-        socket.emit('availableHousesList', {
-            houses: availableHouses,
-            hasSelfHouse: hasSelfHouse,
-            friendCount: myFriends.length
-        });
+            socket.emit('availableHousesList', {
+                houses: availableHouses,
+                hasSelfHouse: hasSelfHouse,
+                friendCount: myFriends.length
+            });
+        } catch (err) {
+            console.error('[Housing] getAvailableHouses hatası:', err);
+        }
     });
 }
 

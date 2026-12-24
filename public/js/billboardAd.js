@@ -7,12 +7,18 @@ let currentBillboardAd = {
 };
 
 // 1. Soket Dinleyicileri
+let _lastBillboardVisualKey = '';
 if (typeof socket !== 'undefined' && socket) {
     socket.on('billboardAdUpdate', (data) => {
         if (!data) return;
         currentBillboardAd = data;
-        // Reklam durumu değiştiğinde TV'lerin ve panoların anında güncellenmesi için zemin önbelleğini tazele
-        if (typeof bgCache !== 'undefined') bgCache.invalidate();
+        // Saniyelik geri sayım (secondsLeft) sırasında bgCache'i her saniye silme (~150 MB/dk bellek çalkantısı engeli)!
+        // Yalnızca reklamın ID'si veya metni gerçekten değiştiğinde önbelleği tazele.
+        const visualKey = data.activeAd ? `${data.activeAd.id || ''}|${data.activeAd.text || ''}|${data.activeAd.username || ''}` : 'NONE';
+        if (visualKey !== _lastBillboardVisualKey) {
+            _lastBillboardVisualKey = visualKey;
+            if (typeof bgCache !== 'undefined') bgCache.invalidate();
+        }
     });
 
     socket.on('billboardAdSuccess', (data) => {

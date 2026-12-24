@@ -3,13 +3,15 @@
     'use strict';
 
     class K2Fx {
-        static getPlayerMotionDynamics(pId, isMoving, facing, isLeft, now) {
+        static getPlayerMotionDynamics(pId, isMoving, facing, isLeft, now, isSitting = false) {
             if (!this.playerMotionStates) this.playerMotionStates = new Map();
             let state = this.playerMotionStates.get(pId);
             if (!state) {
                 state = {
                     weight: isMoving ? 1.0 : 0.0,
                     wasMoving: isMoving,
+                    wasSitting: !!isSitting,
+                    satAt: isSitting ? now : 0,
                     lastFacing: facing,
                     lastIsLeft: isLeft,
                     stoppedAt: 0,
@@ -20,14 +22,40 @@
                 return {
                     motionWeight: state.weight,
                     turnScaleX: 1.0,
+                    turnScaleY: 1.0,
                     turnTilt: 0.0,
                     landingCushionY: 0.0,
-                    landingSquashScaleY: 1.0
+                    landingSquashScaleY: 1.0,
+                    sitSettleY: 0.0,
+                    stateRef: state
                 };
             }
 
             const dt = Math.min(100, Math.max(1, now - state.lastTime));
             state.lastTime = now;
+
+            // 0. Banka Oturma / Kalkma Yumuşak Süspansiyonu (160ms Sit Settle Cushion)
+            const justSatDown = (!state.wasSitting && !!isSitting);
+            if (justSatDown) {
+                state.satAt = now;
+                state.turnStartTime = 0; // Banka otururken yön dönünce lastik gibi esnemesin
+                state.lastFacing = facing;
+                state.lastIsLeft = isLeft;
+            }
+            state.wasSitting = !!isSitting;
+
+            let sitSettleY = 0.0;
+            let sitSquashScaleY = 1.0;
+            if (isSitting && state.satAt) {
+                const sitElapsed = now - state.satAt;
+                const SIT_SETTLE_DURATION = 160;
+                if (sitElapsed < SIT_SETTLE_DURATION) {
+                    const t = sitElapsed / SIT_SETTLE_DURATION;
+                    // Yukarıdan yumuşakça çöker (-2.8px -> +0.8px hafif yaylanma -> 0px)
+                    sitSettleY = -2.8 * Math.pow(1 - t, 2) + Math.sin(t * Math.PI) * 0.9;
+                    sitSquashScaleY = 1.0 - Math.sin(t * Math.PI) * 0.04;
+                }
+            }
 
             // 1. Hareket Ağırlığı (Inertia Deceleration / Eylemsizlik Sönümlemesi)
             if (isMoving) {
@@ -41,11 +69,26 @@
             }
             state.wasMoving = isMoving;
 
-            // 2. 8 Yönlü Ani Yön Değişimi Yumuşatması (8-Way Turn Smoothing & Volume Anticipation)
+            // 2. 8 Yönlü Ani Yön Değişimi Yumuşatması (Adım 4: Çapraz Tuş Bırakma Debounce & Yumuşak 45° Geçiş)
+            const legacyMode = !!(typeof Karakter2Renderer !== 'undefined' && Karakter2Renderer.USE_LEGACY_WALK_MODE);
             if (state.lastIsLeft !== isLeft || state.lastFacing !== facing) {
-                state.turnStartTime = now;
-                state.turnFromFacing = state.lastFacing || facing;
-                state.turnFromIsLeft = (state.lastIsLeft !== undefined) ? state.lastIsLeft : isLeft;
+                const prevFacing = state.lastFacing || facing;
+                const prevIsLeft = (state.lastIsLeft !== undefined) ? state.lastIsLeft : isLeft;
+                const isHFlip = (prevIsLeft !== isLeft);
+                const isVFlip = (
+                    (prevFacing.includes('up') && facing.includes('down')) ||
+                    (prevFacing.includes('down') && facing.includes('up'))
+                );
+                const isMinor45 = (!isHFlip && !isVFlip);
+                const sinceLastTurn = now - (state.lastTurnTriggerAt || 0);
+
+                // Yeni sistemde: 45° çapraz geçişlerde (W+D -> W gibi) 60ms içindeki anlık tuş titremesini yut!
+                if (legacyMode || !isMinor45 || sinceLastTurn > 60) {
+                    state.turnStartTime = now;
+                    state.lastTurnTriggerAt = now;
+                    state.turnFromFacing = prevFacing;
+                    state.turnFromIsLeft = prevIsLeft;
+                }
                 state.lastIsLeft = isLeft;
                 state.lastFacing = facing;
             }
@@ -54,7 +97,7 @@
             let turnScaleY = 1.0;
             let turnTilt = 0.0;
             const turnElapsed = now - (state.turnStartTime || 0);
-            const TURN_DURATION = 130; // 130ms mikro-dönüş elastikiyeti
+            const TURN_DURATION = legacyMode ? 130 : 115;
 
             if (turnElapsed < TURN_DURATION) {
                 const t = turnElapsed / TURN_DURATION;
@@ -69,19 +112,19 @@
 
                 if (isHorizontalFlip) {
                     // Yatay 180° Dönüş (A <-> D, Sol <-> Sağ)
-                    turnScaleX = 1.0 - (squash * 0.14); // %14 yatay esneme
-                    turnScaleY = 1.0 + (squash * 0.05); // Hacim koruma (squash & stretch)
-                    turnTilt = (isLeft ? -1 : 1) * (squash * 0.022); // ~1.25° dönüş ataleti
+                    turnScaleX = 1.0 - (squash * (legacyMode ? 0.14 : 0.11));
+                    turnScaleY = 1.0 + (squash * (legacyMode ? 0.05 : 0.04));
+                    turnTilt = (isLeft ? -1 : 1) * (squash * (legacyMode ? 0.022 : 0.018));
                 } else if (isVerticalFlip) {
                     // Dikey 180° Dönüş (W <-> S, Yukarı <-> Aşağı)
-                    turnScaleY = 1.0 - (squash * 0.09); // %9 dikey esneme
-                    turnScaleX = 1.0 + (squash * 0.05); // Hacim koruma
-                    turnTilt = (isLeft ? -1 : 1) * (squash * 0.012);
+                    turnScaleY = 1.0 - (squash * (legacyMode ? 0.09 : 0.07));
+                    turnScaleX = 1.0 + (squash * (legacyMode ? 0.05 : 0.035));
+                    turnTilt = (isLeft ? -1 : 1) * (squash * (legacyMode ? 0.012 : 0.009));
                 } else {
-                    // 45° Çapraz Geçişler (W -> W+D, S -> S+A vb.)
-                    turnScaleX = 1.0 - (squash * 0.08); // %8 dengeli toparlanma
-                    turnScaleY = 1.0 - (squash * 0.05);
-                    turnTilt = (isLeft ? -1 : 1) * (squash * 0.015);
+                    // 45° Çapraz Geçişler (W -> W+D, S -> S+A vb.) — Yeni sistemde lastik titremesi yerine ipeksi %3.2 geçiş!
+                    turnScaleX = 1.0 - (squash * (legacyMode ? 0.08 : 0.032));
+                    turnScaleY = 1.0 - (squash * (legacyMode ? 0.05 : 0.018));
+                    turnTilt = (isLeft ? -1 : 1) * (squash * (legacyMode ? 0.015 : 0.006));
                 }
             }
 
@@ -105,11 +148,12 @@
 
             return {
                 motionWeight: state.weight,
-                turnScaleX,
-                turnScaleY,
-                turnTilt,
-                landingCushionY,
-                landingSquashScaleY,
+                turnScaleX: isSitting ? 1.0 : turnScaleX,
+                turnScaleY: isSitting ? 1.0 : turnScaleY,
+                turnTilt: isSitting ? 0.0 : turnTilt,
+                landingCushionY: isSitting ? sitSettleY : landingCushionY,
+                landingSquashScaleY: isSitting ? sitSquashScaleY : landingSquashScaleY,
+                sitSettleY,
                 stateRef: state
             };
         }
@@ -153,7 +197,19 @@
                 if (!onPier) return 'sand';
             }
 
-            // 4. Çimenlik Park / Bahçe Kontrolü
+            // 4. Yeni Meydan 1 Taş Parke & Park Çimi Algılaması (Adım 4)
+            if (currentRoom === 'meydan_neon') {
+                const fy = y + 21;
+                const dx = (x - 500) / 620;
+                const dy = (fy + 10) / 310;
+                const u = (dx + dy) * 0.5;
+                const v = (dy - dx) * 0.5;
+                const onStonePlaza = (u >= 0.22 && u <= 1.00 && v >= 0.22 && v <= 1.00 && !(u > 0.91 && v > 0.91));
+                const onBridge = (u >= 0.46 && u <= 0.66 && v >= 1.00) || (v >= 0.46 && v <= 0.66 && u >= 1.00);
+                return (onStonePlaza || onBridge) ? 'stone' : 'grass';
+            }
+
+            // 5. Çimenlik Park / Bahçe Kontrolü
             if (currentRoom === 'bahce' || currentRoom === 'park' || currentRoom === 'orman' || currentRoom === 'ciftlik' || currentRoom === 'villa_bahce') {
                 return 'grass';
             }
@@ -267,6 +323,24 @@
                         startTime: now
                     });
                 }
+            } else if (surface === 'stone' && !(typeof Karakter2Renderer !== 'undefined' && Karakter2Renderer.USE_LEGACY_WALK_MODE)) {
+                // YENİ MEYDAN 1 TAŞ PARKE: Sıcak kumtaşı tozu (koşuda belirgin, yürüyüşte hafif parke dokunuşu)
+                const count = isSprinting ? 2 : 1;
+                for (let i = 0; i < count; i++) {
+                    this.footstepParticles.push({
+                        type: 'dust_puff',
+                        x: footX - dirX * (isSprinting ? 2.4 : 1.4) + (Math.random() - 0.5) * 1.6,
+                        y: footY - 1.2,
+                        vx: -dirX * (isSprinting ? 0.55 : 0.25) + (Math.random() - 0.5) * 0.35,
+                        vy: -0.18 - Math.random() * 0.2,
+                        radius: isSprinting ? 2.1 : 1.3,
+                        maxRadius: isSprinting ? 5.2 : 3.0,
+                        alpha: isSprinting ? 0.54 : 0.28,
+                        colorPrefix: 'rgba(226, 206, 174, ',
+                        duration: isSprinting ? 320 : 220,
+                        startTime: now
+                    });
+                }
             } else {
                 // SERT ZEMİN / ASFALT: Sadece Shift ile koşulduğunda anime adım tozu (Dust Puffs)
                 if (isSprinting) {
@@ -357,13 +431,14 @@
                     p.x += p.vx;
                     p.y += p.vy;
                     const r = p.radius + (p.maxRadius - p.radius) * Math.sin(t * (Math.PI / 2));
+                    const colPrefix = p.colorPrefix || 'rgba(203, 213, 225, ';
 
-                    ctx.fillStyle = `rgba(203, 213, 225, ${(currentAlpha * 0.7).toFixed(3)})`;
+                    ctx.fillStyle = `${colPrefix}${(currentAlpha * 0.72).toFixed(3)})`;
                     ctx.beginPath();
                     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
                     ctx.fill();
 
-                    ctx.fillStyle = `rgba(248, 250, 252, ${(currentAlpha * 0.9).toFixed(3)})`;
+                    ctx.fillStyle = `rgba(255, 251, 240, ${(currentAlpha * 0.85).toFixed(3)})`;
                     ctx.beginPath();
                     ctx.arc(p.x, p.y - 0.5, Math.max(0.5, r * 0.55), 0, Math.PI * 2);
                     ctx.fill();
@@ -374,8 +449,22 @@
         }
 
 
-        static drawGroundShadow(ctx, isMoving, bounceY, cushionY = 0) {
+        static drawGroundShadow(ctx, isMoving, bounceY, cushionY = 0, isSitting = false, effFacing = 'down') {
             ctx.save();
+            if (isSitting) {
+                // Otururken bank tahtasını boğmayan kompakt ayak/minder temas gölgesi
+                ctx.fillStyle = "rgba(15, 23, 42, 0.24)";
+                let sx = 0, sy = 20.6, rx = 9.2, ry = 3.0;
+                if (effFacing === 'down-right') { sx = 3.2; sy = 20.8; rx = 9.2; ry = 3.0; }
+                else if (effFacing === 'right') { sx = 6.2; sy = 20.8; rx = 7.6; ry = 2.6; }
+                else if (effFacing === 'up-right') { sx = 2.6; sy = 17.8; rx = 8.4; ry = 2.6; }
+                else if (effFacing === 'up') { sx = 0; sy = 18.6; rx = 8.5; ry = 2.6; }
+                ctx.beginPath();
+                ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+                return;
+            }
             ctx.fillStyle = "rgba(15, 23, 42, 0.32)";
             const scale = isMoving ? (1.0 - Math.min(0.18, bounceY * 0.08)) : (1.0 + cushionY * 0.06);
             ctx.beginPath();

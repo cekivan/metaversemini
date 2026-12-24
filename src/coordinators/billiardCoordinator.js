@@ -165,12 +165,13 @@ function handleBilliardVoteRematch(game, pid, vote, io, players) {
                     let uKey = dataManager.findUserKey(uName) || uName;
                     let uData = dataManager.persistentData.users[uKey];
                     if (uData) {
-                        uData.money = Math.max(0, (uData.money || 0) - bet);
+                        const curM = Number.isFinite(Number(uData.money)) ? Number(uData.money) : 0;
+                        uData.money = Math.max(0, curM - bet);
                         players[p].money = uData.money;
                         io.to(p).emit('moneyUpdate', players[p].money);
+                        newPot += bet;
                     }
                 }
-                newPot += bet;
             });
             dataManager.savePersistentData();
             game.pot = newPot;
@@ -264,7 +265,9 @@ function startBilliardPhysicsLoop(io, players = {}) {
                             dataManager.persistentData.leaderboard.billiard[wName] = (dataManager.persistentData.leaderboard.billiard[wName] || 0) + 1;
                         }
                         if (isHuman && dataManager.persistentData.users[wName]) {
-                            dataManager.persistentData.users[wName].money = (dataManager.persistentData.users[wName].money || 100) + winPrize;
+                            const curM = Number.isFinite(Number(dataManager.persistentData.users[wName].money)) ? Number(dataManager.persistentData.users[wName].money) : 0;
+                            dataManager.persistentData.users[wName].money = curM + winPrize;
+                            if (players && players[game.winner]) players[game.winner].money = dataManager.persistentData.users[wName].money;
                             io.to(game.winner).emit('moneyUpdate', dataManager.persistentData.users[wName].money);
                         }
                         dataManager.savePersistentData();

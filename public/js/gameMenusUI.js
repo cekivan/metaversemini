@@ -118,12 +118,22 @@
         });
     }
 
+    async function _emitReconnectSafe(tableId) {
+        if (!tableId || !socket) return;
+        // Önce oyun client scriptlerini yükle; oyuncu bulunduğu mekânda kalır, oyun penceresi orada açılır
+        if (window.LazyLoader && typeof window.LazyLoader.loadForRoom === 'function') {
+            await window.LazyLoader.loadForRoom('kafe');
+        }
+        socket.emit('acceptReconnect', tableId);
+    }
+
     function confirmReconnect() {
         let modal = document.getElementById('reconnectPromptModal');
         if (modal) modal.style.display = 'none';
         if (pendingReconnectTableId && socket) {
-            socket.emit('acceptReconnect', pendingReconnectTableId);
+            const tid = pendingReconnectTableId;
             pendingReconnectTableId = null;
+            _emitReconnectSafe(tid);
         }
     }
 
@@ -137,12 +147,13 @@
     }
 
     function handleAcceptReconnect() {
-        if (pendingReconnectTableId && socket) {
-            socket.emit('acceptReconnect', pendingReconnectTableId);
-            pendingReconnectTableId = null;
-        }
         const modal = document.getElementById('reconnectModal');
         if (modal) modal.style.display = 'none';
+        if (pendingReconnectTableId && socket) {
+            const tid = pendingReconnectTableId;
+            pendingReconnectTableId = null;
+            _emitReconnectSafe(tid);
+        }
     }
 
     function handleDeclineReconnect() {

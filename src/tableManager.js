@@ -1,5 +1,6 @@
 // src/tableManager.js - Masa, Lobi ve Bot Koltuğu Yönetim Modülü
 const config = require('./config');
+const dataManager = require('./dataManager');
 
 const baseTableConfigs = JSON.parse(JSON.stringify(config.BASE_TABLE_CONFIGS));
 const tables = JSON.parse(JSON.stringify(config.DEFAULT_TABLES));
@@ -23,8 +24,10 @@ function getTables() {
     return tables;
 }
 
+const hasOwn = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
+
 function getTable(tableId) {
-    return tables[tableId] || null;
+    return hasOwn(tables, tableId) ? tables[tableId] : null;
 }
 
 function getBaseTableConfigs() {
@@ -32,7 +35,7 @@ function getBaseTableConfigs() {
 }
 
 function getTableOptionsList(baseType, activeGames = {}, players = {}) {
-    if (!baseTableConfigs[baseType]) return null;
+    if (!hasOwn(baseTableConfigs, baseType)) return null;
 
     let tableList = [];
     for (let tid in tables) {
@@ -119,19 +122,23 @@ function getGameCategory(baseType) {
 }
 
 function createNewTable(payload, activeGames = {}, creator = {}) {
-    if (!payload || !payload.baseType || !baseTableConfigs[payload.baseType]) {
+    if (!payload || !hasOwn(baseTableConfigs, payload.baseType)) {
         return { success: false, message: "Geçersiz oyun türü!" };
     }
 
     let baseType = payload.baseType;
     let baseConf = baseTableConfigs[baseType];
-    let customName = (payload.name || "").trim();
-    let bet = parseInt(payload.bet) || 0;
+    let customName = dataManager.sanitizeString(typeof payload.name === 'string' ? payload.name.trim() : "", 28, true);
+    let bet = parseInt(payload.bet, 10) || 0;
     if (bet < 0) bet = 0;
     if (bet > 5000) bet = 5000;
 
-    let mode = payload.mode;
-    let deckMode = payload.deckMode || payload.mode;
+    // Yalnızca bilinen mod değerleri kabul edilir; tanınmayan değer yok sayılıp varsayılan kullanılır
+    const pick = (value, allowed) => (allowed.includes(value) ? value : null);
+    const isOkeyTable = baseType === 'okey101' || baseType === 'okey101_tekli';
+    const isDeckTable = baseType === 'dost_kazigi' || baseType === 'dost_kazigi_3p';
+    let mode = pick(payload.mode, isOkeyTable ? ['esli', 'tekli'] : (isDeckTable ? ['tek_deste', 'cift_deste'] : []));
+    let deckMode = isDeckTable ? (pick(payload.deckMode, ['tek_deste', 'cift_deste']) || mode) : null;
     if (!mode) {
         mode = (baseType === 'okey101_tekli') ? 'tekli' : (baseType === 'okey101' ? 'esli' : ((baseType === 'dost_kazigi' || baseType === 'dost_kazigi_3p') ? 'tek_deste' : null));
     }
@@ -168,12 +175,12 @@ function createNewTable(payload, activeGames = {}, creator = {}) {
         }
     }
 
-    let uniqueId = `${baseType}_${Date.now()}`;
+    let uniqueId = `${baseType}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     let tableName = customName !== "" 
         ? `${customName} (${baseConf.name})` 
         : `${baseConf.name} #${Object.keys(tables).filter(k => tables[k].baseType === baseType).length + 1}`;
 
-    let timeMode = payload.timeMode || (baseType === 'chess' ? '10m' : null);
+    let timeMode = baseType === 'chess' ? (pick(payload.timeMode, ['10m', 'untimed']) || '10m') : null;
 
     tables[uniqueId] = {
         id: uniqueId,
@@ -246,7 +253,7 @@ function resetCreatorLimit(userId, baseType = null) {
 }
 
 function addBotToTable(tableId, activeGames = {}, players = {}) {
-    let table = tables[tableId];
+    let table = getTable(tableId);
     if (!table) {
         for (let tid in tables) {
             let cand = tables[tid];
@@ -260,6 +267,10 @@ function addBotToTable(tableId, activeGames = {}, players = {}) {
     if (!table) return { success: false, message: "Masa bulunamadı!" };
     if (activeGames[tableId]) return { success: false, message: "Bu masada oyun zaten başlamış!" };
     if (table.players.length >= table.min) return { success: false, message: "Masa zaten dolu!" };
+    // Son koltuğu bot dolduracaksa masada en az bir insan olmalı (kimsesiz bot oyunu başlamasın)
+    if (table.players.length + 1 >= table.min && !table.players.some(pid => !pid.startsWith('bot_'))) {
+        return { success: false, message: "Son koltuk size ayrıldı: önce masaya oturun, oyun hemen başlasın!" };
+    }
 
     // --- BAHİSLİ MASALARA OYUN BAŞINDA BOT ENGELİ ---
     // Bahisli masalara bot eklenerek haksız kazanç sağlanması önlenir. Botlar yalnızca ücretsiz oyunlara eklenebilir.

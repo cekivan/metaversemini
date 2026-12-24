@@ -105,6 +105,7 @@ const UserSchema = new mongoose.Schema({
         freezesUsed: { type: Number, default: 0 },
         totalClaims: { type: Number, default: 0 }
     },
+    onboardingClaimed: { type: Boolean, default: false },
     teaExpiresAt: { type: Number, default: null },
     horseExpiresAt: { type: Number, default: null },
     horseModel: { type: String, default: 'royal_sprite' },

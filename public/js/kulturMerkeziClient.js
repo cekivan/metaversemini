@@ -417,18 +417,19 @@
             return;
         }
 
+        const escK = (s) => (typeof window.escapeHtml === 'function') ? window.escapeHtml(s) : String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         list.innerHTML = clientKulturState.reservations.map(res => `
             <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(30,41,59,0.7); border:1.5px solid rgba(56,189,248,0.25); border-radius:12px; padding:10px 14px;">
                 <div>
-                    <div style="font-size:14px; font-weight:800; color:#ffffff;">${res.title}</div>
+                    <div style="font-size:14px; font-weight:800; color:#ffffff;">${escK(res.title)}</div>
                     <div style="font-size:11px; color:#94a3b8; display:flex; gap:8px; margin-top:2px;">
-                        <span>Sanatçı: <b style="color:#fde047;">${res.hostUsername}</b></span>
-                        <span>Saat: <b>${res.timeStr}</b></span>
-                        <span>Satılan: <b style="color:#34d399;">${res.ticketsSold} Bilet</b></span>
+                        <span>Sanatçı: <b style="color:#fde047;">${escK(res.hostUsername)}</b></span>
+                        <span>Saat: <b>${escK(res.timeStr)}</b></span>
+                        <span>Satılan: <b style="color:#34d399;">${Number(res.ticketsSold) || 0} Bilet</b></span>
                     </div>
                 </div>
-                <button type="button" onclick="buyShowTicket('${res.id}')" style="background:linear-gradient(135deg, #0284c7, #0369a1); border:none; border-radius:8px; color:white; font-weight:800; font-size:12px; padding:8px 14px; cursor:pointer; box-shadow:0 2px 6px rgba(2,132,199,0.4);">
-                    🎟️ Bilet Al (${res.ticketPrice} TL)
+                <button type="button" onclick="buyShowTicket('${escK(res.id)}')" style="background:linear-gradient(135deg, #0284c7, #0369a1); border:none; border-radius:8px; color:white; font-weight:800; font-size:12px; padding:8px 14px; cursor:pointer; box-shadow:0 2px 6px rgba(2,132,199,0.4);">
+                    🎟️ Bilet Al (${Number(res.ticketPrice) || 0} TL)
                 </button>
             </div>
         `).join('');
@@ -443,17 +444,18 @@
             return;
         }
 
+        const escK = (s) => (typeof window.escapeHtml === 'function') ? window.escapeHtml(s) : String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         list.innerHTML = clientKulturState.reservations.map(res => `
             <div style="background:linear-gradient(135deg, #1e293b, #0f172a); border:1.5px solid #38bdf8; border-radius:12px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center;">
                 <div>
-                    <div style="font-size:15px; font-weight:900; color:#fde047;">🎭 ${res.title}</div>
+                    <div style="font-size:15px; font-weight:900; color:#fde047;">🎭 ${escK(res.title)}</div>
                     <div style="font-size:11.5px; color:#cbd5e1; margin-top:3px;">
-                        Sanatçı: <b>${res.hostUsername}</b> • Gösteri Saati: <span style="color:#38bdf8; font-weight:800;">${res.timeStr}</span>
+                        Sanatçı: <b>${escK(res.hostUsername)}</b> • Gösteri Saati: <span style="color:#38bdf8; font-weight:800;">${escK(res.timeStr)}</span>
                     </div>
                 </div>
                 <div style="text-align:right;">
-                    <div style="font-size:14px; font-weight:900; color:#34d399;">${res.ticketPrice} TL</div>
-                    <button type="button" onclick="buyShowTicket('${res.id}'); closeKulturBillboardModal();" style="background:#38bdf8; color:black; font-weight:800; font-size:11px; padding:4px 10px; border:none; border-radius:6px; cursor:pointer; margin-top:4px;">Bilet Al</button>
+                    <div style="font-size:14px; font-weight:900; color:#34d399;">${Number(res.ticketPrice) || 0} TL</div>
+                    <button type="button" onclick="buyShowTicket('${escK(res.id)}'); closeKulturBillboardModal();" style="background:#38bdf8; color:black; font-weight:800; font-size:11px; padding:4px 10px; border:none; border-radius:6px; cursor:pointer; margin-top:4px;">Bilet Al</button>
                 </div>
             </div>
         `).join('');

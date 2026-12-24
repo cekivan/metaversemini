@@ -53,13 +53,16 @@ function switchAdminTab(tab) {
     const uSec = document.getElementById('adminTabUsersSection');
     const aSec = document.getElementById('adminTabAnnounceSection');
     const sSec = document.getElementById('adminTabSanctionsSection');
+    const rSec = document.getElementById('adminTabReportsSection');
     const uBtn = document.getElementById('adminTabUsersBtn');
     const aBtn = document.getElementById('adminTabAnnounceBtn');
     const sBtn = document.getElementById('adminTabSanctionsBtn');
+    const rBtn = document.getElementById('adminTabReportsBtn');
 
     if (uSec) uSec.style.display = (tab === 'users') ? 'block' : 'none';
     if (aSec) aSec.style.display = (tab === 'announce') ? 'block' : 'none';
     if (sSec) sSec.style.display = (tab === 'sanctions') ? 'block' : 'none';
+    if (rSec) rSec.style.display = (tab === 'reports') ? 'block' : 'none';
 
     if (uBtn) {
         uBtn.style.background = (tab === 'users') ? 'linear-gradient(135deg, #ef4444, #dc2626)' : 'rgba(30, 41, 59, 0.8)';
@@ -73,12 +76,127 @@ function switchAdminTab(tab) {
         sBtn.style.background = (tab === 'sanctions') ? 'linear-gradient(135deg, #ef4444, #991b1b)' : 'rgba(30, 41, 59, 0.8)';
         sBtn.style.color = (tab === 'sanctions') ? 'white' : '#cbd5e1';
     }
+    if (rBtn) {
+        rBtn.style.background = (tab === 'reports') ? 'linear-gradient(135deg, #f97316, #ea580c)' : 'rgba(30, 41, 59, 0.8)';
+        rBtn.style.color = (tab === 'reports') ? 'white' : '#cbd5e1';
+    }
 
     if (tab === 'sanctions') {
         refreshAdminSanctions();
+    } else if (tab === 'reports') {
+        refreshAdminReports();
     } else if (tab === 'users') {
         if (window.socket) window.socket.emit('adminGetUsers');
     }
+}
+
+function escapeAdminHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    }[ch]));
+}
+
+function refreshAdminReports() {
+    const container = document.getElementById('adminReportsListContainer');
+    if (container) {
+        container.innerHTML = '<div style="text-align:center; color:#94a3b8; padding:20px;">Şikayetler yükleniyor...</div>';
+    }
+    if (window.socket) {
+        window.socket.emit('adminGetReports');
+    }
+}
+
+function renderAdminReports(reports) {
+    const container = document.getElementById('adminReportsListContainer');
+    if (!container) return;
+
+    if (!Array.isArray(reports) || reports.length === 0) {
+        container.innerHTML = '<div style="text-align:center; color:#94a3b8; padding:24px;">Henüz kayıtlı bir oyuncu şikayeti yok.</div>';
+        return;
+    }
+
+    container.innerHTML = reports.map((r) => {
+        const timeStr = r.createdAt ? new Date(r.createdAt).toLocaleString('tr-TR', {
+            day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+        }) : '';
+        const target = escapeAdminHtml(r.target || 'Bilinmiyor');
+        const reporter = escapeAdminHtml(r.reporter || 'Bilinmiyor');
+        const room = escapeAdminHtml(r.room || '-');
+        const reason = escapeAdminHtml(r.reason || 'Belirtilmedi');
+
+        return `
+            <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(249, 115, 22, 0.35); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <div style="font-weight: 800; color: #fdba74; font-size: 13px;">
+                        🚩 Şikayet Edilen: <span style="color: #ffffff;">${target}</span>
+                    </div>
+                    <div style="font-size: 11px; color: #94a3b8;">
+                        📍 ${room} • 🕒 ${escapeAdminHtml(timeStr)}
+                    </div>
+                </div>
+                <div style="font-size: 12px; color: #e2e8f0; background: rgba(30, 41, 59, 0.7); padding: 8px 10px; border-radius: 6px; border-left: 3px solid #f97316;">
+                    ${reason}
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #94a3b8;">
+                    <span>👤 Bildiren: <strong style="color: #cbd5e1;">${reporter}</strong></span>
+                    <button onclick="switchAdminTab('users')" style="background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px; cursor: pointer;">
+                        Oyuncular Sekmesine Git
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+let adminReportBannerTimer = null;
+function showAdminReportBanner(report) {
+    if (!window.currentUserIsAdmin && !window.currentUserIsMod) return;
+    if (!report) return;
+
+    let banner = document.getElementById('adminLiveReportToast');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'adminLiveReportToast';
+        banner.style.cssText = 'position:fixed; top:18px; right:18px; z-index:99999; max-width:340px; background:linear-gradient(135deg, rgba(15,23,42,0.96), rgba(30,41,59,0.96)); color:#f8fafc; border:1px solid #f97316; border-left:4px solid #ef4444; border-radius:12px; padding:12px 14px; box-shadow:0 12px 30px rgba(0,0,0,0.45); cursor:pointer; font-family:inherit; transition:opacity 0.25s ease, transform 0.25s ease;';
+        banner.onclick = () => {
+            banner.style.display = 'none';
+            if (typeof openAdminPanel === 'function') {
+                openAdminPanel();
+                switchAdminTab('reports');
+            }
+        };
+        document.body.appendChild(banner);
+    }
+
+    const target = escapeAdminHtml(report.target || 'Oyuncu');
+    const reporter = escapeAdminHtml(report.reporter || 'Bilinmiyor');
+    const reason = escapeAdminHtml(report.reason || '');
+    banner.innerHTML = `
+        <div style="font-weight:800; font-size:13px; color:#fdba74; margin-bottom:3px;">🚩 Yeni Şikayet Geldi!</div>
+        <div style="font-size:12px; color:#f1f5f9;"><strong>${target}</strong> (${reporter} bildirdi)</div>
+        <div style="font-size:11px; color:#cbd5e1; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${reason}</div>
+        <div style="font-size:10px; color:#94a3b8; margin-top:4px;">İncelemek için tıkla</div>
+    `;
+    banner.style.display = 'block';
+    banner.style.opacity = '1';
+
+    if (window.playSound) {
+        window.playSound('notification');
+    }
+
+    if (adminReportBannerTimer) clearTimeout(adminReportBannerTimer);
+    adminReportBannerTimer = setTimeout(() => {
+        if (banner) {
+            banner.style.opacity = '0';
+            setTimeout(() => {
+                if (banner) banner.style.display = 'none';
+            }, 250);
+        }
+    }, 4500);
 }
 
 function filterAdminUsers() {
@@ -103,16 +221,22 @@ function renderAdminUsers(users) {
     let viewerIsAdmin = !!window.currentUserIsAdmin;
     let viewerIsMod = !!(window.currentUserIsMod && !viewerIsAdmin);
 
+    // Ban/susturma pencerelerindeki ön kontrol için son listedeki rolleri sakla (asıl kontrol sunucuda)
+    adminRoleByName = {};
+    users.forEach(u => { if (u && u.username) adminRoleByName[u.username.toLowerCase()] = u.role || 'user'; });
+
     container.innerHTML = users.map(user => {
         let isMe = (user.username.toLowerCase() === (window.myUsername || '').toLowerCase());
-        let isUserAdminAccount = (user.isAdmin || ['yasin', 'maltoroz', 'elyesa'].includes(user.username.toLowerCase()));
-        let isUserModAccount = !isUserAdminAccount && (user.isMod || user.role === 'mod' || user.role === 'moderator');
+        let isUserAdminAccount = user.role === 'admin';
+        let isUserModAccount = user.role === 'mod';
 
         let statusBadge = user.isOnline
             ? `<span style="font-size:11px; background:rgba(34,197,94,0.2); color:#4ade80; border:1px solid #22c55e; padding:1px 6px; border-radius:4px; font-weight:700;">🟢 Çevrimiçi</span>`
             : `<span style="font-size:11px; background:rgba(148,163,184,0.2); color:#94a3b8; border:1px solid #64748b; padding:1px 6px; border-radius:4px;">⚪ Çevrimdışı</span>`;
 
-        let locBadge = user.location || "Sokak (Açık Alan)";
+        let safeUsername = escapeAdminHtml(user.username || '');
+        let safeJsUsername = String(user.username || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[<>"`]/g, '');
+        let locBadge = escapeAdminHtml(user.location || "Sokak (Açık Alan)");
         let muteBadge = user.isMuted
             ? `<span style="font-size:11px; background:rgba(234,179,8,0.2); color:#facc15; border:1px solid #eab308; padding:1px 6px; border-radius:4px; font-weight:700;">🔇 Susturuldu (${user.muteMinutesRemaining} dk)</span>`
             : '';
@@ -138,7 +262,7 @@ function renderAdminUsers(users) {
             <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
                 <div style="min-width: 220px;">
                     <div style="font-weight: 800; font-size: 15px; color: #f8fafc; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <span>${user.username}</span>
+                        <span>${safeUsername}</span>
                         ${roleBadge}
                         ${isMe ? '<span style="font-size:10px; background:#3b82f6; color:white; font-weight:800; padding:1px 6px; border-radius:4px;">SEN</span>' : ''}
                         ${statusBadge}
@@ -161,25 +285,25 @@ function renderAdminUsers(users) {
                 <!-- ADMIN/MOD HIZLI EYLEMLER (IŞINLAN, ÇEK, SUSTUR, BANLA) -->
                 ${!isMe ? `
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                    <button onclick="adminTeleportTo('${user.username}')" style="padding: 6px 10px; background: linear-gradient(135deg, #0284c7, #0369a1); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 11px; box-shadow:0 2px 5px rgba(2,132,199,0.3);" title="Oyuncunun yanına git">
+                    <button onclick="adminTeleportTo('${safeJsUsername}')" style="padding: 6px 10px; background: linear-gradient(135deg, #0284c7, #0369a1); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 11px; box-shadow:0 2px 5px rgba(2,132,199,0.3);" title="Oyuncunun yanına git">
                         🚀 Yanına Git
                     </button>
                     ${canSummon ? `
-                    <button onclick="adminSummon('${user.username}')" style="padding: 6px 10px; background: linear-gradient(135deg, #7c3aed, #6d28d9); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 11px; box-shadow:0 2px 5px rgba(124,58,237,0.3);" title="Oyuncuyu kendi yanına çek">
+                    <button onclick="adminSummon('${safeJsUsername}')" style="padding: 6px 10px; background: linear-gradient(135deg, #7c3aed, #6d28d9); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 11px; box-shadow:0 2px 5px rgba(124,58,237,0.3);" title="Oyuncuyu kendi yanına çek">
                         🧲 Yanıma Çek
                     </button>
                     ` : ''}
                     ${canMuteOrBan ? `
                         ${user.isMuted ? `
-                        <button onclick="adminUnmuteUser('${user.username}')" style="padding: 6px 10px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 11px;" title="Susturmayı kaldır">
+                        <button onclick="adminUnmuteUser('${safeJsUsername}')" style="padding: 6px 10px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 11px;" title="Susturmayı kaldır">
                             🔊 Susturmayı Aç
                         </button>
                         ` : `
-                        <button onclick="openMutePromptModal('${user.username}')" style="padding: 6px 10px; background: linear-gradient(135deg, #eab308, #ca8a04); color: #0f172a; border: none; border-radius: 6px; cursor: pointer; font-weight: 800; font-size: 11px;" title="Süreli sustur">
+                        <button onclick="openMutePromptModal('${safeJsUsername}')" style="padding: 6px 10px; background: linear-gradient(135deg, #eab308, #ca8a04); color: #0f172a; border: none; border-radius: 6px; cursor: pointer; font-weight: 800; font-size: 11px;" title="Süreli sustur">
                             🔇 Sustur
                         </button>
                         `}
-                        <button onclick="openBanPromptModal('${user.username}')" style="padding: 6px 10px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 800; font-size: 11px;" title="Süreli banla">
+                        <button onclick="openBanPromptModal('${safeJsUsername}')" style="padding: 6px 10px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 800; font-size: 11px;" title="Süreli banla">
                             ⛔ Banla
                         </button>
                     ` : (isUserAdminAccount && viewerIsMod ? `
@@ -193,11 +317,11 @@ function renderAdminUsers(users) {
             <div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; border-top:1px dashed rgba(255,255,255,0.08); padding-top:8px;">
                 ${canModifyMoney ? `
                 <span style="font-size:11px; color:#94a3b8; font-weight:bold;">Para İşlemi:</span>
-                <input type="number" id="adminInput_${user.username}" placeholder="Miktar" value="100" style="width: 75px; padding: 5px 8px; background: rgba(15,23,42,0.85); border: 1px solid #475569; border-radius: 6px; color: white; font-weight: bold; font-size: 12px; text-align: center; outline:none;">
-                <button onclick="adminModifyUser('${user.username}', 'add')" style="padding: 5px 10px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 11px;">+ Ekle</button>
-                <button onclick="adminModifyUser('${user.username}', 'set')" style="padding: 5px 10px; background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 11px;">= Belirle</button>
-                <button onclick="adminQuickAdd('${user.username}', 250)" style="padding: 5px 8px; background: rgba(245,158,11,0.15); border: 1px solid #f59e0b; color: #facc15; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 10px;">+250</button>
-                <button onclick="adminQuickAdd('${user.username}', 1000)" style="padding: 5px 8px; background: rgba(245,158,11,0.15); border: 1px solid #f59e0b; color: #facc15; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 10px;">+1000</button>
+                <input type="number" id="adminInput_${safeUsername}" placeholder="Miktar" value="100" style="width: 75px; padding: 5px 8px; background: rgba(15,23,42,0.85); border: 1px solid #475569; border-radius: 6px; color: white; font-weight: bold; font-size: 12px; text-align: center; outline:none;">
+                <button onclick="adminModifyUser('${safeJsUsername}', 'add')" style="padding: 5px 10px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 11px;">+ Ekle</button>
+                <button onclick="adminModifyUser('${safeJsUsername}', 'set')" style="padding: 5px 10px; background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 11px;">= Belirle</button>
+                <button onclick="adminQuickAdd('${safeJsUsername}', 250)" style="padding: 5px 8px; background: rgba(245,158,11,0.15); border: 1px solid #f59e0b; color: #facc15; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 10px;">+250</button>
+                <button onclick="adminQuickAdd('${safeJsUsername}', 1000)" style="padding: 5px 8px; background: rgba(245,158,11,0.15); border: 1px solid #f59e0b; color: #facc15; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 10px;">+1000</button>
                 ` : `
                 <span style="font-size:11px; color:#94a3b8; font-style:italic;">Admin bakiyesi moderatör tarafından düzenlenemez.</span>
                 `}
@@ -233,9 +357,11 @@ function adminSummon(targetUsername) {
 }
 
 // Admin Mute Handlers
+let adminRoleByName = {};
+
 function openMutePromptModal(username) {
     if (window.currentUserIsMod && !window.currentUserIsAdmin) {
-        if (['yasin', 'maltoroz'].includes((username || '').toLowerCase())) {
+        if (adminRoleByName[(username || '').toLowerCase()] === 'admin') {
             alert("Adminler susturulamaz! Adminin görev yetkisi daha yüksektir.");
             return;
         }
@@ -284,7 +410,7 @@ function adminUnmuteUser(targetUsername) {
 // Admin Ban Handlers
 function openBanPromptModal(username) {
     if (window.currentUserIsMod && !window.currentUserIsAdmin) {
-        if (['yasin', 'maltoroz'].includes((username || '').toLowerCase())) {
+        if (adminRoleByName[(username || '').toLowerCase()] === 'admin') {
             alert("Adminler banlanamaz! Adminin görev yetkisi daha yüksektir.");
             return;
         }
@@ -345,6 +471,8 @@ function renderAdminSanctions(list) {
     }
 
     container.innerHTML = list.map(item => {
+        const safeItemName = escapeAdminHtml(item.username || '');
+        const safeJsItemName = String(item.username || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[<>"`]/g, '');
         let banBadge = item.isBanned
             ? `<span style="font-size:11px; background:rgba(239,68,68,0.2); color:#ef4444; border:1px solid #ef4444; padding:2px 8px; border-radius:6px; font-weight:800;">⛔ BANLI (${item.banRemainingMinutes} dk kaldı)</span>`
             : '';
@@ -353,17 +481,17 @@ function renderAdminSanctions(list) {
             : '';
 
         let banDetail = item.isBanned
-            ? `<div style="font-size:12px; color:#fca5a5; margin-top:3px;">⛔ <b>Ban Sebebi:</b> ${item.banReason} (Yönetici: ${item.bannedBy})</div>`
+            ? `<div style="font-size:12px; color:#fca5a5; margin-top:3px;">⛔ <b>Ban Sebebi:</b> ${escapeAdminHtml(item.banReason || '')} (Yönetici: ${escapeAdminHtml(item.bannedBy || '')})</div>`
             : '';
         let muteDetail = item.isMuted
-            ? `<div style="font-size:12px; color:#fef08a; margin-top:3px;">🔇 <b>Mute Sebebi:</b> ${item.muteReason} (Yönetici: ${item.mutedBy})</div>`
+            ? `<div style="font-size:12px; color:#fef08a; margin-top:3px;">🔇 <b>Mute Sebebi:</b> ${escapeAdminHtml(item.muteReason || '')} (Yönetici: ${escapeAdminHtml(item.mutedBy || '')})</div>`
             : '';
 
         return `
         <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(255,255,255,0.08); padding: 12px 14px; border-radius: 10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div>
                 <div style="font-weight: 800; font-size: 15px; color: #f8fafc; display:flex; align-items:center; gap:8px;">
-                    <span>${item.username}</span>
+                    <span>${safeItemName}</span>
                     ${banBadge}
                     ${muteBadge}
                 </div>
@@ -372,12 +500,12 @@ function renderAdminSanctions(list) {
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
                 ${item.isBanned ? `
-                <button onclick="adminUnbanUser('${item.username}')" style="padding: 6px 12px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 12px;">
+                <button onclick="adminUnbanUser('${safeJsItemName}')" style="padding: 6px 12px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 12px;">
                     ✅ Banı Kaldır
                 </button>
                 ` : ''}
                 ${item.isMuted ? `
-                <button onclick="adminUnmuteUser('${item.username}')" style="padding: 6px 12px; background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 12px;">
+                <button onclick="adminUnmuteUser('${safeJsItemName}')" style="padding: 6px 12px; background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; font-size: 12px;">
                     🔊 Mute Kaldır
                 </button>
                 ` : ''}
@@ -423,6 +551,18 @@ if (window.socket) {
 
     window.socket.on('adminSanctionsList', (list) => {
         renderAdminSanctions(list);
+    });
+
+    window.socket.on('adminReportsList', (list) => {
+        renderAdminReports(list);
+    });
+
+    window.socket.on('newPlayerReport', (report) => {
+        showAdminReportBanner(report);
+        const rSec = document.getElementById('adminTabReportsSection');
+        if (rSec && rSec.style.display === 'block') {
+            refreshAdminReports();
+        }
     });
 
     window.socket.on('kickedOrBanned', (data) => {

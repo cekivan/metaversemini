@@ -3105,7 +3105,16 @@ function drawClassic2Avatar(ctx, pX, pY, p, facing, isSitting, legSwing, playerW
 }
 
 // --- 7. GARDIROP ÖNİZLEME DÖNGÜSÜ ---
+function stopAvatarPreviewLoop() {
+    if (window._avatarPreviewRafId) {
+        cancelAnimationFrame(window._avatarPreviewRafId);
+        window._avatarPreviewRafId = null;
+    }
+}
+window.stopAvatarPreviewLoop = stopAvatarPreviewLoop;
+
 function avatarPreviewLoop() {
+    window._avatarPreviewRafId = null;
     const isOpen = (typeof isWardrobeOpen !== 'undefined' && isWardrobeOpen) || (typeof window !== 'undefined' && window.isWardrobeOpen);
     if (!isOpen) return;
     try {
@@ -3113,7 +3122,7 @@ function avatarPreviewLoop() {
     } catch (err) {
         console.error('[Wardrobe] avatarPreviewLoop error:', err);
     }
-    requestAnimationFrame(avatarPreviewLoop);
+    window._avatarPreviewRafId = requestAnimationFrame(avatarPreviewLoop);
 }
 window.avatarPreviewLoop = avatarPreviewLoop;
 window.drawAvatarPreview = drawAvatarPreview;
@@ -3346,9 +3355,11 @@ function drawAnimatedPlayer(p, id) {
 
     // Klasik Model (K1) Sokak Kaykayı Ulaşım Aracı
     if (!isInvisible && !isRidingSwan && !isMounted && !isK2 && !isSitting && p.heldItem === 'k2_skateboard' && typeof Karakter2Renderer !== 'undefined' && typeof Karakter2Renderer.drawSkateboard === 'function') {
+        // 'facing' bu fonksiyonda daha aşağıda tanımlanıyor; burada kendi yönünü hesapla
+        const boardFacing = normalize8WayFacing(isSelf && typeof myFacing !== 'undefined' ? myFacing : (p.facing || 'down'));
         ctx.save();
         ctx.translate(pX, pY + 3.0);
-        Karakter2Renderer.drawSkateboard(ctx, facing, isMoving, Date.now(), !!p.isSprinting, (facing === 'left' || facing === 'down-left' || facing === 'up-left'));
+        Karakter2Renderer.drawSkateboard(ctx, boardFacing, isMoving, Date.now(), !!p.isSprinting, (boardFacing === 'left' || boardFacing === 'down-left' || boardFacing === 'up-left'));
         ctx.restore();
     }
 
@@ -3528,16 +3539,56 @@ function drawAnimatedPlayer(p, id) {
         }
     }
 
-    // 11. OYUNCU İSMİ ROZETİ (K2 1px aşağı, K1 aynı saç-isim aralığıyla dengelendi)
+    // 11. OYUNCU İSMİ ROZETİ (Offscreen Sprite Önbellekli - Her Karede measureText/shadowBlur Maliyetini Sıfırlar)
     const isAnonNick = !!(p.anonMaskExpiresAt && p.anonMaskExpiresAt > Date.now());
     const isNeonRed = !!(p.neonRedNickExpiresAt && p.neonRedNickExpiresAt > Date.now());
     const isJammed = !!(p.jammerExpiresAt && p.jammerExpiresAt > Date.now());
 
     let effDisplayName = isAnonNick ? "???" : (p.name || '');
+    let finalDisplayName = (isInvisible && isSelf) ? (effDisplayName + " (Görünmez)") : effDisplayName;
+    let npKey = `${finalDisplayName}|${isNeonRed ? 1 : 0}|${isSelf ? 1 : 0}`;
 
-    ctx.font = "bold 11px sans-serif";
-    let nameWidth = ctx.measureText(effDisplayName).width;
+    if (!p._nameplateCache || p._nameplateCache.key !== npKey) {
+        const npCanvas = (p._nameplateCache && p._nameplateCache.canvas) || document.createElement('canvas');
+        const npCtx = npCanvas.getContext('2d');
+        npCtx.font = "bold 11px sans-serif";
+        const measuredW = Math.ceil(npCtx.measureText(finalDisplayName).width);
+        const padX = 12;
+        const padY = 6;
+        const boxW = measuredW + 12;
+        const boxH = 16;
+        npCanvas.width = boxW + padX * 2;
+        npCanvas.height = boxH + padY * 2;
 
+        npCtx.font = "bold 11px sans-serif";
+        npCtx.fillStyle = "rgba(15, 23, 42, 0.75)";
+        npCtx.beginPath();
+        npCtx.roundRect(padX, padY, boxW, boxH, 6);
+        npCtx.fill();
+
+        if (isNeonRed) {
+            npCtx.strokeStyle = "#ff1744";
+            npCtx.lineWidth = 1.5;
+            npCtx.stroke();
+            npCtx.fillStyle = "#ff1744";
+            npCtx.shadowColor = "#ff1744";
+            npCtx.shadowBlur = 9;
+        } else {
+            npCtx.fillStyle = isSelf ? "#38bdf8" : "#ffffff";
+        }
+        npCtx.textAlign = "center";
+        npCtx.fillText(finalDisplayName, padX + boxW / 2, padY + 12);
+
+        p._nameplateCache = {
+            key: npKey,
+            canvas: npCanvas,
+            nameWidth: measuredW,
+            padX,
+            padY
+        };
+    }
+
+    let nameWidth = p._nameplateCache.nameWidth;
     let costumeOffset = 0;
     if (isZombieCostumeActive && typeof ZombieCostumeRenderer !== 'undefined') {
         costumeOffset = ZombieCostumeRenderer.getNameTagOffset(costumeId);
@@ -3547,29 +3598,11 @@ function drawAnimatedPlayer(p, id) {
     let nameBoxY = (isK2 ? (pY - 55) : (pY - 50)) + costumeOffset;
     let nameTextY = (isK2 ? (pY - 43) : (pY - 38)) + costumeOffset;
 
-    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
-    ctx.beginPath();
-    ctx.roundRect(pX - nameWidth / 2 - 6, nameBoxY, nameWidth + 12, 16, 6);
-    ctx.fill();
-
-    if (isNeonRed) {
-        ctx.strokeStyle = "#ff1744";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-    }
-
-    ctx.save();
-    if (isNeonRed) {
-        ctx.fillStyle = "#ff1744";
-        ctx.shadowColor = "#ff1744";
-        ctx.shadowBlur = 9;
-    } else {
-        ctx.fillStyle = isSelf ? "#38bdf8" : "#ffffff";
-    }
-    ctx.textAlign = "center";
-    let finalDisplayName = (isInvisible && isSelf) ? (effDisplayName + " (Görünmez)") : effDisplayName;
-    ctx.fillText(finalDisplayName, pX, nameTextY);
-    ctx.restore();
+    ctx.drawImage(
+        p._nameplateCache.canvas,
+        Math.round(pX - p._nameplateCache.canvas.width / 2),
+        Math.round(nameBoxY - p._nameplateCache.padY)
+    );
 
     // Sinyal Yok (Jammer) Rozeti
     if (isJammed) {
@@ -3578,7 +3611,10 @@ function drawAnimatedPlayer(p, id) {
         let jText = "📡❌ Sinyal Yok";
         ctx.save();
         ctx.font = "bold 9.5px sans-serif";
-        let jW = ctx.measureText(jText).width + 10;
+        if (!window._jammerBadgeWidth) {
+            window._jammerBadgeWidth = ctx.measureText(jText).width + 10;
+        }
+        let jW = window._jammerBadgeWidth;
         ctx.fillStyle = "rgba(185, 28, 28, 0.92)";
         ctx.beginPath();
         ctx.roundRect(pX - jW / 2, jTagY, jW, 15, 5);

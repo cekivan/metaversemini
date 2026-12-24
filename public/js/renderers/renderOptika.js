@@ -2158,7 +2158,7 @@
         // 4. Çıkış Kapısı Eşiğine tıklandı mı?
         if (Math.hypot(x - 690, y - 505) < 38) {
             if (typeof changeRoom === 'function') {
-                changeRoom('avm_kat1', { x: 660, y: 240 });
+                changeRoom('avm_kat1', { x: 582, y: 270 });
                 return true;
             }
         }

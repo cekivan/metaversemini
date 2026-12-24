@@ -2,6 +2,113 @@
 
 window.selectedGender = 'male';
 window.selectedRegisterGender = 'male';
+window.selectedQuickSkin = '#ffd1a4';
+window.selectedQuickHair = '#1e1b18';
+window.isGuestSession = false;
+let _guestMoneyNudgeShown = false;
+
+function updateLoginPreviewName(val) {
+    const tag = document.getElementById('loginAvatarNameTag');
+    if (!tag) return;
+    const clean = String(val || '').trim();
+    tag.textContent = clean || (window.selectedRegisterGender === 'female' ? 'Yeni Oyuncu' : 'Oyuncu');
+}
+
+function selectQuickSkin(hex) {
+    window.selectedQuickSkin = hex || '#ffd1a4';
+    document.querySelectorAll('.mm-swatch-dot[data-skin]').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-skin') === window.selectedQuickSkin);
+    });
+    renderLoginAvatarPreview();
+}
+
+function selectQuickHair(hex) {
+    window.selectedQuickHair = hex || '#1e1b18';
+    document.querySelectorAll('.mm-swatch-dot[data-hair]').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-hair') === window.selectedQuickHair);
+    });
+    renderLoginAvatarPreview();
+}
+
+function renderLoginAvatarPreview() {
+    const cv = document.getElementById('loginAvatarPreview');
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    const w = cv.width, h = cv.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const bg = ctx.createRadialGradient(w * 0.5, h * 0.42, 6, w * 0.5, h * 0.55, w * 0.65);
+    bg.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+    bg.addColorStop(1, 'rgba(15, 23, 42, 0.05)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Zemin gölgesi
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, h - 10, 26, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const isFem = window.selectedRegisterGender === 'female';
+    const previewAv = {
+        model: 'karakter_2',
+        gender: isFem ? 'female' : 'male',
+        isFemale: isFem,
+        skinColor: window.selectedQuickSkin || '#ffd1a4',
+        hair: isFem ? 'hair_k2_hime_cut' : 'hair_k2_fade_pompadour',
+        hairColor: window.selectedQuickHair || '#1e1b18',
+        hat: 'none',
+        face: 'none',
+        shirt: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
+        shirtColor: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
+        color: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
+        pants: isFem ? 'pants_k2_cargo_mini' : 'pants_k2_tactical_jogger',
+        shoes: isFem ? 'shoes_k2_chunky_sneaker' : 'shoes_k2_skate_pro',
+        heldItem: 'none'
+    };
+
+    if (typeof Karakter2Renderer !== 'undefined' && typeof Karakter2Renderer.draw === 'function') {
+        ctx.save();
+        ctx.translate(w * 0.5, h - 16);
+        ctx.scale(2.15, 2.15);
+        try {
+            Karakter2Renderer.draw(ctx, 0, 0, previewAv, 'down', false, 0, 0, false, false);
+        } catch (_) {}
+        ctx.restore();
+    } else {
+        // Renderer henüz yüklenmediyse kısa süre sonra tekrar dene
+        setTimeout(renderLoginAvatarPreview, 200);
+    }
+}
+
+window.updateLoginPreviewName = updateLoginPreviewName;
+window.selectQuickSkin = selectQuickSkin;
+window.selectQuickHair = selectQuickHair;
+window.renderLoginAvatarPreview = renderLoginAvatarPreview;
+
+if (typeof document !== 'undefined') {
+    const bindClaimEnter = () => {
+        ['claimUsernameInput', 'claimPasswordInput', 'claimPasswordConfirmInput'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && !el.dataset.enterBound) {
+                el.dataset.enterBound = '1';
+                el.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        submitClaimGuestAccount();
+                    }
+                });
+            }
+        });
+    };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => { setTimeout(renderLoginAvatarPreview, 120); bindClaimEnter(); });
+    } else {
+        setTimeout(renderLoginAvatarPreview, 120);
+        bindClaimEnter();
+    }
+}
 
 function switchAuthTab(tab) {
     const loginForm = document.getElementById('loginFormContainer');
@@ -71,6 +178,7 @@ function selectRegisterGender(gender) {
             btnFemale.style.color = '#94a3b8';
         }
     }
+    renderLoginAvatarPreview();
 }
 function selectLoginGender(g) { selectRegisterGender(g); }
 
@@ -117,9 +225,9 @@ function attemptRegister() {
         }
         return;
     }
-    if (pass.length < 3) {
+    if (pass.length < 6) {
         if (err) {
-            err.innerHTML = "❌ Şifre en az 3 karakter olmalıdır!";
+            err.innerHTML = "❌ Şifre en az 6 karakter olmalıdır!";
             err.style.display = 'block';
         }
         return;
@@ -136,9 +244,112 @@ function attemptRegister() {
         window.socket.emit('register', {
             name: name,
             pass: pass,
-            gender: window.selectedRegisterGender || 'male'
+            gender: window.selectedRegisterGender || 'male',
+            skinColor: window.selectedQuickSkin || '#ffd1a4',
+            hairColor: window.selectedQuickHair || '#1e1b18'
         });
     }
+}
+
+function attemptGuestLogin() {
+    const err = document.getElementById('loginError');
+    if (err) err.style.display = 'none';
+    if (window.socket) {
+        window.socket.emit('guestLogin', {
+            gender: window.selectedRegisterGender || 'male',
+            skinColor: window.selectedQuickSkin || '#ffd1a4',
+            hairColor: window.selectedQuickHair || '#1e1b18'
+        });
+    }
+}
+
+function openClaimGuestModal() {
+    if (!window.isGuestSession) return;
+    const modal = document.getElementById('claimGuestModal');
+    const summary = document.getElementById('claimGuestSummaryText');
+    const status = document.getElementById('claimGuestStatus');
+    const uInp = document.getElementById('claimUsernameInput');
+    const p1 = document.getElementById('claimPasswordInput');
+    const p2 = document.getElementById('claimPasswordConfirmInput');
+
+    if (uInp) uInp.value = '';
+    if (p1) p1.value = '';
+    if (p2) p2.value = '';
+    if (status) { status.style.display = 'none'; status.innerHTML = ''; }
+
+    const moneyText = document.getElementById('userMoneyDisplay')?.textContent || '1000';
+    if (summary) {
+        summary.innerHTML = `Şu anki <b>${moneyText} TL</b> bakiyen, eşyaların ve seviyen kaybolmasın. Kendine benzersiz bir <b>yeni nick</b> ve <b>şifre</b> belirle!`;
+    }
+    if (modal) {
+        modal.style.display = 'flex';
+        if (uInp) setTimeout(() => uInp.focus(), 60);
+    }
+}
+
+function closeClaimGuestModal() {
+    const modal = document.getElementById('claimGuestModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function showClaimGuestFeedback(ok, msg) {
+    const status = document.getElementById('claimGuestStatus');
+    if (!status) return;
+    status.style.display = 'block';
+    status.style.background = ok ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)';
+    status.style.border = ok ? '1px solid #10b981' : '1px solid #ef4444';
+    status.style.color = ok ? '#6ee7b7' : '#fca5a5';
+    status.textContent = msg;
+}
+
+function submitClaimGuestAccount() {
+    const name = (document.getElementById('claimUsernameInput')?.value || '').trim();
+    const pass = (document.getElementById('claimPasswordInput')?.value || '').trim();
+    const pass2 = (document.getElementById('claimPasswordConfirmInput')?.value || '').trim();
+
+    if (name.length < 2 || name.length > 20) {
+        showClaimGuestFeedback(false, '❌ Yeni kullanıcı adı 2-20 karakter arasında olmalıdır!');
+        return;
+    }
+    if (pass.length < 6) {
+        showClaimGuestFeedback(false, '❌ Şifren en az 6 karakter olmalıdır!');
+        return;
+    }
+    if (pass !== pass2) {
+        showClaimGuestFeedback(false, '❌ Şifreler eşleşmiyor!');
+        return;
+    }
+    showClaimGuestFeedback(true, '⏳ Hesabın kontrol edilip kaydediliyor...');
+    if (window.socket) {
+        window.socket.emit('claimGuestAccount', { name, pass });
+    }
+}
+
+function checkGuestMoneyNudge(currentMoney) {
+    if (!window.isGuestSession || _guestMoneyNudgeShown) return;
+    if (Number(currentMoney) >= 1150) {
+        _guestMoneyNudgeShown = true;
+        const btn = document.getElementById('mmGuestClaimBtn');
+        if (btn) btn.classList.add('is-pulsing');
+        if (typeof window.showFloatingToast === 'function') {
+            window.showFloatingToast('💰 Paranı kaybetme! Üstteki "💾 Hesabı Kaydet" butonundan yeni nick & şifre belirle.');
+        }
+    }
+}
+
+window.attemptGuestLogin = attemptGuestLogin;
+window.openClaimGuestModal = openClaimGuestModal;
+window.closeClaimGuestModal = closeClaimGuestModal;
+window.submitClaimGuestAccount = submitClaimGuestAccount;
+window.checkGuestMoneyNudge = checkGuestMoneyNudge;
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', (e) => {
+        if (window.isGuestSession) {
+            e.preventDefault();
+            e.returnValue = 'Misafir oturumundasın! Çıkarsan kazandığın para ve eşyalar silinecek.';
+        }
+    });
 }
 
 // Şifre Değiştirme Fonksiyonları (Oyun İçi)
@@ -178,8 +389,8 @@ function submitChangePassword() {
         showPasswordChangeFeedback(false, "❌ Lütfen mevcut eski şifrenizi girin!");
         return;
     }
-    if (newP.length < 3) {
-        showPasswordChangeFeedback(false, "❌ Yeni şifre en az 3 karakter olmalıdır!");
+    if (newP.length < 6) {
+        showPasswordChangeFeedback(false, "❌ Yeni şifre en az 6 karakter olmalıdır!");
         return;
     }
     if (newP === oldP) {
@@ -221,7 +432,9 @@ function showPasswordChangeFeedback(success, message) {
 // Socket Dinleyicileri
 if (window.socket) {
     window.socket.on('loginFailed', (reason) => {
-        const err = document.getElementById('loginError');
+        const regContainer = document.getElementById('registerFormContainer');
+        const isRegVisible = regContainer && regContainer.style.display !== 'none';
+        const err = document.getElementById(isRegVisible ? 'regError' : 'loginError') || document.getElementById('loginError');
         if (err) {
             err.innerHTML = reason || "❌ Yanlış şifre!";
             err.style.display = 'block';
@@ -237,6 +450,34 @@ if (window.socket) {
             err.style.display = 'block';
         } else {
             alert(reason);
+        }
+    });
+
+    window.socket.on('guestClaimResult', (data) => {
+        if (!data) return;
+        showClaimGuestFeedback(!!data.success, data.message || '');
+        if (data.success && data.username) {
+            window.isGuestSession = false;
+            window.myUsername = data.username;
+            if (typeof myUsername !== 'undefined') {
+                try { myUsername = data.username; } catch (_) {}
+            }
+            if (typeof players !== 'undefined' && typeof myId !== 'undefined' && players[myId]) {
+                players[myId].name = data.username;
+                players[myId].isGuest = false;
+            }
+            const btn = document.getElementById('mmGuestClaimBtn');
+            if (btn) {
+                btn.style.display = 'none';
+                btn.classList.remove('is-pulsing');
+            }
+            if (window.HudShell && typeof window.HudShell.syncAll === 'function') {
+                window.HudShell.syncAll();
+            }
+            if (window.playSound) {
+                try { window.playSound('cash'); } catch (_) {}
+            }
+            setTimeout(() => closeClaimGuestModal(), 1500);
         }
     });
 

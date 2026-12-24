@@ -246,6 +246,18 @@
                 target: 'market'
             }
         ],
+        meydan_neon: [
+            {
+                // Sol-Alt Neon Bulvar -> Sahil
+                check: (p, w, h) => (p.x <= 88 && p.y >= 490) || (p.y >= h - 42 && p.x <= 240),
+                target: 'sahil'
+            },
+            {
+                // Sağ-Alt Neon Bulvar -> Cadde
+                check: (p, w, h) => (p.x >= w - 88 && p.y >= 490) || (p.y >= h - 42 && p.x >= w - 240),
+                target: 'cadde'
+            }
+        ],
         sahilv2: [
             {
                 check: (p, w, h) => p.x >= 920 && p.y >= 540,
@@ -271,55 +283,55 @@
         ],
         avm_kat1: [
             {
-                // Güney Çıkış: Sahil Yolu Kordon
-                check: (p, w, h) => p.y >= h - 45 && p.x >= 410 && p.x <= 590,
+                // Güney-Doğu 2:1 Eşik Çıkışı: Sahil Yolu Kordon (u=0.60, v=1.00 -> 656, 500)
+                check: (p) => Math.hypot(p.x - 656, (p.y + 21) - 500) <= 34,
                 target: 'sahil_yolu'
             },
             {
-                // Optik Butiği Kapısı
-                check: (p, w, h) => Math.hypot(p.x - 660, p.y - 215) <= 45,
+                // Optik Butiği Kapısı (Sağ-Arka: 625, 270)
+                check: (p) => Math.hypot(p.x - 625, (p.y + 21) - 270) <= 34,
                 target: 'optik'
             },
             {
-                // Cadde Moda Butiği
-                check: (p, w, h) => Math.hypot(p.x - 130, p.y - 280) <= 45,
+                // Cadde Moda Butiği (Sol-Ön: 235, 340)
+                check: (p) => Math.hypot(p.x - 235, (p.y + 21) - 340) <= 34,
                 target: 'avm_magaza_kiyafet'
             },
             {
-                // Headwear Co. Şapka
-                check: (p, w, h) => Math.hypot(p.x - 340, p.y - 210) <= 45,
+                // Headwear Co. Şapka (Sol-Arka: 375, 270)
+                check: (p) => Math.hypot(p.x - 375, (p.y + 21) - 270) <= 34,
                 target: 'avm_magaza_sapka'
             },
             {
-                // Sneaker Lab
-                check: (p, w, h) => Math.hypot(p.x - 865, p.y - 280) <= 45,
+                // Sneaker Lab (Sağ-Ön: 765, 340)
+                check: (p) => Math.hypot(p.x - 765, (p.y + 21) - 340) <= 34,
                 target: 'avm_magaza_sneaker'
             },
             {
-                // Yürüyen Merdiven -> Kat 2
-                check: (p, w, h) => Math.hypot(p.x - 500, p.y - 175) <= 40,
+                // Kat Geçişi / Yürüyen Merdiven -> Kat 2 (Arka Köşe: 500, 231)
+                check: (p) => Math.hypot(p.x - 500, (p.y + 21) - 231) <= 32,
                 target: 'avm_kat2'
             }
         ],
         avm_kat2: [
             {
-                // Yürüyen Merdiven -> Kat 1
-                check: (p, w, h) => Math.hypot(p.x - 500, p.y - 175) <= 40,
+                // Kat Geçişi / Yürüyen Merdiven -> Kat 1 (Arka Köşe: 500, 231)
+                check: (p) => Math.hypot(p.x - 500, (p.y + 21) - 231) <= 32,
                 target: 'avm_kat1'
             },
             {
-                // Sartoria Milano
-                check: (p, w, h) => Math.hypot(p.x - 130, p.y - 280) <= 45,
+                // Sartoria Milano (Sol-Ön: 235, 340)
+                check: (p) => Math.hypot(p.x - 235, (p.y + 21) - 340) <= 34,
                 target: 'avm_magaza_takim'
             },
             {
-                // Chronos VIP Saat
-                check: (p, w, h) => Math.hypot(p.x - 340, p.y - 210) <= 45,
+                // Chronos VIP Saat (Sol-Arka: 375, 270)
+                check: (p) => Math.hypot(p.x - 375, (p.y + 21) - 270) <= 34,
                 target: 'avm_magaza_saat'
             },
             {
-                // Salon De Paris VIP Berber
-                check: (p, w, h) => Math.hypot(p.x - 865, p.y - 280) <= 45,
+                // Salon De Paris VIP Berber (Sağ-Ön: 765, 340)
+                check: (p) => Math.hypot(p.x - 765, (p.y + 21) - 340) <= 34,
                 target: 'avm_magaza_berber'
             }
         ],
@@ -1074,6 +1086,15 @@
             return false;
         }
 
+        // --- NEON MEYDAN 1 (1000x625 İZOMETRİK NEON ŞEHİR MEYDANI) ---
+        if (currentRoom === "meydan_neon") {
+            if (typeof handleMeydanNeonClick === 'function') {
+                let handled = handleMeydanNeonClick(clickX, clickY, p);
+                if (handled) return true;
+            }
+            return false;
+        }
+
         // --- SAHİL V2 (1000x625 DİNAMİK SAHİL & KUĞU KİRALAMA) ---
         if (currentRoom === "sahilv2") {
             if (typeof handleSahilV2Click === 'function') {
@@ -1303,7 +1324,7 @@
         if (currentRoom === "optik" || currentRoom === "optika") {
             if (p) {
                 if (Math.hypot(p.x - 690, p.y - 505) < 55) {
-                    if (typeof changeRoom === 'function') changeRoom('avm_kat1', { x: 660, y: 240 });
+                    if (typeof changeRoom === 'function') changeRoom('avm_kat1', { x: 582, y: 270 });
                     return true;
                 }
                 if (typeof openOptikaShopUI === 'function') {
@@ -1366,9 +1387,8 @@
                 return true;
             }
             // Maden Kazma Etkileşimi (Kaya Damarlarına Yakınsa)
-            if (typeof triggerMiningAction === 'function') {
-                triggerMiningAction();
-                return true;
+            if (window.miningClient && typeof window.miningClient.handleMobileInteract === 'function') {
+                return window.miningClient.handleMobileInteract();
             }
             return false;
         }
@@ -1662,6 +1682,14 @@
         if (currentRoom === "meydanv2") {
             if (typeof handleMeydanV2MobileInteract === 'function') {
                 let handled = handleMeydanV2MobileInteract(p);
+                if (handled) return true;
+            }
+            return false;
+        }
+
+        if (currentRoom === "meydan_neon") {
+            if (typeof handleMeydanNeonMobileInteract === 'function') {
+                let handled = handleMeydanNeonMobileInteract(p);
                 if (handled) return true;
             }
             return false;

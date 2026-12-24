@@ -1,13 +1,22 @@
 // src/handlers/adminHandler.js - Yönetici Yetkileri, Moderasyon ve Denetim (Admin & Mod Controller)
 const dataManager = require('../dataManager');
 const fatherPetManager = require('../fatherPetManager');
+const petManager = require('../petManager');
 
-// Yetki doğrulama yardımcıları
+const LEGACY_800_ROOMS = new Set(['sokak', 'cadde', 'sahil', 'nargile_cafe', 'market', 'emlakci', 'ganyan', 'dedenin_yeri']);
+
+// Işınlanan kişi oda sınırının dışına düşmesin diye odanın en sağ x değeri
+function getRoomMaxX(room) {
+    if (room === 'sanalika_cadde') return 1560;
+    const isNarrow = LEGACY_800_ROOMS.has(room) || (room && room.startsWith('house_') && !room.includes('_garden'));
+    return isNarrow ? 770 : 960;
+}
+
+// Yetki doğrulama yardımcıları: yetki yalnızca veritabanındaki role alanından okunur
+// (oyuncu nesnesindeki isAdmin/role alanlarına veya kullanıcı adına güvenilmez)
 function isAdmin(socket, players) {
     if (!socket || !players || !players[socket.id]) return false;
-    let p = players[socket.id];
-    let name = (p.name || '').toLowerCase();
-    return !!(p.isAdmin || p.role === 'admin' || dataManager.isUserAdmin(name) || ['yasin', 'maltoroz', 'elyesa'].includes(name));
+    return dataManager.isUserAdmin(players[socket.id].name);
 }
 
 function requireAdminGuard(socket, players) {
@@ -22,9 +31,7 @@ function requireAdminGuard(socket, players) {
 
 function isStaff(socket, players) {
     if (!socket || !players || !players[socket.id]) return false;
-    let p = players[socket.id];
-    let name = (p.name || '').toLowerCase();
-    return !!(isAdmin(socket, players) || p.isMod || p.role === 'mod' || p.role === 'moderator' || dataManager.isUserMod(name) || ['elyesa'].includes(name));
+    return dataManager.isUserStaff(players[socket.id].name);
 }
 
 function requireStaffGuard(socket, players) {
@@ -51,8 +58,7 @@ function registerAdminHandlers(io, socket, players, helpers) {
 
     // 2. OYUNCU BAKİYESİNİ DÜZENLEME (EKLEME VEYA DOĞRUDAN BELİRLEME)
     socket.on('adminModifyMoney', (data) => {
-        const isDev = (data && data.secret === 'metaverse_test_dev');
-        if (!requireStaff() && !isDev) return;
+        if (!requireStaff()) return;
         if (!data || !data.targetUsername) return;
 
         let targetUser = data.targetUsername;
@@ -68,8 +74,8 @@ function registerAdminHandlers(io, socket, players, helpers) {
             return;
         }
 
-        let senderIsAdmin = isAdmin(socket, players) || isDev;
-        let targetIsAdmin = dataManager.isUserAdmin(targetKey) || ['yasin', 'maltoroz', 'elyesa'].includes(targetKey.toLowerCase());
+        let senderIsAdmin = isAdmin(socket, players);
+        let targetIsAdmin = dataManager.isUserAdmin(targetKey);
         if (targetIsAdmin && !senderIsAdmin) {
             socket.emit('gameError', "Moderatörler admin bakiyesini değiştiremez! Admin yetkisi daha yüksektir.");
             return;
@@ -106,19 +112,32 @@ function registerAdminHandlers(io, socket, players, helpers) {
 
     // 2B. TEST & YÖNETİCİ ELMAS DÜZENLEME
     socket.on('adminModifyDiamonds', (data) => {
-        const isDev = (data && data.secret === 'metaverse_test_dev');
-        if (!requireStaff() && !isDev) return;
-        if (!data || !data.targetUsername) return;
+        if (!requireStaff()) return;
+        if (!data || typeof data.targetUsername !== 'string') return;
 
         let targetUser = data.targetUsername;
-        let amount = Math.max(0, Number(data.amount) || 0);
+        let amount = dataManager.sanitizeAmount(data.amount, 0, 1000000);
+        if (amount === null) {
+            socket.emit('gameError', "Geçersiz elmas miktarı!");
+            return;
+        }
         let targetKey = dataManager.findUserKey(targetUser) || targetUser;
-        if (!dataManager.persistentData.users[targetKey]) return;
+        if (!dataManager.persistentData.users[targetKey]) {
+            socket.emit('gameError', "Kullanıcı bulunamadı!");
+            return;
+        }
+
+        let senderIsAdmin = isAdmin(socket, players);
+        let targetIsAdmin = dataManager.isUserAdmin(targetKey);
+        if (targetIsAdmin && !senderIsAdmin) {
+            socket.emit('gameError', "Moderatörler admin elmas bakiyesini değiştiremez!");
+            return;
+        }
 
         if (data.mode === 'set') {
             dataManager.persistentData.users[targetKey].diamonds = amount;
         } else {
-            dataManager.persistentData.users[targetKey].diamonds = (dataManager.persistentData.users[targetKey].diamonds || 0) + amount;
+            dataManager.persistentData.users[targetKey].diamonds = (Number(dataManager.persistentData.users[targetKey].diamonds) || 0) + amount;
         }
 
         dataManager.savePersistentData();
@@ -130,7 +149,7 @@ function registerAdminHandlers(io, socket, players, helpers) {
                 io.to(sid).emit('diamondUpdate', updatedDiamonds);
             }
         }
-        socket.emit('diamondUpdate', updatedDiamonds);
+        socket.emit('systemMessage', `💎 ${targetKey} kullanıcısının yeni elmas bakiyesi: ${updatedDiamonds}`);
     });
 
     // 3. GLOBAL DUYURU YAYINI (TÜM OYUNA ANLIK POP-UP)
@@ -174,8 +193,13 @@ function registerAdminHandlers(io, socket, players, helpers) {
         let adminP = players[socket.id];
         let oldRoom = adminP.room;
         let newRoom = targetP.room;
-        let newX = Math.max(30, Math.min(770, targetP.x + 30));
+        let newX = Math.max(30, Math.min(getRoomMaxX(newRoom), targetP.x + 30));
         let newY = targetP.y;
+
+        // Normal oda değişimindeki temizlik burada da yapılmalı (masa, blackjack, nargile koltuğu vb. boşalsın)
+        if (oldRoom !== newRoom && helpers && typeof helpers.cleanupRoomBeforeLeave === 'function') {
+            helpers.cleanupRoomBeforeLeave(oldRoom, newRoom, socket);
+        }
 
         adminP.room = newRoom;
         adminP.x = newX;
@@ -189,9 +213,12 @@ function registerAdminHandlers(io, socket, players, helpers) {
             socket.to(oldRoom).emit('playerDisconnected', socket.id);
             socket.emit('roomChanged', { room: newRoom, spawn: { x: newX, y: newY } });
             fatherPetManager.handleRoomChange(socket.id, oldRoom, newRoom);
+            petManager.handleRoomChange(socket.id, oldRoom, newRoom);
             socket.emit('currentPlayers', getPlayersInRoom(newRoom));
             socket.emit('activeFatherPets', fatherPetManager.getPetsInRoom(newRoom));
+            socket.emit('activeCompanionPets', petManager.getPetsInRoom(newRoom));
             socket.to(newRoom).emit('newPlayer', { id: socket.id, player: adminP });
+            if (helpers && typeof helpers.broadcastRoomCounts === 'function') helpers.broadcastRoomCounts();
         } else {
             io.to(newRoom).emit('playerMoved', { id: socket.id, x: newX, y: newY });
         }
@@ -214,7 +241,7 @@ function registerAdminHandlers(io, socket, players, helpers) {
         let senderIsAdmin = isAdmin(socket, players);
 
         // Moderatör admini zorla yanına çekemez
-        if (!senderIsAdmin && (dataManager.isUserAdmin(targetP.name) || ['yasin', 'maltoroz', 'elyesa'].includes(targetP.name.toLowerCase()))) {
+        if (!senderIsAdmin && dataManager.isUserAdmin(targetP.name)) {
             socket.emit('gameError', "Moderatörler adminleri yanına çekemez! Admin yetkisi daha yüksektir.");
             return;
         }
@@ -222,8 +249,12 @@ function registerAdminHandlers(io, socket, players, helpers) {
         let targetSocket = io.sockets.sockets.get(targetSid);
         let oldRoom = targetP.room;
         let adminRoom = adminP.room;
-        let summonX = Math.max(30, Math.min(770, adminP.x + 30));
+        let summonX = Math.max(30, Math.min(getRoomMaxX(adminRoom), adminP.x + 30));
         let summonY = adminP.y;
+
+        if (targetSocket && oldRoom !== adminRoom && helpers && typeof helpers.cleanupRoomBeforeLeave === 'function') {
+            helpers.cleanupRoomBeforeLeave(oldRoom, adminRoom, targetSocket);
+        }
 
         targetP.room = adminRoom;
         targetP.x = summonX;
@@ -239,9 +270,12 @@ function registerAdminHandlers(io, socket, players, helpers) {
                 targetSocket.to(oldRoom).emit('playerDisconnected', targetSid);
                 targetSocket.emit('roomChanged', { room: adminRoom, spawn: { x: summonX, y: summonY } });
                 fatherPetManager.handleRoomChange(targetSid, oldRoom, adminRoom);
+                petManager.handleRoomChange(targetSid, oldRoom, adminRoom);
                 targetSocket.emit('currentPlayers', getPlayersInRoom(adminRoom));
                 targetSocket.emit('activeFatherPets', fatherPetManager.getPetsInRoom(adminRoom));
+                targetSocket.emit('activeCompanionPets', petManager.getPetsInRoom(adminRoom));
                 targetSocket.to(adminRoom).emit('newPlayer', { id: targetSid, player: targetP });
+                if (helpers && typeof helpers.broadcastRoomCounts === 'function') helpers.broadcastRoomCounts();
             } else {
                 io.to(adminRoom).emit('playerMoved', { id: targetSid, x: summonX, y: summonY });
             }
@@ -255,7 +289,7 @@ function registerAdminHandlers(io, socket, players, helpers) {
     socket.on('adminMuteUser', (data) => {
         if (!requireStaff()) return;
         if (!data || !data.targetUsername) return;
-        let minutes = parseInt(data.minutes) || 5;
+        let minutes = Math.max(1, Math.min(43200, parseInt(data.minutes, 10) || 5));
         let reason = dataManager.sanitizeString(data.reason || "Yetkili kararı", 100);
         let targetKey = dataManager.findUserKey(data.targetUsername);
         if (!targetKey || !dataManager.persistentData.users[targetKey]) {
@@ -264,12 +298,12 @@ function registerAdminHandlers(io, socket, players, helpers) {
         }
 
         let senderIsAdmin = isAdmin(socket, players);
-        let targetIsAdmin = dataManager.isUserAdmin(targetKey) || ['yasin', 'maltoroz', 'elyesa'].includes(targetKey.toLowerCase());
+        let targetIsAdmin = dataManager.isUserAdmin(targetKey);
         if (targetIsAdmin) {
             socket.emit('gameError', "Adminler susturulamaz! Adminin görev yetkisi daha yüksektir.");
             return;
         }
-        if (!senderIsAdmin && (dataManager.isUserMod(targetKey) || targetKey.toLowerCase() === 'elyesa')) {
+        if (!senderIsAdmin && dataManager.isUserMod(targetKey)) {
             socket.emit('gameError', "Moderatörler diğer yetkilileri susturamaz!");
             return;
         }
@@ -334,7 +368,7 @@ function registerAdminHandlers(io, socket, players, helpers) {
     socket.on('adminBanUser', (data) => {
         if (!requireStaff()) return;
         if (!data || !data.targetUsername) return;
-        let minutes = parseInt(data.minutes) || 15;
+        let minutes = Math.max(1, Math.min(525600, parseInt(data.minutes, 10) || 15));
         let reason = dataManager.sanitizeString(data.reason || "Yetkili kararı", 100);
         let targetKey = dataManager.findUserKey(data.targetUsername);
         if (!targetKey || !dataManager.persistentData.users[targetKey]) {
@@ -343,12 +377,12 @@ function registerAdminHandlers(io, socket, players, helpers) {
         }
 
         let senderIsAdmin = isAdmin(socket, players);
-        let targetIsAdmin = dataManager.isUserAdmin(targetKey) || ['yasin', 'maltoroz', 'elyesa'].includes(targetKey.toLowerCase());
+        let targetIsAdmin = dataManager.isUserAdmin(targetKey);
         if (targetIsAdmin) {
             socket.emit('gameError', "Adminler banlanamaz! Adminin görev yetkisi daha yüksektir.");
             return;
         }
-        if (!senderIsAdmin && (dataManager.isUserMod(targetKey) || targetKey.toLowerCase() === 'elyesa')) {
+        if (!senderIsAdmin && dataManager.isUserMod(targetKey)) {
             socket.emit('gameError', "Moderatörler diğer moderatörleri veya yetkilileri banlayamaz!");
             return;
         }
@@ -434,8 +468,7 @@ function registerAdminHandlers(io, socket, players, helpers) {
 
     // 12. GÜVENLİ YÖNETİCİ & TEST XP EKLEME
     socket.on('adminAddXP', (data) => {
-        const isDev = (data && data.secret === 'metaverse_test_dev');
-        if (!isAdmin(socket, players) && !isDev) {
+        if (!isAdmin(socket, players)) {
             if (socket && typeof socket.emit === 'function') {
                 socket.emit('gameError', "Bu işlem için sadece yönetici (admin) yetkisi gerekiyor!");
             }
@@ -458,6 +491,12 @@ function registerAdminHandlers(io, socket, players, helpers) {
         const xpAmount = Math.max(1, Number(data.xp) || 1);
         const { addPlayerXP } = require('../utils/levelSystem');
         addPlayerXP(io, players, targetSocketId, uData, xpAmount, data.source || 'admin');
+    });
+
+    // 13. ŞİKAYET / RAPOR LİSTESİ (ADMİN & MODERATÖR)
+    socket.on('adminGetReports', () => {
+        if (!requireStaff()) return;
+        socket.emit('adminReportsList', Array.isArray(global.playerReports) ? global.playerReports : []);
     });
 }
 

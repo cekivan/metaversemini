@@ -5,8 +5,10 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
+    "start:local": "node scripts/start-local-server.js",
+    "start:test": "node scripts/start-test-server.js",
     "migrate": "node scripts/migrate_to_mongo.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test \"tests/**/*.test.js\""
   },
   "keywords": [],
   "author": "",

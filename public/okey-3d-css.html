@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>101 Okey — Prototip 2: CSS 3D Perspektif + Masada Canlı Avatarlar (0 KB Kütüphane)</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            width: 100%; height: 100%; overflow: hidden;
+            background: radial-gradient(ellipse at 50% 24%, #2b1d14 0%, #140d09 62%, #090604 100%);
+            color: #f5ede6; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            user-select: none;
+            display: flex; flex-direction: column;
+        }
+
+        /* Üst Kontrol Barı */
+        .top-bar {
+            z-index: 30; margin: 10px 12px 4px;
+            display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+            background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(10px);
+            border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px; padding: 8px 14px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+        }
+        .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 14.5px; color: #38bdf8; }
+        .pill { font-size: 10.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(52, 211, 153, 0.5); color: #a7f3d0; }
+        .ctrl-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        button {
+            background: rgba(30, 41, 59, 0.92); color: #f1f5f9; border: 1px solid rgba(148, 163, 184, 0.35);
+            border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+        }
+        button:hover { background: rgba(51, 65, 85, 0.95); transform: translateY(-1px); }
+        button.active { background: linear-gradient(135deg, #0ea5e9, #0284c7); border-color: #bae6fd; color: #fff; box-shadow: 0 0 12px rgba(14, 165, 233, 0.45); }
+        button.primary { background: linear-gradient(135deg, #10b981, #059669); border-color: #6ee7b7; color: #fff; }
+        button.danger { background: linear-gradient(135deg, #ef4444, #dc2626); border-color: #fca5a5; color: #fff; }
+        button.amber { background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #fde68a; color: #fff; }
+        .tilt-slider { display: inline-flex; align-items: center; gap: 6px; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.3); padding: 3px 9px; border-radius: 8px; font-size: 11px; font-weight: 700; color: #cbd5e1; }
+        .tilt-slider input { width: 88px; accent-color: #38bdf8; cursor: pointer; }
+
+        .status-line {
+            text-align: center; font-size: 12px; font-weight: 800; color: #fde68a;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7); margin-bottom: 2px; height: 20px;
+        }
+
+        /* CSS 3D SAHNE KAPSYICISI */
+        .stage-3d {
+            flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+            perspective: 1120px; perspective-origin: 50% 34%;
+            overflow: visible; padding-bottom: 18px;
+        }
+
+        /* Masanın Arkasında Oturan Canlı K4C Avatarları */
+        .seated-avatar {
+            position: absolute; z-index: 6; display: flex; flex-direction: column; align-items: center;
+            pointer-events: none; transition: transform 0.25s ease;
+        }
+        .seated-avatar.turn .av-plate { border-color: #facc15; box-shadow: 0 0 14px rgba(250, 204, 21, 0.65); }
+        .seated-avatar canvas { display: block; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55)); }
+        .av-plate {
+            margin-top: -12px; background: rgba(15, 23, 42, 0.9); border: 1.5px solid rgba(255, 255, 255, 0.2);
+            border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 800; color: #f8fafc;
+            white-space: nowrap; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+        }
+        .av-plate span { color: #94a3b8; font-weight: 700; margin-left: 5px; font-size: 10px; }
+        .av-bubble {
+            position: absolute; top: -8px; background: #fff; color: #0f172a; font-size: 10.5px; font-weight: 800;
+            padding: 3px 9px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+            opacity: 0; transform: translateY(4px) scale(0.9); transition: all 0.22s ease; white-space: nowrap;
+        }
+        .av-bubble.show { opacity: 1; transform: translateY(-6px) scale(1); }
+        .av-top { top: 2px; left: 50%; transform: translateX(-50%); }
+        .av-left { left: max(12px, calc(50% - 565px)); top: 38%; transform: translateY(-50%); }
+        .av-right { right: max(12px, calc(50% - 565px)); top: 38%; transform: translateY(-50%); }
+
+        /* GERÇEK CSS 3D EĞİMLİ OKEY MASASI */
+        .table-3d {
+            position: relative; z-index: 10;
+            width: min(900px, calc(100vw - 200px));
+            height: min(440px, calc(100vh - 280px));
+            min-height: 330px;
+            transform-style: preserve-3d;
+            transform: rotateX(var(--tilt, 34deg));
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            border-radius: 22px;
+            border: 14px solid #5c3114;
+            box-shadow:
+                0 28px 55px rgba(0, 0, 0, 0.8),
+                0 12px 0 #3a1d0a,
+                0 18px 0 #231004,
+                inset 0 0 45px rgba(0, 0, 0, 0.72),
+                inset 0 0 0 2px rgba(250, 204, 21, 0.35);
+            background: var(--felt-bg, radial-gradient(ellipse at 50% 42%, #0d7a58 0%, #06523b 62%, #022b1f 100%));
+            display: grid;
+            grid-template-columns: 165px 1fr 165px;
+            grid-template-rows: 92px 1fr 96px;
+            gap: 8px;
+            padding: 12px 14px;
+        }
+        /* Tepe Sarkıt Lamba Spot Işığı */
+        .table-3d::before {
+            content: ''; position: absolute; inset: 0; border-radius: 10px; pointer-events: none;
+            background: radial-gradient(circle at 50% 44%, rgba(255, 241, 198, 0.16) 0%, transparent 58%);
+        }
+        /* Rakip 3D Ahşap Istakaları (Masanın 3 Kenarına Dikili!) */
+        .opp-rack {
+            position: absolute; pointer-events: none;
+            background: linear-gradient(180deg, #74401b, #4a260e 70%, #2c1507);
+            border: 1.5px solid #9a5b2b; border-radius: 6px;
+            display: flex; align-items: center; justify-content: center; gap: 2px; padding: 3px 6px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.65);
+        }
+        .opp-rack.top { top: -22px; left: 50%; transform: translateX(-50%) translateZ(14px) rotateX(-25deg); width: 290px; height: 22px; }
+        .opp-rack.left { left: -24px; top: 50%; transform: translateY(-50%) translateZ(10px) rotateZ(90deg) rotateX(-20deg); width: 220px; height: 20px; }
+        .opp-rack.right { right: -24px; top: 50%; transform: translateY(-50%) translateZ(10px) rotateZ(-90deg) rotateX(-20deg); width: 220px; height: 20px; }
+        .opp-back-tile {
+            width: 11px; height: 15px; border-radius: 2px;
+            background: linear-gradient(180deg, #fffdf6, #e8d5b5);
+            border: 1px solid #b89d74; border-bottom: 2px solid #8a6d43;
+        }
+
+        /* 4 Köşe Atılan Taş Yuvası */
+        .corner {
+            background: rgba(10, 18, 28, 0.48); border: 1.5px dashed rgba(255, 255, 255, 0.16);
+            border-radius: 10px; padding: 4px; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: 3px; position: relative;
+        }
+        .corner.bl { border-color: rgba(56, 189, 248, 0.65); background: rgba(12, 74, 110, 0.25); }
+        .corner.br { border-color: rgba(245, 158, 11, 0.72); background: rgba(120, 53, 15, 0.25); }
+        .corner-lbl { font-size: 9px; font-weight: 900; letter-spacing: 0.4px; color: rgba(255, 255, 255, 0.75); }
+        .stack-box { position: relative; width: 34px; height: 46px; }
+        .stack-box .m-tile { position: absolute; left: 0; top: 0; }
+
+        /* Açılmış 101 Per Bölgeleri */
+        .zone {
+            background: rgba(0, 0, 0, 0.18); border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px; padding: 5px 7px; display: flex; flex-direction: column; gap: 4px; overflow: hidden;
+        }
+        .zone-hdr { font-size: 9.5px; font-weight: 800; color: rgba(254, 243, 199, 0.85); display: flex; justify-content: space-between; }
+        .meld-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .meld-group {
+            display: inline-flex; gap: 1.5px; padding: 2px; border-radius: 5px;
+            background: rgba(255, 255, 255, 0.05); cursor: pointer; transition: transform 0.14s, box-shadow 0.14s;
+        }
+        .meld-group:hover { transform: translateZ(6px) scale(1.04); box-shadow: 0 0 12px rgba(56, 189, 248, 0.7); background: rgba(56, 189, 248, 0.18); }
+
+        /* Orta Göbek: 3D Katmanlı Deste + Gösterge */
+        .center-hub {
+            display: flex; align-items: center; justify-content: center; gap: 18px;
+        }
+        .gost-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+        .gost-lbl { font-size: 9px; font-weight: 900; color: #facc15; letter-spacing: 0.5px; }
+        .deck-3d {
+            width: 58px; height: 74px; border-radius: 7px; cursor: pointer;
+            background: linear-gradient(155deg, #fffdf8 0%, #f5e6cc 60%, #dec49a 100%);
+            border: 1.5px solid #bfa276;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #451a03; font-weight: 900;
+            box-shadow:
+                0 2px 0 #c9ad82, 0 4px 0 #b19364, 0 6px 0 #977a4d, 0 8px 0 #7b6038, 0 10px 0 #5b4322,
+                0 16px 24px rgba(0, 0, 0, 0.72);
+            transform: translateZ(10px);
+            transition: transform 0.14s ease, box-shadow 0.14s ease;
+        }
+        .deck-3d:hover { transform: translateZ(16px) translateY(-3px); box-shadow: 0 2px 0 #c9ad82, 0 4px 0 #b19364, 0 6px 0 #977a4d, 0 8px 0 #7b6038, 0 10px 0 #5b4322, 0 22px 30px rgba(0, 0, 0, 0.75), 0 0 16px rgba(250, 204, 21, 0.55); }
+        .deck-3d:active { transform: translateZ(6px) translateY(2px); }
+
+        /* Masa Üstü 3D Kalınlıklı Mini Taşlar (Ultra Net Rakamlar!) */
+        .m-tile {
+            width: 28px; height: 40px; border-radius: 4px;
+            background: linear-gradient(155deg, #ffffff 0%, #fefcf3 48%, #f2e0be 100%);
+            border: 1px solid #d1be9c; border-right: 1.5px solid #b59e78; border-bottom: 4px solid #8f744c;
+            display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+            font-weight: 900; font-size: 14px; line-height: 1;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.48), inset 0 1px 1px #fff;
+        }
+        .m-tile .dot { width: 4px; height: 4px; border-radius: 50%; margin-top: 2px; background: currentColor; opacity: 0.78; }
+        .kirmizi { color: #dc2626; }
+        .siyah { color: #0f172a; }
+        .mavi { color: #0284c7; }
+        .sari { color: #d97706; }
+        .sahte { color: #7e22ce; }
+
+        /* Alt Ergonomik Ceviz Istaka */
+        .rack-dock {
+            z-index: 25; margin: 0 auto 10px;
+            width: min(920px, calc(100vw - 24px));
+            background: linear-gradient(180deg, #623718 0%, #3e210d 58%, #251307 100%);
+            border: 2px solid #935a2c; border-bottom: 5px solid #160a03; border-radius: 14px;
+            padding: 8px 12px 10px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78), inset 0 2px 3px rgba(255, 224, 178, 0.25);
+        }
+        .rack-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
+        .rack-info { font-size: 12px; font-weight: 800; color: #fde68a; display: flex; align-items: center; gap: 8px; }
+        .score-chip { background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(250, 204, 21, 0.45); color: #facc15; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+        .rack-rows {
+            display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 4px;
+            background: rgba(18, 9, 3, 0.55); padding: 6px; border-radius: 8px;
+            box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.65);
+        }
+        .slot {
+            height: 54px; border-radius: 5px; display: flex; align-items: center; justify-content: center;
+            background: rgba(255, 255, 255, 0.03); border: 1px dashed rgba(255, 220, 170, 0.08);
+        }
+        .slot.drag-over { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; }
+        .tile {
+            width: 100%; max-width: 44px; height: 52px; border-radius: 5px;
+            background: linear-gradient(155deg, #ffffff 0%, #fefcf3 45%, #f5e6cc 100%);
+            border: 1px solid #d4c5a9; border-right: 2px solid #b8a280; border-bottom: 4px solid #9c8360;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            font-weight: 900; font-size: 20px; line-height: 1; cursor: grab;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.45), inset 0 1px 1px #fff;
+            transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s;
+        }
+        .tile:hover { transform: translateY(-4px); }
+        .tile.selected { transform: translateY(-10px) scale(1.05); border-color: #38bdf8; border-bottom-color: #0284c7; box-shadow: 0 10px 18px rgba(0, 0, 0, 0.55), 0 0 14px rgba(56, 189, 248, 0.85); z-index: 4; }
+        .tile.okey { border: 2px solid #f59e0b; border-bottom-width: 4px; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.7); }
+        .tile-dot { width: 5px; height: 5px; border-radius: 50%; margin-top: 3px; opacity: 0.78; background: currentColor; }
+
+        /* Parabolik Uçan Taş */
+        .fly-tile {
+            position: fixed; z-index: 99; pointer-events: none;
+            width: 36px; height: 48px; border-radius: 5px;
+            background: linear-gradient(155deg, #ffffff 0%, #fefcf3 45%, #f3e0bf 100%);
+            border: 1.5px solid #cbb690; border-bottom: 4px solid #8f744c;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            font-weight: 900; font-size: 18px;
+            box-shadow: 0 16px 26px rgba(0, 0, 0, 0.6);
+        }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <div class="brand">
+            <span>🪵 101 Okey — Prototip 2</span>
+            <span class="pill">CSS 3D + Canlı K4C Avatarlar (0 KB Kütüphane)</span>
+        </div>
+        <div class="ctrl-row">
+            <button id="t0" onclick="setTilt(0)">0° Klasik 2D</button>
+            <button id="t26" onclick="setTilt(26)">26° Hafif</button>
+            <button id="t36" class="active" onclick="setTilt(36)">36° İdeal 3D</button>
+            <button id="t45" onclick="setTilt(45)">45° Derin</button>
+            <label class="tilt-slider">Açı <input id="rngTilt" type="range" min="0" max="48" value="36" oninput="setTilt(this.value)" /><span id="valTilt">36°</span></label>
+            <button id="thmGreen" class="active" onclick="setTheme('green')">Yeşil</button>
+            <button id="thmWine" onclick="setTheme('wine')">Bordo</button>
+            <button id="thmNavy" onclick="setTheme('navy')">Lacivert</button>
+            <a href="/okey-3d-webgl.html" style="text-decoration:none;"><button class="amber">⬅ Prototip 1 (WebGL 3D)</button></a>
+        </div>
+    </div>
+
+    <div id="statusLine" class="status-line">✨ 0° ile 36°–45° arasında geçiş yapıp farkı gör; desteye tıkla, taş at veya açılmış perlere tıklayıp taş işle!</div>
+
+    <div class="stage-3d">
+        <!-- Masanın 3 Kenarında Gerçekten Oturan Canlı K4C Avatarları -->
+        <div id="avWrapTop" class="seated-avatar av-top">
+            <div id="bubTop" class="av-bubble">Okey bende mi acaba? 🤔</div>
+            <canvas id="avTop" width="110" height="96"></canvas>
+            <div class="av-plate">Elyesa (Karşı) <span id="cntTop">21 Taş · Açtı</span></div>
+        </div>
+        <div id="avWrapLeft" class="seated-avatar av-left">
+            <div id="bubLeft" class="av-bubble">Taşımı attım!</div>
+            <canvas id="avLeft" width="110" height="108"></canvas>
+            <div class="av-plate">Maltoroz (Sol) <span id="cntLeft">18 Taş · Açtı</span></div>
+        </div>
+        <div id="avWrapRight" class="seated-avatar av-right">
+            <div id="bubRight" class="av-bubble">Sıra bende!</div>
+            <canvas id="avRight" width="110" height="108"></canvas>
+            <div class="av-plate">Yasin (Sağ) <span id="cntRight">21 Taş</span></div>
+        </div>
+
+        <!-- CSS 3D EĞİMLİ MASA -->
+        <div id="table3d" class="table-3d">
+            <!-- Rakiplerin 3D Ahşap Istakaları -->
+            <div id="oppRackTop" class="opp-rack top"></div>
+            <div id="oppRackLeft" class="opp-rack left"></div>
+            <div id="oppRackRight" class="opp-rack right"></div>
+
+            <!-- 1. Sol-Üst Köşe -->
+            <div class="corner">
+                <div class="corner-lbl">↖ KARŞI ➔ SOL</div>
+                <div id="cTopLeft" class="stack-box"></div>
+            </div>
+            <!-- 2. Üst Açılmış Perler -->
+            <div class="zone">
+                <div class="zone-hdr"><span>⬆️ Karşı Perleri (Elyesa)</span><span style="color:#4ade80;">108 Puan</span></div>
+                <div id="meldsTop" class="meld-list"></div>
+            </div>
+            <!-- 3. Sağ-Üst Köşe -->
+            <div class="corner">
+                <div class="corner-lbl">↗ SAĞ ➔ KARŞI</div>
+                <div id="cTopRight" class="stack-box"></div>
+            </div>
+
+            <!-- 4. Sol Açılmış Perler -->
+            <div class="zone">
+                <div class="zone-hdr"><span>⬅️ Sol (Maltoroz)</span><span style="color:#4ade80;">Açtı</span></div>
+                <div id="meldsLeft" class="meld-list"></div>
+            </div>
+            <!-- 5. Orta Göbek: Gösterge + 3D Deste -->
+            <div class="center-hub">
+                <div class="gost-wrap">
+                    <div class="gost-lbl">🀄 GÖSTERGE</div>
+                    <div class="m-tile mavi" style="width:36px;height:50px;font-size:18px;transform:rotate(-5deg);"><span>10</span><div class="dot"></div></div>
+                </div>
+                <div id="deckBtn" class="deck-3d" onclick="demoDraw()" title="Desteden Taş Çek">
+                    <span style="font-size:22px;line-height:1;">🀄</span>
+                    <span id="deckNum" style="font-size:11px;margin-top:3px;">34</span>
+                </div>
+            </div>
+            <!-- 6. Sağ Açılmış Perler -->
+            <div class="zone">
+                <div class="zone-hdr"><span>➡️ Sağ (Yasin)</span><span style="color:#94a3b8;">Açmadı</span></div>
+                <div id="meldsRight" class="meld-list"><span style="font-size:10px;color:rgba(255,255,255,0.45);">Henüz el açmadı</span></div>
+            </div>
+
+            <!-- 7. Sol-Alt Köşe -->
+            <div class="corner bl">
+                <div class="corner-lbl" style="color:#7dd3fc;">↙ SOL ➔ SANA</div>
+                <div id="cBotLeft" class="stack-box"></div>
+            </div>
+            <!-- 8. Benim Açtığım Perler -->
+            <div class="zone">
+                <div class="zone-hdr"><span>⬇️ Senin Masaya Açtığın Perler</span><span style="color:#4ade80;">Açık</span></div>
+                <div id="meldsBottom" class="meld-list"></div>
+            </div>
+            <!-- 9. Sağ-Alt Köşe (Taş Atma Hedefi) -->
+            <div id="discardDropZone" class="corner br" ondragover="event.preventDefault()" ondrop="demoDropDiscard(event)">
+                <div class="corner-lbl" style="color:#fde68a;">↘ SEN ➔ SAĞA (AT)</div>
+                <div id="cBotRight" class="stack-box"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alt Ergonomik Ceviz Istaka -->
+    <div class="rack-dock">
+        <div class="rack-head">
+            <div class="rack-info">
+                <span>🪵 Hakiki Ceviz Istaka (<b id="myCount">21</b> Taş)</span>
+                <span id="selChip" class="score-chip">Seçili: Yok</span>
+                <span class="score-chip" style="color:#7dd3fc;border-color:rgba(56,189,248,0.45);">Okey: Mavi 11</span>
+            </div>
+            <div class="ctrl-row">
+                <button class="primary" onclick="demoDraw()">🀄 Desteden Çek</button>
+                <button class="danger" onclick="demoDiscard()">🗑️ Seçili Taşı At</button>
+                <button class="amber" onclick="demoBotTurn()">🤖 Rakip Turu İzle</button>
+                <button onclick="demoSortSeries()">🔢 Seri Diz</button>
+                <button onclick="demoSortPairs()">👥 Çift Diz</button>
+            </div>
+        </div>
+        <div id="rackGrid" class="rack-rows"></div>
+    </div>
+
+    <script src="js/renderers/wardrobe/garmentCatalog.js?v=k4c24"></script>
+    <script src="js/renderers/wardrobe/garmentEngine.js?v=k4c24"></script>
+    <script src="js/renderers/wardrobe/hairCatalog.js?v=k4c24"></script>
+    <script src="js/renderers/wardrobe/hairEngine.js?v=k4c24"></script>
+    <script src="js/renderers/k4c/karakter4cRenderer.js?v=k4c24"></script>
+    <script src="js/renderers/k4c/k4cItems.js?v=k4c24"></script>
+
+    <script>
+        const COLORS = ['kirmizi', 'siyah', 'mavi', 'sari'];
+        let uid = 1;
+        const mkTile = (color, value, isFake = false) => ({ id: 'c' + (uid++), color: isFake ? 'sahte' : color, value: isFake ? '★' : value, isFake });
+
+        let rackSlots = new Array(26).fill(null);
+        [
+            mkTile('kirmizi', 7), mkTile('kirmizi', 8), mkTile('kirmizi', 9), mkTile('kirmizi', 10),
+            null,
+            mkTile('mavi', 11), mkTile('mavi', 12), mkTile('mavi', 13),
+            null,
+            mkTile('siyah', 5), mkTile('kirmizi', 5), mkTile('sari', 5),
+            null,
+            mkTile('sari', 1), mkTile('sari', 2), mkTile('sari', 3),
+            null,
+            mkTile('mavi', 4), mkTile('siyah', 9), mkTile('kirmizi', 12), mkTile('sahte', 0, true),
+            mkTile('mavi', 8), mkTile('siyah', 11), mkTile('sari', 7), mkTile('kirmizi', 2)
+        ].forEach((t, i) => { if (i < 26) rackSlots[i] = t; });
+
+        let selectedSlot = -1, dragIdx = -1, deckCount = 34;
+        const melds = {
+            top: [
+                [mkTile('kirmizi', 10), mkTile('kirmizi', 11), mkTile('kirmizi', 12), mkTile('kirmizi', 13)],
+                [mkTile('siyah', 8), mkTile('mavi', 8), mkTile('sari', 8)]
+            ],
+            left: [
+                [mkTile('sari', 9), mkTile('sari', 10), mkTile('sari', 11)],
+                [mkTile('siyah', 12), mkTile('kirmizi', 12), mkTile('mavi', 12)]
+            ],
+            bottom: [
+                [mkTile('mavi', 6), mkTile('mavi', 7), mkTile('mavi', 8), mkTile('mavi', 9)]
+            ]
+        };
+        const corners = {
+            cTopLeft:  [mkTile('siyah', 3), mkTile('sari', 6)],
+            cTopRight: [mkTile('kirmizi', 4)],
+            cBotLeft:  [mkTile('mavi', 12), mkTile('kirmizi', 11)],
+            cBotRight: [mkTile('sari', 4)]
+        };
+
+        // Rakip 3D ahşap ıstaka taş sırtları
+        function fillOppRack(id, count) {
+            const el = document.getElementById(id);
+            el.innerHTML = '';
+            for (let i = 0; i < count; i++) {
+                const d = document.createElement('div'); d.className = 'opp-back-tile';
+                el.appendChild(d);
+            }
+        }
+        fillOppRack('oppRackTop', 18);
+        fillOppRack('oppRackLeft', 14);
+        fillOppRack('oppRackRight', 14);
+
+        function setStatus(msg) { document.getElementById('statusLine').textContent = msg; }
+
+        function setTilt(deg) {
+            deg = Number(deg) || 0;
+            document.getElementById('table3d').style.setProperty('--tilt', deg + 'deg');
+            document.getElementById('rngTilt').value = deg;
+            document.getElementById('valTilt').textContent = deg + '°';
+            [['t0', 0], ['t26', 26], ['t36', 36], ['t45', 45]].forEach(([id, v]) => document.getElementById(id).classList.toggle('active', v === deg));
+        }
+
+        function setTheme(k) {
+            const bg = k === 'wine' ? 'radial-gradient(ellipse at 50% 42%, #881d25 0%, #581016 62%, #2b060a 100%)'
+                : (k === 'navy' ? 'radial-gradient(ellipse at 50% 42%, #1d4ed8 0%, #172554 62%, #0a1128 100%)'
+                : 'radial-gradient(ellipse at 50% 42%, #0d7a58 0%, #06523b 62%, #022b1f 100%)');
+            document.getElementById('table3d').style.setProperty('--felt-bg', bg);
+            [['thmGreen', 'green'], ['thmWine', 'wine'], ['thmNavy', 'navy']].forEach(([id, t]) => document.getElementById(id).classList.toggle('active', t === k));
+        }
+
+        function renderTable() {
+            document.getElementById('deckNum').textContent = deckCount;
+            // Köşeler (üst üste hafif kaymalı 3D yığın)
+            Object.entries(corners).forEach(([id, list]) => {
+                const box = document.getElementById(id);
+                box.innerHTML = '';
+                list.slice(-4).forEach((t, idx) => {
+                    const d = document.createElement('div');
+                    d.className = `m-tile ${t.color}`;
+                    d.style.transform = `translate(${idx * 1.5}px, ${-idx * 2}px) rotate(${(idx - 1.5) * 3}deg)`;
+                    d.innerHTML = `<span>${t.value}</span><div class="dot"></div>`;
+                    box.appendChild(d);
+                });
+            });
+            // Açılmış 101 Perleri (Tıklayıp Taş İşleme!)
+            const drawMelds = (id, key) => {
+                const wrap = document.getElementById(id);
+                wrap.innerHTML = '';
+                melds[key].forEach((per, pIdx) => {
+                    const g = document.createElement('div');
+                    g.className = 'meld-group';
+                    g.title = 'Seçili taşı bu pere işlemek için tıkla';
+                    g.onclick = () => processSelectedToMeld(key, pIdx, g);
+                    per.forEach(t => {
+                        const d = document.createElement('div');
+                        d.className = `m-tile ${t.color}`;
+                        d.innerHTML = `<span>${t.value}</span><div class="dot"></div>`;
+                        g.appendChild(d);
+                    });
+                    wrap.appendChild(g);
+                });
+            };
+            drawMelds('meldsTop', 'top');
+            drawMelds('meldsLeft', 'left');
+            drawMelds('meldsBottom', 'bottom');
+        }
+
+        function renderRack() {
+            const grid = document.getElementById('rackGrid');
+            grid.innerHTML = '';
+            let cnt = 0;
+            rackSlots.forEach((t, i) => {
+                const sl = document.createElement('div');
+                sl.className = 'slot';
+                sl.ondragover = (e) => { e.preventDefault(); sl.classList.add('drag-over'); };
+                sl.ondragleave = () => sl.classList.remove('drag-over');
+                sl.ondrop = (e) => {
+                    e.preventDefault(); sl.classList.remove('drag-over');
+                    if (dragIdx >= 0 && dragIdx !== i) {
+                        const tmp = rackSlots[i]; rackSlots[i] = rackSlots[dragIdx]; rackSlots[dragIdx] = tmp;
+                        if (selectedSlot === dragIdx) selectedSlot = i;
+                        dragIdx = -1; renderRack();
+                    }
+                };
+                if (t) {
+                    cnt++;
+                    const el = document.createElement('div');
+                    const isOkey = t.color === 'mavi' && t.value === 11;
+                    el.className = `tile ${t.color}${selectedSlot === i ? ' selected' : ''}${isOkey ? ' okey' : ''}`;
+                    el.draggable = true;
+                    el.innerHTML = `<span>${t.value}</span><div class="tile-dot"></div>`;
+                    el.onclick = () => { selectedSlot = (selectedSlot === i ? -1 : i); renderRack(); };
+                    el.ondragstart = () => { dragIdx = i; };
+                    sl.appendChild(el);
+                }
+                grid.appendChild(sl);
+            });
+            document.getElementById('myCount').textContent = cnt;
+            const selT = selectedSlot >= 0 ? rackSlots[selectedSlot] : null;
+            document.getElementById('selChip').textContent = selT ? `Seçili: ${selT.color.toUpperCase()} ${selT.value}` : 'Seçili: Yok';
+        }
+
+        // Parabolik Uçan Taş Animasyonu (CSS 3D Uzayında!)
+        function flyTile(tile, fromEl, toEl, onDone) {
+            const r1 = fromEl.getBoundingClientRect();
+            const r2 = toEl.getBoundingClientRect();
+            const x0 = r1.left + r1.width / 2 - 18, y0 = r1.top + r1.height / 2 - 24;
+            const x1 = r2.left + r2.width / 2 - 18, y1 = r2.top + r2.height / 2 - 24;
+            const el = document.createElement('div');
+            el.className = `fly-tile ${tile.color}`;
+            el.innerHTML = `<span>${tile.value}</span><div class="tile-dot"></div>`;
+            document.body.appendChild(el);
+            const t0 = performance.now(), dur = 380;
+            function step(now) {
+                const u = Math.min(1, (now - t0) / dur);
+                const e = 1 - Math.pow(1 - u, 3);
+                const x = x0 + (x1 - x0) * e;
+                const y = y0 + (y1 - y0) * e - Math.sin(u * Math.PI) * 95;
+                const sc = 1 + Math.sin(u * Math.PI) * 0.35;
+                const rot = Math.sin(u * Math.PI) * 18;
+                el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${sc}) rotate(${rot}deg)`;
+                if (u < 1) requestAnimationFrame(step);
+                else { el.remove(); if (onDone) onDone(); }
+            }
+            requestAnimationFrame(step);
+        }
+
+        function demoDraw() {
+            if (deckCount <= 0) { setStatus('Deste bitti!'); return; }
+            const emptyIdx = rackSlots.indexOf(null);
+            if (emptyIdx < 0) { setStatus('Istaka dolu — önce bir taş at!'); return; }
+            deckCount--; renderTable();
+            const nt = mkTile(COLORS[Math.floor(Math.random() * 4)], 1 + Math.floor(Math.random() * 13));
+            const targetSlot = document.getElementById('rackGrid').children[emptyIdx];
+            flyTile(nt, document.getElementById('deckBtn'), targetSlot, () => {
+                rackSlots[emptyIdx] = nt; selectedSlot = emptyIdx; renderRack();
+                setStatus(`🀄 Desteden [${nt.color.toUpperCase()} ${nt.value}] çekildi!`);
+            });
+        }
+
+        function demoDiscard(idxOverride) {
+            const idx = idxOverride !== undefined ? idxOverride : selectedSlot;
+            if (idx < 0 || !rackSlots[idx]) { setStatus('⚠️ Önce ıstakadan atacağın taşı seç!'); return; }
+            const tile = rackSlots[idx];
+            const fromEl = document.getElementById('rackGrid').children[idx];
+            rackSlots[idx] = null; if (selectedSlot === idx) selectedSlot = -1;
+            renderRack();
+            flyTile(tile, fromEl, document.getElementById('cBotRight'), () => {
+                corners.cBotRight.push(tile); renderTable();
+                setStatus(`🗑️ [${tile.color.toUpperCase()} ${tile.value}] sağ köşeye atıldı!`);
+            });
+        }
+        function demoDropDiscard(e) {
+            e.preventDefault();
+            if (dragIdx >= 0) { const i = dragIdx; dragIdx = -1; demoDiscard(i); }
+        }
+
+        function processSelectedToMeld(key, pIdx, groupEl) {
+            if (selectedSlot < 0 || !rackSlots[selectedSlot]) {
+                setStatus('💡 Bu pere taş işlemek için önce alttaki ıstakadan bir taş seç!'); return;
+            }
+            const tile = rackSlots[selectedSlot];
+            const fromEl = document.getElementById('rackGrid').children[selectedSlot];
+            rackSlots[selectedSlot] = null; selectedSlot = -1;
+            renderRack();
+            flyTile(tile, fromEl, groupEl, () => {
+                melds[key][pIdx].push(tile); renderTable();
+                setStatus(`✅ [${tile.color.toUpperCase()} ${tile.value}] doğrudan CSS 3D masadaki pere işlendi!`);
+            });
+        }
+
+        let botStep = 0;
+        const BOTS = [
+            { wrap: 'avWrapRight', bub: 'bubRight', from: 'avWrapRight', to: 'cTopRight', corner: 'cTopRight', name: 'Yasin', msg: 'Bunu yolladım!' },
+            { wrap: 'avWrapTop',   bub: 'bubTop',   from: 'avWrapTop',   to: 'cTopLeft',  corner: 'cTopLeft',  name: 'Elyesa', msg: 'Sıra sende Maltoroz!' },
+            { wrap: 'avWrapLeft',  bub: 'bubLeft',  from: 'avWrapLeft',  to: 'cBotLeft',  corner: 'cBotLeft',  name: 'Maltoroz', msg: 'Al bakalım!' }
+        ];
+        function demoBotTurn() {
+            const b = BOTS[botStep % BOTS.length]; botStep++;
+            ['avWrapTop', 'avWrapLeft', 'avWrapRight'].forEach(id => document.getElementById(id).classList.toggle('turn', id === b.wrap));
+            const bub = document.getElementById(b.bub);
+            bub.textContent = b.msg; bub.classList.add('show');
+            setTimeout(() => bub.classList.remove('show'), 1500);
+            const t = mkTile(COLORS[Math.floor(Math.random() * 4)], 1 + Math.floor(Math.random() * 13));
+            flyTile(t, document.getElementById(b.from), document.getElementById(b.to), () => {
+                corners[b.corner].push(t); renderTable();
+                setStatus(`🤖 ${b.name} masaya [${t.color.toUpperCase()} ${t.value}] attı!`);
+            });
+        }
+
+        function demoSortSeries() {
+            const list = rackSlots.filter(Boolean).sort((a, b) => a.color.localeCompare(b.color) || (Number(a.value) || 99) - (Number(b.value) || 99));
+            rackSlots = new Array(26).fill(null); list.forEach((t, i) => rackSlots[i] = t);
+            selectedSlot = -1; renderRack(); setStatus('🔢 Taşlar seri sırasına dizildi.');
+        }
+        function demoSortPairs() {
+            const list = rackSlots.filter(Boolean).sort((a, b) => (Number(a.value) || 99) - (Number(b.value) || 99) || a.color.localeCompare(b.color));
+            rackSlots = new Array(26).fill(null); list.forEach((t, i) => rackSlots[i] = t);
+            selectedSlot = -1; renderRack(); setStatus('👥 Taşlar değer/çift sırasına dizildi.');
+        }
+
+        renderTable();
+        renderRack();
+
+        // Masada Gerçekten Oturan Canlı K4C Avatarları (Nefes alır, göz kırpar, konuşur!)
+        const SEATED = [
+            { id: 'avTop',   f: 'down',       y: 74, s: 2.05, p: { id: 'c_top', gender: 'female', skinColor: '#f6c8a0', eyeColor: '#3f7a4a', hair: 'hair_long_waves', hairColor: '#2d1c16', top: 'shirt_classic', topColor: '#be123c' } },
+            { id: 'avLeft',  f: 'down-right', y: 80, s: 2.15, p: { id: 'c_lft', gender: 'male',   skinColor: '#d2996c', eyeColor: '#6b4423', hair: 'hair_wolf_messy', hairColor: '#231c18', top: 'hoodie_urban', topColor: '#1e293b' } },
+            { id: 'avRight', f: 'down-left',  y: 80, s: 2.15, p: { id: 'c_rgt', gender: 'male',   skinColor: '#f6c8a0', eyeColor: '#3a6ea5', hair: 'hair_fade_quiff', hairColor: '#4a2e1f', top: 'tee_street_04', topColor: '#0f766e' } }
+        ];
+        function tickAvatars() {
+            const now = Date.now();
+            if (window.Karakter4CRenderer) {
+                SEATED.forEach(a => {
+                    const c = document.getElementById(a.id); if (!c) return;
+                    const g = c.getContext('2d');
+                    g.clearRect(0, 0, c.width, c.height);
+                    g.save(); g.translate(c.width / 2, a.y); g.scale(a.s, a.s);
+                    window.Karakter4CRenderer.draw(g, 0, 0, a.p, a.f, true, 0, 0, false, false, { now });
+                    g.restore();
+                });
+            }
+            requestAnimationFrame(tickAvatars);
+        }
+        requestAnimationFrame(tickAvatars);
+    </script>
+</body>
+</html>

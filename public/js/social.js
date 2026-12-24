@@ -146,8 +146,8 @@ function openPlayerInteractionModal(targetId, targetPlayer) {
     if (badge) badge.innerText = 'Ön';
 
     const targetName = (targetPlayer.name || '').toLowerCase();
-    const isTargetAdmin = !!(targetPlayer.isAdmin || targetPlayer.role === 'admin' || ['yasin', 'maltoroz'].includes(targetName));
-    const isTargetMod = !!(targetPlayer.isMod || targetPlayer.role === 'mod' || targetPlayer.role === 'moderator' || ['elyesa'].includes(targetName));
+    const isTargetAdmin = targetPlayer.role === 'admin';
+    const isTargetMod = targetPlayer.role === 'mod';
 
     
     const uname = (typeof window.myUsername !== 'undefined' && window.myUsername) ? window.myUsername : (typeof myUsername !== 'undefined' ? myUsername : '');
@@ -221,7 +221,13 @@ function openPlayerInteractionModal(targetId, targetPlayer) {
 
             const levelBadgeHtml = '<span style="font-size:10.5px; background:linear-gradient(135deg, #f59e0b, #d97706); color:#fff; font-weight:900; padding:2px 7px; border-radius:12px; box-shadow: 0 1px 4px rgba(245,158,11,0.4); border: 1px solid #fef3c7; display:inline-flex; align-items:center; gap:3px; flex-shrink:0;"><span>' + genderEmoji + '</span><span>LV ' + playerLvl + '</span></span>';
 
-            nameEl.innerHTML = '<span style="color:#0f172a; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + targetPlayer.name + '</span> ' + levelBadgeHtml + ' ' + badgeHtml;
+            const safeTargetName = String(targetPlayer.name || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+            nameEl.innerHTML = '<span style="color:#0f172a; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + safeTargetName + '</span> ' + levelBadgeHtml + ' ' + badgeHtml;
         }
     }
 
@@ -369,6 +375,14 @@ function openPlayerInteractionModal(targetId, targetPlayer) {
                     <button id="interactionFriendBtn" onclick="toggleFriendshipWithInteractingPlayer()" class="profile-side-tab tab-friend" title="👥 Arkadaş Ekle">
                         <span id="interactionFriendIcon" class="tab-icon">👥</span>
                         <span id="interactionFriendTitle" class="tab-tooltip">👥 Arkadaş Ekle</span>
+                    </button>
+                    <button id="interactionMuteBtn" onclick="toggleMuteInteractingPlayer()" class="profile-side-tab" style="background: rgba(100,116,139,0.22); border-color: rgba(148,163,184,0.4);" title="🔇 Sadece Bende Sustur">
+                        <span id="interactionMuteIcon" class="tab-icon">${isPlayerPersonalMuted(targetPlayer.name) ? '🔊' : '🔇'}</span>
+                        <span id="interactionMuteTooltip" class="tab-tooltip">${isPlayerPersonalMuted(targetPlayer.name) ? '🔊 Susturmayı Kaldır' : '🔇 Sadece Bende Sustur'}</span>
+                    </button>
+                    <button onclick="reportInteractingPlayer()" class="profile-side-tab" style="background: rgba(239,68,68,0.18); border-color: rgba(248,113,113,0.45);" title="🚩 Oyuncuyu Şikayet Et">
+                        <span class="tab-icon">🚩</span>
+                        <span class="tab-tooltip">🚩 Şikayet Et</span>
                     </button>
                     ${specialActionsHtml}
                 `;
@@ -1642,32 +1656,6 @@ function updatePlayerLikeDisplay(username) {
 }
 window.updatePlayerLikeDisplay = updatePlayerLikeDisplay;
 
-function likeInteractingPlayer() {
-    if (!currentInteractingPlayer) return;
-    const username = currentInteractingPlayer.name;
-    const likesKey = 'meta_player_likes_' + (username || '').toLowerCase();
-    let likes = parseInt(localStorage.getItem(likesKey) || '14', 10) + 1;
-    localStorage.setItem(likesKey, likes);
-
-    const numEl = document.getElementById('interactionLikesNum');
-    if (numEl) numEl.innerText = likes;
-
-    const btn = document.getElementById('interactionLikeBtn');
-    if (btn) {
-        btn.innerHTML = '❤️ Beğenildi!';
-        btn.style.transform = 'scale(1.12)';
-        setTimeout(() => {
-            btn.innerHTML = '❤️ Beğen';
-            btn.style.transform = 'scale(1)';
-        }, 900);
-    }
-
-    if (typeof showInGameAlert === 'function') {
-        showInGameAlert(username + ' kullanıcısına saygı ve beğeni gönderdiniz! ⭐', 'Tebrikler', '❤️');
-    }
-}
-window.likeInteractingPlayer = likeInteractingPlayer;
-
 function whisperToInteractingPlayer() {
     if (!currentInteractingPlayer) return;
     const isTargetAnon = !!(currentInteractingPlayer.isAnon || (currentInteractingPlayer.player && currentInteractingPlayer.player.anonMaskExpiresAt > Date.now()));
@@ -2185,7 +2173,7 @@ const ALL_PROPS_INFO = {
     'props_kola': { id: 'kola', name: 'Buzlu Kutu Kola', cost: 10, emoji: '🥤', desc: 'Buz gibi serinletici gazlı kola.' },
     'props_hotdog': { id: 'hotdog', name: 'Sosisli Sandviç', cost: 25, emoji: '🌭', desc: 'Hardallı ketçaplı leziz sosisli sandviç.' },
     'props_chips': { id: 'chips', name: 'Tırtıklı Patates Cipsi', cost: 15, emoji: '🍟', desc: 'Tuzlu ve çıtır çıtır patates cipsi.' },
-    'props_jammer': { id: 'jammer', name: 'Sinyal Kesici (Jammer)', cost: 500, emoji: '📡', desc: 'Hedef oyuncunun chate yazmasını 3 dk engeller.' },
+    'props_jammer': { id: 'jammer', name: 'Sinyal Kesici (Jammer)', cost: 500, emoji: '📡', desc: 'Hedef oyuncunun chate yazmasını 1 dk engeller.' },
     'props_gasp_bicagi': { id: 'gasp_bicagi', name: 'Gasp Bıçağı', cost: 2000, emoji: '🗡️', desc: 'Günde 1 kez oyuncudan 2.000 TL gasbeder.' },
     'props_mug_knife': { id: 'gasp_bicagi', name: 'Gasp Bıçağı', cost: 2000, emoji: '🗡️', desc: 'Günde 1 kez oyuncudan 2.000 TL gasbeder.' },
     'props_zeus_yildirimi': { id: 'zeus_yildirimi', name: "Zeus'un İlahi Yıldırımı", cost: 2, emoji: '⚡', desc: '1 kullanımlık ilahi Olimpos mızrağı. İstediğin oyuncunun üstüne ilahi yıldırımı indirip 30 saniye kül et!' },
@@ -2732,14 +2720,15 @@ function showSocialNotificationToast(icon, title, message) {
     const container = document.getElementById('socialNotificationToastContainer');
     if (!container) return;
 
+    const escFn = (typeof window.escapeHtml === 'function') ? window.escapeHtml : (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     let toast = document.createElement('div');
     toast.className = 'social-toast-popup';
     toast.style.cssText = "background: rgba(15, 23, 42, 0.95); border: 2px solid #38bdf8; border-radius: 12px; padding: 12px 18px; color: white; display: flex; align-items: center; gap: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.7); backdrop-filter: blur(8px); animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); margin-bottom: 10px; max-width: 320px;";
     toast.innerHTML = `
-        <span style="font-size: 26px;">${icon}</span>
+        <span style="font-size: 26px;">${escFn(icon)}</span>
         <div>
-            <div style="font-weight: 800; font-size: 13px; color: #facc15;">${title}</div>
-            <div style="font-size: 12px; color: #cbd5e1; margin-top: 2px;">${message}</div>
+            <div style="font-weight: 800; font-size: 13px; color: #facc15;">${escFn(title)}</div>
+            <div style="font-size: 12px; color: #cbd5e1; margin-top: 2px;">${escFn(message)}</div>
         </div>
     `;
 
@@ -3018,3 +3007,75 @@ if (typeof socket !== 'undefined') {
         }
     });
 }
+
+// --- KİŞİSEL SESSİZE ALMA (MUTE) & ŞİKAYET (RAPORLAMA) ---
+const MUTED_STORAGE_KEY = 'metaverse_muted_players_v1';
+const personalMutedSet = (() => {
+    try {
+        const raw = localStorage.getItem(MUTED_STORAGE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr.map(n => String(n).toLowerCase().trim()).filter(Boolean) : []);
+    } catch (_) {
+        return new Set();
+    }
+})();
+
+function savePersonalMutedSet() {
+    try {
+        localStorage.setItem(MUTED_STORAGE_KEY, JSON.stringify(Array.from(personalMutedSet)));
+    } catch (_) {}
+}
+
+function isPlayerPersonalMuted(username) {
+    if (!username || typeof username !== 'string') return false;
+    return personalMutedSet.has(username.toLowerCase().trim());
+}
+window.isPlayerPersonalMuted = isPlayerPersonalMuted;
+
+function togglePersonalMute(username) {
+    if (!username || typeof username !== 'string') return false;
+    const key = username.toLowerCase().trim();
+    if (!key) return false;
+    let nowMuted = false;
+    if (personalMutedSet.has(key)) {
+        personalMutedSet.delete(key);
+        nowMuted = false;
+    } else {
+        personalMutedSet.add(key);
+        nowMuted = true;
+    }
+    savePersonalMutedSet();
+    return nowMuted;
+}
+window.togglePersonalMute = togglePersonalMute;
+
+function toggleMuteInteractingPlayer() {
+    if (!currentInteractingPlayer || !currentInteractingPlayer.name) return;
+    const targetName = currentInteractingPlayer.name;
+    const muted = togglePersonalMute(targetName);
+    const iconEl = document.getElementById('interactionMuteIcon');
+    const tipEl = document.getElementById('interactionMuteTooltip');
+    if (iconEl) iconEl.textContent = muted ? '🔊' : '🔇';
+    if (tipEl) tipEl.textContent = muted ? '🔊 Susturmayı Kaldır' : '🔇 Sadece Bende Sustur';
+    if (typeof showToast === 'function') {
+        showToast(muted ? `🔇 ${targetName} sadece senin ekranında susturuldu.` : `🔊 ${targetName} susturulması kaldırıldı.`, 'info');
+    }
+}
+window.toggleMuteInteractingPlayer = toggleMuteInteractingPlayer;
+
+function reportInteractingPlayer() {
+    if (!currentInteractingPlayer || !currentInteractingPlayer.name) return;
+    const targetName = currentInteractingPlayer.name;
+    const reason = prompt(`🚩 "${targetName}" oyuncusunu şikayet etme sebebinizi kısaca yazın:`, 'Hakaret / Spam / Kural İhlali');
+    if (reason === null) return;
+    const trimmed = reason.trim();
+    if (!trimmed) return;
+    if (typeof socket !== 'undefined' && socket.connected) {
+        socket.emit('reportPlayer', {
+            targetUsername: targetName,
+            reason: trimmed.slice(0, 150),
+            room: typeof currentRoom !== 'undefined' ? currentRoom : 'sokak'
+        });
+    }
+}
+window.reportInteractingPlayer = reportInteractingPlayer;

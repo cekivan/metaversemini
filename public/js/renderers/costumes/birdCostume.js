@@ -6,7 +6,7 @@
     function isCostume(costumeId) {
         if (!costumeId) return false;
         let clean = String(costumeId).replace('costumes_', '').replace('outfits_', '');
-        return ANIMAL_COSTUME_IDS.includes(clean);
+        return clean === 'costume_bird';
     }
 
     function getCleanCostumeId(costumeId) {

@@ -210,24 +210,32 @@ function registerNargileLoungeHandlers(io, socket, players) {
 
     // 2. Koltuğa oturma (ve menü açma isteği)
     socket.on('nargile_sit_table', (data, callback) => {
-        if (!data || !data.tableId) {
+        const pObj = players[socket.id];
+        if (!pObj || pObj.room !== NARGILE_ROOM) {
+            if (typeof callback === 'function') callback({ success: false, message: "Önce Nargile Cafe'ye girmelisiniz!" });
+            return;
+        }
+        if (!data || typeof data.tableId !== 'string') {
             if (typeof callback === 'function') callback({ success: false, message: "Geçersiz masa verisi!" });
             return;
         }
         const tableId = resolveLoungeTableId(data.tableId);
-        const seatIndex = data.seatIndex !== undefined ? data.seatIndex : 0;
-        const table = loungeTables[tableId];
+        const rawSeat = parseInt(data.seatIndex, 10);
+        const seatIndex = Number.isInteger(rawSeat) && rawSeat >= 0 && rawSeat < 20 ? rawSeat : 0;
+        const table = Object.prototype.hasOwnProperty.call(loungeTables, tableId) ? loungeTables[tableId] : null;
         if (!table) {
             if (typeof callback === 'function') callback({ success: false, message: "Masa bulunamadı!" });
             return;
         }
 
-        const pObj = players[socket.id];
-        const username = pObj ? (pObj.name || pObj.username) : "Misafir";
+        const username = pObj.name || pObj.username;
 
         // Diğer masalardan temizle
         for (const t of Object.values(loungeTables)) {
+            if (!t.seatedPlayers[socket.id]) continue;
             delete t.seatedPlayers[socket.id];
+            // Masa değiştirirken marpucu eski masada bırak
+            if (t !== table && t.currentHoseHolder === socket.id) rotateHoseHolder(t);
         }
 
         table.seatedPlayers[socket.id] = {
@@ -273,15 +281,15 @@ function registerNargileLoungeHandlers(io, socket, players) {
 
     // 4. Masaya Sipariş Verme (Ortak Nargile 700 TL, Meyve Tabağı 500 TL)
     socket.on('nargile_order_item', (data, callback) => {
-        if (!data || !data.tableId) {
+        if (!data || typeof data.tableId !== 'string' || !data.tableId) {
             if (typeof callback === 'function') callback({ success: false, message: "Geçersiz sipariş verisi!" });
             return;
         }
         const tableId = resolveLoungeTableId(data.tableId);
         const itemType = data.item; // 'nargile' | 'fruit'
-        const table = loungeTables[tableId];
+        const table = Object.prototype.hasOwnProperty.call(loungeTables, tableId) ? loungeTables[tableId] : null;
 
-        if (!table) {
+        if (!table || players[socket.id]?.room !== NARGILE_ROOM) {
             socket.emit('lounge_error', "Geçersiz masa seçimi!");
             if (typeof callback === 'function') callback({ success: false, message: "Geçersiz masa seçimi!" });
             return;
@@ -389,13 +397,13 @@ function registerNargileLoungeHandlers(io, socket, players) {
 
     // 5. Köz Yenileme (200 TL)
     socket.on('nargile_renew_coals', (data, callback) => {
-        if (!data || !data.tableId) {
+        if (!data || typeof data.tableId !== 'string' || !data.tableId) {
             if (typeof callback === 'function') callback({ success: false, message: "Geçersiz masa verisi!" });
             return;
         }
         const tableId = resolveLoungeTableId(data.tableId);
-        const table = loungeTables[tableId];
-        if (!table || !table.activeNargile) {
+        const table = Object.prototype.hasOwnProperty.call(loungeTables, tableId) ? loungeTables[tableId] : null;
+        if (!table || !table.activeNargile || players[socket.id]?.room !== NARGILE_ROOM) {
             socket.emit('lounge_error', "Yenilenecek nargile bulunamadı!");
             if (typeof callback === 'function') callback({ success: false, message: "Yenilenecek nargile bulunamadı!" });
             return;
@@ -445,13 +453,19 @@ function registerNargileLoungeHandlers(io, socket, players) {
 
     // 6. Nargileyi Bırak / Masadan Kaldır
     socket.on('nargile_leave_nargile', (data, callback) => {
-        if (!data || !data.tableId) {
+        const pObj = players[socket.id];
+        if (!pObj || pObj.room !== NARGILE_ROOM || !data || typeof data.tableId !== 'string') {
             if (typeof callback === 'function') callback({ success: false, message: "Geçersiz veri!" });
             return;
         }
         const tableId = resolveLoungeTableId(data.tableId);
-        const table = loungeTables[tableId];
-        if (table) {
+        const table = Object.prototype.hasOwnProperty.call(loungeTables, tableId) ? loungeTables[tableId] : null;
+        if (table && (table.seatedPlayers[socket.id] || pObj.isAdmin || pObj.isMod)) {
+            if (Array.isArray(table._confiscateTimers)) {
+                table._confiscateTimers.forEach(t => clearTimeout(t));
+                table._confiscateTimers = [];
+            }
+            table.isConfiscating = false;
             if (table.activeNargile) {
                 table.activeNargile = null;
                 table.currentHoseHolder = null;
@@ -471,12 +485,12 @@ function registerNargileLoungeHandlers(io, socket, players) {
 
     // 7. Nargileden Fırt Çekme ve Duman Üfleme (Dakikada en fazla 20 fırt limiti)
     socket.on('nargile_puff', (data, callback) => {
-        if (!data || !data.tableId) {
+        if (!players[socket.id] || players[socket.id].room !== NARGILE_ROOM || !data || typeof data.tableId !== 'string') {
             if (typeof callback === 'function') callback({ success: false, message: "Geçersiz veri!" });
             return;
         }
         const tableId = resolveLoungeTableId(data.tableId);
-        const table = loungeTables[tableId];
+        const table = Object.prototype.hasOwnProperty.call(loungeTables, tableId) ? loungeTables[tableId] : null;
         if (!table || !table.activeNargile || table.activeNargile.isCoalBurnedOut) {
             if (typeof callback === 'function') callback({ success: false, message: "Masada içilebilir nargile yok!" });
             return;
@@ -537,7 +551,11 @@ function registerNargileLoungeHandlers(io, socket, players) {
             });
 
             // 2. Duman oranı TAMAMEN BİTTİĞİNDE Garson Haydar yavaş yavaş masaya gelir (17.2 sn sonra)
-            setTimeout(() => {
+            if (Array.isArray(table._confiscateTimers)) {
+                table._confiscateTimers.forEach(t => clearTimeout(t));
+            }
+            const t1 = setTimeout(() => {
+                if (!table.isConfiscating) return;
                 io.to(NARGILE_ROOM).emit('garson_haydar_service', {
                     tableId: tableId,
                     serviceType: 'confiscating_nargile',
@@ -547,14 +565,17 @@ function registerNargileLoungeHandlers(io, socket, players) {
             }, 17200);
 
             // 3. Garson masaya yavaşça varıp nargileyi alıp götürdüğünde sunucu masasından nargileyi kaldır
-            setTimeout(() => {
+            const t2 = setTimeout(() => {
+                if (!table.isConfiscating) return;
                 table.activeNargile = null;
                 table.currentHoseHolder = null;
                 table.hoseExpiresAt = null;
                 table.isConfiscating = false;
                 table.puffsThisMinute = {};
+                table._confiscateTimers = [];
                 broadcastLoungeState();
             }, 27500);
+            table._confiscateTimers = [t1, t2];
         }
 
         if (typeof callback === 'function') callback({ success: true, puffNumber: tracker.count });
@@ -563,6 +584,9 @@ function registerNargileLoungeHandlers(io, socket, players) {
 
 function handlePlayerDisconnect(socketId) {
     for (const table of Object.values(loungeTables)) {
+        if (table.puffsThisMinute && table.puffsThisMinute[socketId]) {
+            delete table.puffsThisMinute[socketId];
+        }
         if (table.seatedPlayers[socketId]) {
             delete table.seatedPlayers[socketId];
             if (table.currentHoseHolder === socketId) {

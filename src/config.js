@@ -6,10 +6,10 @@ module.exports = {
     // Port ve Ağ
     PORT: process.env.PORT || 3000,
 
-    // Kalıcı Veri Yolları
-    DATA_FILE: path.resolve(__dirname, '../data.json'),
-    BACKUP_FILE: path.resolve(__dirname, '../data.json.bak'),
-    TEMP_FILE: path.resolve(__dirname, '../data.json.tmp'),
+    // Kalıcı Veri Yolları (DATA_FILE ortam değişkeni testlerde gerçek data.json'a dokunmamak için kullanılır)
+    DATA_FILE: path.resolve(process.env.DATA_FILE || path.resolve(__dirname, '../data.json')),
+    BACKUP_FILE: path.resolve((process.env.DATA_FILE || path.resolve(__dirname, '../data.json')) + '.bak'),
+    TEMP_FILE: path.resolve((process.env.DATA_FILE || path.resolve(__dirname, '../data.json')) + '.tmp'),
 
 
 

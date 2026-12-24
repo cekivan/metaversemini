@@ -74,10 +74,19 @@ const blackjackTable = {
     turnSecondsLeft: 0,
     stateTimer: null,
     stateSecondsLeft: 0,
-    spectators: new Set()
+    spectators: new Set(),
+    roundId: 0
 };
 
 let serverPlayers = {};
+
+// Yalnızca aynı el sürüyorsa çalışan zamanlayıcı: masa boşalıp yeni el başladığında eski elin adımları karışmasın
+function scheduleInRound(fn, delayMs) {
+    const roundId = blackjackTable.roundId;
+    setTimeout(() => {
+        if (blackjackTable.roundId === roundId) fn();
+    }, delayMs);
+}
 
 function getSanitizedTableState() {
     return {
@@ -137,6 +146,7 @@ function getActiveBettors() {
 function checkOrEnterWaitingState(io) {
     if (getSeatedCount() === 0) {
         clearAllTimers();
+        blackjackTable.roundId++;
         blackjackTable.state = 'WAITING';
         blackjackTable.activeTurnSeatIndex = -1;
         blackjackTable.dealerHand = [];
@@ -167,6 +177,7 @@ function startBettingPhase(io) {
     }
 
     clearAllTimers();
+    blackjackTable.roundId++;
     blackjackTable.state = 'BETTING';
     blackjackTable.stateSecondsLeft = 15;
     blackjackTable.activeTurnSeatIndex = -1;
@@ -215,9 +226,7 @@ function startDealingPhase(io) {
     // If no one placed a bet, skip dealing and reset
     if (activeBettors.length === 0) {
         broadcastTableUpdate(io);
-        setTimeout(() => {
-            startResetPhase(io);
-        }, 1500);
+        scheduleInRound(() => startResetPhase(io), 1500);
         return;
     }
 
@@ -254,9 +263,7 @@ function startDealingPhase(io) {
     broadcastTableUpdate(io);
 
     // After brief dealing pause, proceed to player turns
-    setTimeout(() => {
-        startPlayerTurns(io);
-    }, 1200);
+    scheduleInRound(() => startPlayerTurns(io), 1200);
 }
 
 // 4. PLAYER TURNS
@@ -298,9 +305,7 @@ function advanceToNextPlayerTurn(io, fromSeatIndex) {
         // All active players finished their turns
         blackjackTable.activeTurnSeatIndex = -1;
         broadcastTableUpdate(io);
-        setTimeout(() => {
-            startDealerTurn(io);
-        }, 800);
+        scheduleInRound(() => startDealerTurn(io), 800);
     }
 }
 
@@ -319,15 +324,29 @@ function handleHit(io, seatIndex) {
 
     if (evalResult.isBust) {
         seat.status = 'BUSTED';
+        blackjackTable.activeTurnSeatIndex = -1;
+        if (blackjackTable.turnTimer) {
+            clearInterval(blackjackTable.turnTimer);
+            blackjackTable.turnTimer = null;
+        }
         broadcastTableUpdate(io);
-        setTimeout(() => {
-            advanceToNextPlayerTurn(io, seatIndex);
+        scheduleInRound(() => {
+            if (blackjackTable.state === 'PLAYER_TURNS') {
+                advanceToNextPlayerTurn(io, seatIndex);
+            }
         }, 800);
     } else if (evalResult.total === 21) {
         seat.status = 'STOOD';
+        blackjackTable.activeTurnSeatIndex = -1;
+        if (blackjackTable.turnTimer) {
+            clearInterval(blackjackTable.turnTimer);
+            blackjackTable.turnTimer = null;
+        }
         broadcastTableUpdate(io);
-        setTimeout(() => {
-            advanceToNextPlayerTurn(io, seatIndex);
+        scheduleInRound(() => {
+            if (blackjackTable.state === 'PLAYER_TURNS') {
+                advanceToNextPlayerTurn(io, seatIndex);
+            }
         }, 800);
     } else {
         // Reset timer to 15s for next hit/stand decision
@@ -338,15 +357,17 @@ function handleHit(io, seatIndex) {
 
 function handleStand(io, seatIndex, isTimeout = false) {
     let seat = blackjackTable.seats[seatIndex];
-    if (!seat || blackjackTable.activeTurnSeatIndex !== seatIndex) return;
+    if (!seat || blackjackTable.state !== 'PLAYER_TURNS' || blackjackTable.activeTurnSeatIndex !== seatIndex || seat.status !== 'PLAYING') return;
 
     seat.status = 'STOOD';
+    blackjackTable.activeTurnSeatIndex = -1;
     broadcastTableUpdate(io);
     advanceToNextPlayerTurn(io, seatIndex);
 }
 
 // 5. DEALER TURN
 function startDealerTurn(io) {
+    if (blackjackTable.state === 'DEALER_TURN' || blackjackTable.state === 'PAYOUT') return;
     clearAllTimers();
     blackjackTable.state = 'DEALER_TURN';
     blackjackTable.dealerHidden = false;
@@ -359,7 +380,7 @@ function startDealerTurn(io) {
 
     function dealerStep() {
         if (!allBusted && blackjackTable.dealerScore < 17) {
-            setTimeout(() => {
+            scheduleInRound(() => {
                 if (blackjackTable.shoe.length < 1) blackjackTable.shoe = createShoe(6);
                 const card = blackjackTable.shoe.pop();
                 blackjackTable.dealerHand.push(card);
@@ -368,17 +389,16 @@ function startDealerTurn(io) {
                 dealerStep();
             }, 1000);
         } else {
-            setTimeout(() => {
-                startPayoutPhase(io);
-            }, 1000);
+            scheduleInRound(() => startPayoutPhase(io), 1000);
         }
     }
 
-    setTimeout(dealerStep, 800);
+    scheduleInRound(dealerStep, 800);
 }
 
 // 6. PAYOUT PHASE
 function startPayoutPhase(io) {
+    if (blackjackTable.state === 'PAYOUT') return;
     clearAllTimers();
     blackjackTable.state = 'PAYOUT';
 
@@ -389,6 +409,9 @@ function startPayoutPhase(io) {
 
     blackjackTable.seats.forEach(seat => {
         if (!seat.socketId || !seat.hasPlacedBet || seat.bet <= 0) return;
+
+        // Misafir oyun sırasında hesabını kaydedip adını değiştirmiş olabilir: güncel adı kullan
+        if (serverPlayers && serverPlayers[seat.socketId]?.name) seat.username = serverPlayers[seat.socketId].name;
 
         let payout = 0;
         let result = 'LOSS';
@@ -456,9 +479,7 @@ function startPayoutPhase(io) {
 
     broadcastTableUpdate(io);
 
-    setTimeout(() => {
-        startResetPhase(io);
-    }, 3500);
+    scheduleInRound(() => startResetPhase(io), 3500);
 }
 
 // 7. RESET PHASE
@@ -533,6 +554,7 @@ function registerBlackjackHandlers(io, socket, players) {
 
     // 3. Sit At Seat (Fastest-finger seat acquisition)
     socket.on('blackjack_sit', (data) => {
+        if (!players[socket.id]) return;
         let seatIndex = (typeof data === 'object' && data !== null) ? data.seatIndex : data;
         seatIndex = parseInt(seatIndex, 10);
         if (isNaN(seatIndex) || seatIndex < 0 || seatIndex >= 3) return;
@@ -590,6 +612,7 @@ function registerBlackjackHandlers(io, socket, players) {
 
     // 5. Place Bet (10s Betting window)
     socket.on('blackjack_place_bet', (data) => {
+        if (!players[socket.id]) return;
         if (blackjackTable.state !== 'BETTING') {
             socket.emit('blackjack_error', "Bahis süresi sona erdi veya şu anda bahisler kapalı!");
             return;
@@ -607,25 +630,28 @@ function registerBlackjackHandlers(io, socket, players) {
         }
 
         let amount = parseInt(data && data.amount, 10);
-        if (isNaN(amount) || amount < 100) {
-            socket.emit('blackjack_error', "Minimum bahis miktarı 100 TL'dir!");
+        if (isNaN(amount) || amount < 100 || amount > 50000) {
+            socket.emit('blackjack_error', "Bahis miktarı 100 TL ile 50.000 TL arasında olmalıdır!");
             return;
         }
 
         let p = players[socket.id];
-        let curMoney = p && p.money !== undefined ? p.money : 0;
+        let uKey = (dataManager.findUserKey ? dataManager.findUserKey(p.name) : null) || p.name;
+        let uData = dataManager.persistentData.users[uKey];
+        let curMoney = Number.isFinite(Number(uData?.money)) ? Number(uData.money) : (Number.isFinite(Number(p.money)) ? Number(p.money) : 0);
         if (amount > curMoney) {
             socket.emit('blackjack_error', `Yetersiz bakiye! Mevcut bakiyeniz: ${curMoney} TL.`);
             return;
         }
 
         // Deduct bet atomically from balance
-        p.money -= amount;
-        if (p.name && dataManager.persistentData.users[p.name]) {
-            dataManager.persistentData.users[p.name].money = p.money;
+        const newBal = curMoney - amount;
+        p.money = newBal;
+        if (uData) {
+            uData.money = newBal;
             dataManager.savePersistentData();
         }
-        socket.emit('moneyUpdate', p.money);
+        socket.emit('moneyUpdate', newBal);
 
         seat.bet = amount;
         seat.hasPlacedBet = true;

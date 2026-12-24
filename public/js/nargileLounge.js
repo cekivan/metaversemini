@@ -118,7 +118,7 @@ socket.on('nargile_player_puffed', (data) => {
     }, 400);
 
     if (data.socketId === myId) {
-        showFloatingIcon(myId, '💨');
+        if (typeof showFloatingIcon === 'function') showFloatingIcon(myId, '💨');
     }
 });
 

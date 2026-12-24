@@ -566,7 +566,7 @@ function bjSubmitBet() {
     let inp = document.getElementById('bjCustomBetInput');
     let amount = parseInt(inp ? inp.value : bjCurrentBet, 10) || 100;
     if (amount < 100) {
-        showBjToast("Minimum bahis miktarı 100 TL'dir!", true);
+        showBlackjackToast("Minimum bahis miktarı 100 TL'dir!", true);
         return;
     }
 

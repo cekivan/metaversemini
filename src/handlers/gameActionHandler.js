@@ -3,6 +3,8 @@ const dataManager = require('../dataManager');
 const tableManager = require('../tableManager');
 const gameCoordinator = require('../gameCoordinator');
 const { checkRateLimit } = require('../utils/securityUtils');
+const { transferSeat } = require('../utils/seatTransfer');
+const { canPlayBetGame, BET_GAME_LEVEL_MESSAGE } = require('../utils/transferRules');
 const { registerBoardGameActionHandlers } = require('./boardGameActionHandler');
 const { addPlayerXP } = require('../utils/levelSystem');
 
@@ -231,97 +233,13 @@ function handlePlayerLeaveTable(io, players, targetSocket, silent = false) {
                         room: 'kafe'
                     };
 
-                    if (seatIdx !== -1) {
-                        g.players[seatIdx] = botId;
-                    }
-                    if (tables[gid] && tables[gid].players) {
-                        let tIdx = tables[gid].players.indexOf(sid);
-                        if (tIdx !== -1) tables[gid].players[tIdx] = botId;
-                    }
-
-                    if (!g.playerProfiles) g.playerProfiles = {};
-                    g.playerProfiles[botId] = {
+                    // Koltuktaki tüm oyun durumunu (kart, skor, ceza, renk, yazboz...) bota aktar
+                    transferSeat(g, sid, botId, {
                         name: botName,
                         color: '#38bdf8',
-                        isBot: true
-                    };
-                    delete g.playerProfiles[sid];
-                    if (g.disconnectedPlayers) delete g.disconnectedPlayers[sid];
-
-                    // Kart ve el durumlarını bota aktar (Batak, 101 Okey, Dost Kazığı)
-                    if (g.hands && g.hands[sid]) {
-                        g.hands[botId] = g.hands[sid];
-                        delete g.hands[sid];
-                    }
-                    if (g.tricksTaken && g.tricksTaken[sid] !== undefined) {
-                        g.tricksTaken[botId] = g.tricksTaken[sid];
-                        delete g.tricksTaken[sid];
-                    }
-                    if (g.scores && g.scores[sid] !== undefined) {
-                        g.scores[botId] = g.scores[sid];
-                        delete g.scores[sid];
-                    }
-                    if (g.playerSuits && g.playerSuits[sid] !== undefined) {
-                        g.playerSuits[botId] = g.playerSuits[sid];
-                        delete g.playerSuits[sid];
-                    }
-                    if (g.bid && g.bid.highestBidder === sid) {
-                        g.bid.highestBidder = botId;
-                    }
-                    if (g.passedPlayers) {
-                        g.passedPlayers = g.passedPlayers.map(p => p === sid ? botId : p);
-                    }
-                    if (g.tableCards) {
-                        g.tableCards.forEach(tc => { if (tc.playerId === sid) tc.playerId = botId; });
-                    }
-                    if (g.hasOpened && g.hasOpened[sid] !== undefined) {
-                        g.hasOpened[botId] = g.hasOpened[sid];
-                        delete g.hasOpened[sid];
-                    }
-                    if (g.openedType && g.openedType[sid] !== undefined) {
-                        g.openedType[botId] = g.openedType[sid];
-                        delete g.openedType[sid];
-                    }
-                    if (g.roundPenalties && g.roundPenalties[sid] !== undefined) {
-                        g.roundPenalties[botId] = g.roundPenalties[sid];
-                        delete g.roundPenalties[sid];
-                    }
-
-                    // Düello / Masa oyunları durum aktarımı (Tavla, XOX, Amiral, Satranç, Bilardo)
-                    if (g.playerColors && g.playerColors[sid] !== undefined) {
-                        g.playerColors[botId] = g.playerColors[sid];
-                        delete g.playerColors[sid];
-                    }
-                    if (g.playerSymbols && g.playerSymbols[sid] !== undefined) {
-                        g.playerSymbols[botId] = g.playerSymbols[sid];
-                        delete g.playerSymbols[sid];
-                    }
-                    if (g.boards && g.boards[sid]) {
-                        g.boards[botId] = g.boards[sid];
-                        delete g.boards[sid];
-                    }
-                    if (g.ships && g.ships[sid]) {
-                        g.ships[botId] = g.ships[sid];
-                        delete g.ships[sid];
-                    }
-                    if (g.grids && g.grids[sid]) {
-                        g.grids[botId] = g.grids[sid];
-                        delete g.grids[sid];
-                    }
-                    if (g.shots && g.shots[sid]) {
-                        g.shots[botId] = g.shots[sid];
-                        delete g.shots[sid];
-                    }
-                    if (g.ready && g.ready[sid] !== undefined) {
-                        g.ready[botId] = g.ready[sid];
-                        delete g.ready[sid];
-                    }
-                    if (g.stats && g.stats[sid]) {
-                        g.stats[botId] = g.stats[sid];
-                        delete g.stats[sid];
-                    }
-                    if (g.solids === sid) g.solids = botId;
-                    if (g.stripes === sid) g.stripes = botId;
+                        isBot: true,
+                        replacedName: pName // Asıl oyuncu geri dönerse koltuğunu tanıyabilmek için
+                    }, tables[gid]);
 
                     let potTotal = g.pot || ((g.bet || 0) * (g.players ? g.players.length : 2));
                     let leaveNotice = isPaidGame
@@ -358,11 +276,34 @@ function handlePlayerLeaveTable(io, players, targetSocket, silent = false) {
                     } else if (gid.startsWith('xox')) {
                         gameCoordinator.sendXoxUpdate(g, io);
                     } else if (gid.startsWith('amiral')) {
+                        // Gemiler henüz yerleştirilmemişse bot kendi donanmasını kurup hazır olur (yoksa oyun başlamazdı)
+                        if (!g.gameOver && g.ready && !g.ready[botId]) {
+                            const fleet = gameCoordinator.amiralEngine.generateRandomFleet();
+                            gameCoordinator.amiralEngine.setPlayerFleet(g, botId, fleet.ships, fleet.grid);
+                        }
                         gameCoordinator.sendAmiralUpdate(g, io);
                     } else if (gid.startsWith('chess')) {
                         gameCoordinator.sendChessUpdate(g, io);
                     } else if (gid.startsWith('billiard')) {
-                        io.to(gid).emit('billiardUpdate', g);
+                        // Bilardo güncellemesini 30 ms'lik fizik döngüsü zaten herkese gönderir
+                    }
+
+                    // Oyun bitmişse yeni bot rövanşa otomatik "evet" der (yoksa oylama sonsuza dek beklerdi)
+                    const rematchByPrefix = {
+                        batak: gameCoordinator.handleBatakVoteRematch,
+                        billiard: gameCoordinator.handleBilliardVoteRematch,
+                        xox: gameCoordinator.handleXoxVoteRematch,
+                        amiral: gameCoordinator.handleAmiralVoteRematch,
+                        chess: gameCoordinator.handleChessVoteRematch,
+                        dost_kazigi: gameCoordinator.handleDostKazigiVoteRematch
+                    };
+                    const rematchKey = Object.keys(rematchByPrefix).find(prefix => gid.startsWith(prefix));
+                    if (rematchKey && (g.setEnded || g.gameOver || g.phase === 'game_over')) {
+                        setTimeout(() => {
+                            if (activeGames[gid] === g && g.players.includes(botId)) {
+                                rematchByPrefix[rematchKey](g, botId, true, io, players);
+                            }
+                        }, 1500);
                     }
                 }
             }
@@ -389,7 +330,12 @@ function handlePlayerLeaveTable(io, players, targetSocket, silent = false) {
                     io.to(pid).emit('tableLeft');
                 }
             });
-            tableManager.closeTable(t.id);
+            tableManager.closeTable(t.id, players);
+            io.emit('tableClosed', { tableId: t.id });
+        } else if (t.players.every(pid => pid.startsWith('bot_'))) {
+            // Lobi boşaldıysa ya da yalnızca botlar kaldıysa masayı kapat
+            // (açık kalırsa kurucusu "zaten açık bir masanız var" uyarısıyla yeni masa açamaz)
+            tableManager.closeTable(t.id, players);
             io.emit('tableClosed', { tableId: t.id });
         } else {
             if (t.players.length > 0 && (!t.bet || t.bet === 0)) {
@@ -417,6 +363,13 @@ function handlePlayerLeaveTable(io, players, targetSocket, silent = false) {
 function registerGameActionHandlers(io, socket, players) {
     const leaveTable = (target = socket, silent = false) => handlePlayerLeaveTable(io, players, target, silent);
 
+    // Koltuk el değiştirince eski kimliğe bağlı sıra zamanlayıcısını yeni oyuncu için yeniden kur
+    const restartTurnTimer = (game, tableId) => {
+        if (tableId.startsWith('batak')) gameCoordinator.startBatakAfkTimer(game, io, players);
+        else if (tableId.startsWith('okey101')) gameCoordinator.startOkey101AfkTimer(game, io, players);
+        else if (tableId.startsWith('dost_kazigi')) gameCoordinator.startDostKazigiAfkTimer(game, io, players);
+    };
+
     // 1. MASA SEÇENEKLERİ SORGULAMA
     socket.on('requestTableOptions', (baseType) => {
         if (!players[socket.id]) return;
@@ -426,12 +379,16 @@ function registerGameActionHandlers(io, socket, players) {
         }
     });
 
-    // TEST & ROZET İLERLEME SİMÜLASYONU
+    // TEST & ROZET İLERLEME SİMÜLASYONU (YALNIZCA ADMİN)
     socket.on('devSimulateBadgeProgress', (data) => {
         if (!players[socket.id] || !data) return;
         const targetUser = players[socket.id].name;
+        if (!dataManager.isUserAdmin(targetUser)) {
+            socket.emit('gameError', 'Bu işlem için sadece yönetici (admin) yetkisi gerekiyor!');
+            return;
+        }
         const badgeKey = data.badgeKey || 'botanic';
-        const amount = Number(data.amount) || 1;
+        const amount = Math.max(1, Math.min(1000, parseInt(data.amount, 10) || 1));
         dataManager.recordGamePlayed(targetUser, badgeKey, amount);
     });
 
@@ -445,20 +402,33 @@ function registerGameActionHandlers(io, socket, players) {
         // Eğer zaten bu masadaysa mükerrer işlem yapma
         if (table.players.includes(socket.id)) return;
 
-        // Önceki herhangi bir masadan veya lobiden temizce çıkış yap
-        leaveTable(socket, true);
-
         if (gameCoordinator.getActiveGame(tableId)) {
             socket.emit('gameError', "Bu masada şu anda oyun oynanıyor! İzlemek veya boş koltuk varsa devralmak için masa menüsünü kullanın.");
             return;
         }
 
         let requiredBet = table.bet || 0;
-        let pMoney = players[socket.id].money !== undefined ? players[socket.id].money : 0;
-        if (requiredBet > 0 && pMoney < requiredBet) {
-            socket.emit('gameError', `Yetersiz bakiye! Bu masanın bahsi ${requiredBet} TL, sizin bakiyeniz: ${pMoney} TL.`);
+        if (requiredBet > 0) {
+            const uKey = (dataManager.findUserKey ? dataManager.findUserKey(players[socket.id].name) : null) || players[socket.id].name;
+            const uData = dataManager.persistentData.users[uKey];
+            if (!canPlayBetGame(uData)) {
+                socket.emit('gameError', `🎮 ${BET_GAME_LEVEL_MESSAGE}`);
+                return;
+            }
+            const curMoney = Number.isFinite(Number(uData?.money)) ? Number(uData.money) : (players[socket.id].money || 0);
+            if (curMoney < requiredBet) {
+                socket.emit('gameError', `Yetersiz bakiye! Bu masanın bahsi ${requiredBet} TL, sizin bakiyeniz: ${curMoney} TL.`);
+                return;
+            }
+        }
+
+        if (table.players.length >= table.min) {
+            socket.emit('gameError', "Bu masa dolu!");
             return;
         }
+
+        // Koşullar uygun: ancak şimdi önceki masadan/lobiden ayrıl (geçersiz istek oyuncuyu masasından etmesin)
+        leaveTable(socket, true);
 
         if (!table.players.includes(socket.id) && table.players.length < table.min) {
             table.players.push(socket.id);
@@ -483,6 +453,7 @@ function registerGameActionHandlers(io, socket, players) {
         }
 
         let table = res.table;
+        tableId = table.id; // İstemci oyun türü de gönderebilir; gerçek masa kimliğini kullan
         table.players.forEach(pid => {
             io.to(pid).emit('updateTableLobby', { name: table.name, count: table.players.length, min: table.min, tableId: tableId, bet: table.bet || 0 });
         });
@@ -499,6 +470,20 @@ function registerGameActionHandlers(io, socket, players) {
     socket.on('createNewTable', (payload) => {
         if (!players[socket.id]) return;
         const p = players[socket.id];
+        const reqBet = Math.max(0, Math.min(5000, parseInt(payload?.bet, 10) || 0));
+        if (reqBet > 0) {
+            const uKey = (dataManager.findUserKey ? dataManager.findUserKey(p.name) : null) || p.name;
+            const uData = dataManager.persistentData.users[uKey];
+            if (!canPlayBetGame(uData)) {
+                socket.emit('gameError', `🎮 ${BET_GAME_LEVEL_MESSAGE}`);
+                return;
+            }
+            const curMoney = Number.isFinite(Number(uData?.money)) ? Number(uData.money) : 0;
+            if (curMoney < reqBet) {
+                socket.emit('gameError', `Yetersiz bakiye! ${reqBet} TL bahisli masa açmak için en az ${reqBet} TL gereklidir (Mevcut: ${curMoney} TL).`);
+                return;
+            }
+        }
         const creator = {
             socketId: socket.id,
             userId: p.name || socket.id,
@@ -561,10 +546,14 @@ function registerGameActionHandlers(io, socket, players) {
             (game && game.players && game.players.includes(socket.id))
         );
 
-        // Host veya misafir fark etmeksizin masadaki herhangi bir oyuncu masayı kapatıp çıkabilir
+        // Aktif devam eden bir oyun varken masayı silmek yerine yalnızca ayrılma işlemi yap
+        if (game && !game.gameOver && game.phase !== 'game_over' && !players[socket.id].isAdmin) {
+            if (isParticipant) handlePlayerLeaveTable(io, players, socket, false);
+            return;
+        }
         if (isOwner || (isDuel && isParticipant)) {
             handlePlayerLeaveTable(io, players, socket, false);
-            tableManager.closeTable(tableId);
+            tableManager.closeTable(tableId, players);
             io.emit('tableClosed', { tableId });
             socket.emit('systemMessage', `Masa başarıyla kapatıldı.`);
         } else if (isParticipant) {
@@ -574,21 +563,28 @@ function registerGameActionHandlers(io, socket, players) {
 
     // 5. OYUNU İZLE
     socket.on('spectateTable', (tableId) => {
-        leaveTable(socket, true);
+        if (!players[socket.id] || typeof tableId !== 'string') return;
         let game = gameCoordinator.getActiveGame(tableId);
         if (!game) {
             socket.emit('gameError', "Bu masada şu anda izlenebilecek bir oyun yok.");
             return;
         }
+        if (game.players.includes(socket.id)) {
+            socket.emit('gameError', "Zaten bu masada oynuyorsunuz!");
+            return;
+        }
+        leaveTable(socket, true);
 
         if (!game.spectators) game.spectators = [];
         if (!game.spectators.includes(socket.id)) game.spectators.push(socket.id);
 
-        let gameType = tableId.startsWith('billiard') ? 'billiard' : (tableId.startsWith('chess') ? 'chess' : (tableId.startsWith('tavla') ? 'tavla' : (tableId.startsWith('okey101') ? 'okey101' : (tableId.startsWith('xox') ? 'xox' : (tableId.startsWith('amiral') ? 'amiral' : 'batak')))));
+        let gameType = tableId.startsWith('billiard') ? 'billiard' : (tableId.startsWith('chess') ? 'chess' : (tableId.startsWith('tavla') ? 'tavla' : (tableId.startsWith('okey101') ? 'okey101' : (tableId.startsWith('xox') ? 'xox' : (tableId.startsWith('amiral') ? 'amiral' : (tableId.startsWith('dost_kazigi') ? 'dost_kazigi' : 'batak'))))));
         socket.emit('startGame', gameType);
 
         if (gameType === 'batak') {
             gameCoordinator.sendBatakUpdate(game, io, players);
+        } else if (gameType === 'dost_kazigi') {
+            gameCoordinator.sendDostKazigiUpdate(game, io, players);
         } else if (gameType === 'billiard') {
             socket.emit('billiardUpdate', {
                 balls: game.balls,
@@ -621,12 +617,13 @@ function registerGameActionHandlers(io, socket, players) {
 
     // 6. MASA REAKSİYONU
     socket.on('tableReaction', (data) => {
-        if (!data || !data.tableId) return;
+        if (!players[socket.id] || !data || typeof data.tableId !== 'string') return;
+        if (!checkRateLimit(socket, 'tableReaction', 5, 3000)) return;
         let tableId = data.tableId;
         let game = gameCoordinator.getActiveGame(tableId);
-        if (game) {
+        if (game && (game.players.includes(socket.id) || (game.spectators && game.spectators.includes(socket.id)))) {
             let senderName = players[socket.id]?.name || "Biri";
-            let reactionObj = { sender: senderName, text: dataManager.sanitizeString(data.reaction, 50) };
+            let reactionObj = { sender: senderName, text: dataManager.sanitizeString(String(data.reaction || ''), 50) };
             game.players.forEach(pid => io.to(pid).emit('showReaction', reactionObj));
             if (game.spectators) {
                 game.spectators.forEach(sid => io.to(sid).emit('showReaction', reactionObj));
@@ -639,6 +636,7 @@ function registerGameActionHandlers(io, socket, players) {
     registerBoardGameActionHandlers(io, socket, players);
 
     socket.on('assignBotToVacantSeat', (data) => {
+        if (!players[socket.id]) return;
         let instance = gameCoordinator.getOkey101Instance(socket.id);
         if (instance && instance.game) {
             let targetPid = data ? data.targetPlayerId : null;
@@ -648,10 +646,13 @@ function registerGameActionHandlers(io, socket, players) {
             if (targetPid && dPlayers[targetPid]) {
                 seatIdx = dPlayers[targetPid].seatIndex;
             } else if (data && data.seatIndex !== undefined) {
-                seatIdx = data.seatIndex;
-                targetPid = game.players[seatIdx];
+                const candidateIdx = parseInt(data.seatIndex, 10);
+                const candidatePid = (Number.isInteger(candidateIdx) && candidateIdx >= 0 && candidateIdx < game.players.length) ? game.players[candidateIdx] : null;
+                if (candidatePid && dPlayers[candidatePid]) {
+                    seatIdx = candidateIdx;
+                    targetPid = candidatePid;
+                }
             } else {
-                // Herhangi bir boş/ayrılmış koltuğu bul
                 let firstDPid = Object.keys(dPlayers)[0];
                 if (firstDPid) {
                     targetPid = firstDPid;
@@ -659,7 +660,7 @@ function registerGameActionHandlers(io, socket, players) {
                 }
             }
 
-            if (seatIdx !== -1 && seatIdx < game.players.length) {
+            if (seatIdx !== -1 && seatIdx >= 0 && seatIdx < game.players.length && targetPid && dPlayers[targetPid]) {
                 let botId = `bot_${Date.now()}_${Math.floor(Math.random()*1000)}`;
                 let botNames = [
                     "🤖 Çaycı İsmail", "🤖 Mahmut Emmi", "🤖 Dayı Recep", "🤖 Berber Niyazi", 
@@ -669,44 +670,12 @@ function registerGameActionHandlers(io, socket, players) {
                 let available = botNames.filter(n => !usedNames.includes(n));
                 let botName = available.length > 0 ? available[Math.floor(Math.random()*available.length)] : `🤖 Bot ${Math.floor(Math.random()*90)+10}`;
 
-                let oldPid = game.players[seatIdx];
-                game.players[seatIdx] = botId;
-
-                if (game.hands && game.hands[oldPid]) {
-                    game.hands[botId] = game.hands[oldPid];
-                    delete game.hands[oldPid];
-                }
-                if (game.discardPiles && game.discardPiles[oldPid]) {
-                    game.discardPiles[botId] = game.discardPiles[oldPid];
-                    delete game.discardPiles[oldPid];
-                }
-                if (game.hasOpened) {
-                    game.hasOpened[botId] = game.hasOpened[oldPid] || false;
-                    delete game.hasOpened[oldPid];
-                }
-                if (game.openedType) {
-                    game.openedType[botId] = game.openedType[oldPid] || null;
-                    delete game.openedType[oldPid];
-                }
-                if (game.scores) {
-                    game.scores[botId] = game.scores[oldPid] || 0;
-                    delete game.scores[oldPid];
-                }
-                if (game.roundPenalties) {
-                    game.roundPenalties[botId] = game.roundPenalties[oldPid] || 0;
-                    delete game.roundPenalties[oldPid];
-                }
-
-                if (!game.playerProfiles) game.playerProfiles = {};
-                game.playerProfiles[botId] = {
+                transferSeat(game, targetPid, botId, {
                     name: botName,
                     isBot: true,
-                    color: "#8b5cf6"
-                };
-
-                if (game.disconnectedPlayers) {
-                    delete game.disconnectedPlayers[oldPid];
-                }
+                    color: "#8b5cf6",
+                    replacedName: dPlayers[targetPid].name
+                }, tableManager.getTable(game.tableId));
 
                 players[botId] = {
                     name: botName,
@@ -739,31 +708,24 @@ function registerGameActionHandlers(io, socket, players) {
         let game = gameCoordinator.getActiveGame(tableId);
         if (!game || !players[socket.id]) return;
 
-        let myName = players[socket.id].name.toLowerCase();
-        let oldPid = null;
+        if (game.players.includes(socket.id)) return; // Zaten koltuğunda
 
-        for (let pid in game.disconnectedPlayers) {
-            if (game.disconnectedPlayers[pid].name.toLowerCase() === myName) {
-                oldPid = pid;
-                break;
-            }
-        }
-        if (!oldPid) {
-            for (let pid in game.playerProfiles) {
-                if (game.playerProfiles[pid].name.toLowerCase() === myName) {
-                    oldPid = pid;
-                    break;
-                }
-            }
-        }
+        const displayName = players[socket.id].name;
+        const myName = displayName.toLowerCase();
+        const sameName = (n) => typeof n === 'string' && n.toLowerCase() === myName;
+
+        // Koltuk ya "bağlantısı koptu" olarak bekliyordur ya da ayrılınca yerine bot geçmiştir
+        let oldPid = Object.keys(game.disconnectedPlayers || {}).find(pid => sameName(game.disconnectedPlayers[pid]?.name))
+            || game.players.find(pid => game.playerProfiles?.[pid]?.isBot && sameName(game.playerProfiles[pid].replacedName));
 
         if (!oldPid || !game.players.includes(oldPid)) {
             socket.emit('gameError', "Eski koltuğunuz artık mevcut değil veya başka biri devraldı.");
             return;
         }
 
-        let pIndex = game.players.indexOf(oldPid);
-        if (pIndex !== -1) game.players[pIndex] = socket.id;
+        // Başka bir masada ya da lobideyse önce oradan ayrıl
+        leaveTable(socket, true);
+        if (gameCoordinator.getActiveGame(tableId) !== game || !game.players.includes(oldPid)) return;
 
         gameCoordinator.clearTableCleanupTimer(tableId);
 
@@ -771,103 +733,13 @@ function registerGameActionHandlers(io, socket, players) {
         if (!game.paidPlayers) game.paidPlayers = {};
         game.paidPlayers[myName] = true;
 
-        game.playerProfiles[socket.id] = game.playerProfiles[oldPid];
-        delete game.playerProfiles[oldPid];
-
-        if (game.disconnectedPlayers) delete game.disconnectedPlayers[oldPid];
-
-        if (game.hands && game.hands[oldPid]) {
-            game.hands[socket.id] = game.hands[oldPid];
-            delete game.hands[oldPid];
-        }
-        if (game.tricksTaken && game.tricksTaken[oldPid] !== undefined) {
-            game.tricksTaken[socket.id] = game.tricksTaken[oldPid];
-            delete game.tricksTaken[oldPid];
-        }
-        if (game.scores && game.scores[oldPid] !== undefined) {
-            game.scores[socket.id] = game.scores[oldPid];
-            delete game.scores[oldPid];
-        }
-        if (game.playerSuits && game.playerSuits[oldPid] !== undefined) {
-            game.playerSuits[socket.id] = game.playerSuits[oldPid];
-            delete game.playerSuits[oldPid];
-        }
-        if (game.bid && game.bid.highestBidder === oldPid) {
-            game.bid.highestBidder = socket.id;
-        }
-        if (game.passedPlayers) {
-            game.passedPlayers = game.passedPlayers.map(p => p === oldPid ? socket.id : p);
-        }
-        if (game.tableCards) {
-            game.tableCards.forEach(tc => { if (tc.playerId === oldPid) tc.playerId = socket.id; });
-        }
-        if (game.hasOpened && game.hasOpened[oldPid] !== undefined) {
-            game.hasOpened[socket.id] = game.hasOpened[oldPid];
-            delete game.hasOpened[oldPid];
-        }
-        if (game.openedType && game.openedType[oldPid] !== undefined) {
-            game.openedType[socket.id] = game.openedType[oldPid];
-            delete game.openedType[oldPid];
-        }
-        if (game.roundPenalties && game.roundPenalties[oldPid] !== undefined) {
-            game.roundPenalties[socket.id] = game.roundPenalties[oldPid];
-            delete game.roundPenalties[oldPid];
-        }
-        if (game.discardPiles && game.discardPiles[oldPid]) {
-            game.discardPiles[socket.id] = game.discardPiles[oldPid];
-            delete game.discardPiles[oldPid];
-        }
-        if (game.initialGostergeOwners && game.initialGostergeOwners[oldPid]) {
-            game.initialGostergeOwners[socket.id] = game.initialGostergeOwners[oldPid];
-            delete game.initialGostergeOwners[oldPid];
-        }
-        if (game.revealedGosterge && game.revealedGosterge[oldPid]) {
-            game.revealedGosterge[socket.id] = game.revealedGosterge[oldPid];
-            delete game.revealedGosterge[oldPid];
-        }
-        if (game.hasDrawnEver && game.hasDrawnEver[oldPid] !== undefined) {
-            game.hasDrawnEver[socket.id] = game.hasDrawnEver[oldPid];
-            delete game.hasDrawnEver[oldPid];
-        }
-        if (game.lastDrawnTileId && game.lastDrawnTileId[oldPid]) {
-            game.lastDrawnTileId[socket.id] = game.lastDrawnTileId[oldPid];
-            delete game.lastDrawnTileId[oldPid];
-        }
-        if (game.lastDrawnTile && game.lastDrawnTile[oldPid]) {
-            game.lastDrawnTile[socket.id] = game.lastDrawnTile[oldPid];
-            delete game.lastDrawnTile[oldPid];
-        }
-        if (game.playerSymbols && game.playerSymbols[oldPid]) {
-            game.playerSymbols[socket.id] = game.playerSymbols[oldPid];
-            delete game.playerSymbols[oldPid];
-        }
-        if (game.ships && game.ships[oldPid]) {
-            game.ships[socket.id] = game.ships[oldPid];
-            delete game.ships[oldPid];
-        }
-        if (game.grids && game.grids[oldPid]) {
-            game.grids[socket.id] = game.grids[oldPid];
-            delete game.grids[oldPid];
-        }
-        if (game.shots && game.shots[oldPid]) {
-            game.shots[socket.id] = game.shots[oldPid];
-            delete game.shots[oldPid];
-        }
-        if (game.ready && game.ready[oldPid] !== undefined) {
-            game.ready[socket.id] = game.ready[oldPid];
-            delete game.ready[oldPid];
-        }
-        if (game.stats && game.stats[oldPid]) {
-            game.stats[socket.id] = game.stats[oldPid];
-            delete game.stats[oldPid];
-        }
-        if (game.frontStacks && game.frontStacks[oldPid]) {
-            game.frontStacks[socket.id] = game.frontStacks[oldPid];
-            delete game.frontStacks[oldPid];
-        }
-
-        players[socket.id].room = "kafe";
-        socket.join("kafe");
+        transferSeat(game, oldPid, socket.id, {
+            name: displayName,
+            color: players[socket.id].color || "#fff",
+            isBot: false
+        }, tableManager.getTable(tableId));
+        if (oldPid.startsWith('bot_')) delete players[oldPid];
+        restartTurnTimer(game, tableId);
 
         let gameType = tableId.startsWith('billiard') ? 'billiard' : (tableId.startsWith('chess') ? 'chess' : (tableId.startsWith('tavla') ? 'tavla' : (tableId.startsWith('okey101') ? 'okey101' : (tableId.startsWith('xox') ? 'xox' : (tableId.startsWith('amiral') ? 'amiral' : (tableId.startsWith('dost_kazigi') ? 'dost_kazigi' : 'batak'))))));
         socket.emit('startGame', gameType);
@@ -902,7 +774,6 @@ function registerGameActionHandlers(io, socket, players) {
             });
         }
 
-        io.to("kafe").emit('systemMessage', `✅ ${players[socket.id].name} masaya geri döndü!`);
         game.players.forEach(pid => {
             if (pid !== socket.id) io.to(pid).emit('systemMessage', `✅ ${players[socket.id].name} masaya geri döndü, oyun devam ediyor!`);
         });
@@ -922,26 +793,49 @@ function registerGameActionHandlers(io, socket, players) {
     socket.on('takeoverSeat', (data) => {
         if (!data || !data.tableId || !players[socket.id]) return;
         let tableId = data.tableId;
-        leaveTable(socket, true);
-
         let game = gameCoordinator.getActiveGame(tableId);
 
         // Henüz başlamamış, lobide bekleyen masada bot yerine oturma:
         if (!game) {
             let table = tableManager.getTable(tableId);
             if (!table) return;
+            if (table.players.includes(socket.id)) {
+                socket.emit('gameError', "Zaten bu masada oturuyorsunuz!");
+                return;
+            }
 
+            const bet = Number(table.bet) || 0;
+            if (bet > 0) {
+                const uKey = (dataManager.findUserKey ? dataManager.findUserKey(players[socket.id].name) : null) || players[socket.id].name;
+                const uData = dataManager.persistentData.users[uKey];
+                if (!canPlayBetGame(uData)) {
+                    socket.emit('gameError', `🎮 ${BET_GAME_LEVEL_MESSAGE}`);
+                    return;
+                }
+                const curMoney = Number.isFinite(Number(uData?.money)) ? Number(uData.money) : 0;
+                if (curMoney < bet) {
+                    socket.emit('gameError', `Yetersiz bakiye! Bu masa için ${bet} TL gerekiyor (Mevcut: ${curMoney} TL).`);
+                    return;
+                }
+            }
+
+            const isBotPid = (pid) => typeof pid === 'string' && (pid.startsWith('bot_') || players[pid]?.isBot);
             let targetPid = data.oldPid;
             let botIdx = -1;
-            if (targetPid) {
+            if (targetPid && isBotPid(targetPid)) {
                 botIdx = table.players.findIndex(p => p === targetPid);
             }
             if (botIdx === -1) {
-                botIdx = table.players.findIndex(p => p.startsWith('bot_') || players[p]?.isBot);
+                botIdx = table.players.findIndex(p => isBotPid(p));
             }
 
             if (botIdx !== -1) {
                 let replacedBotPid = table.players[botIdx];
+                if (!isBotPid(replacedBotPid)) return;
+                // Önceki masadan ayrıl; bu masadaki bot koltuğu hâlâ yerinde mi diye tekrar bak
+                leaveTable(socket, true);
+                botIdx = table.players.indexOf(replacedBotPid);
+                if (botIdx === -1 || gameCoordinator.getActiveGame(tableId)) return;
                 let botName = players[replacedBotPid]?.name || "Bot";
                 table.players[botIdx] = socket.id;
                 delete players[replacedBotPid];
@@ -949,38 +843,35 @@ function registerGameActionHandlers(io, socket, players) {
                 table.players.forEach(pid => {
                     io.to(pid).emit('updateTableLobby', { name: table.name, count: table.players.length, min: table.min, tableId: tableId, bet: table.bet || 0 });
                 });
-                io.to("kafe").emit('systemMessage', `🪑 ${players[socket.id].name}, ${botName} yerine masaya oturdu!`);
+                io.to(players[socket.id].room).emit('systemMessage', `🪑 ${players[socket.id].name}, ${botName} yerine masaya oturdu!`);
 
                 if (table.players.length === table.min) {
-                    gameCoordinator.startGameForTable(tableId, table, "kafe", io, players);
+                    gameCoordinator.startGameForTable(tableId, table, players[socket.id].room, io, players);
                 }
                 return;
             }
+            socket.emit('gameError', "Bu masada devralınabilecek bir bot koltuğu yok.");
             return;
         }
 
-        let oldPid = data.oldPid;
-        let isBotSeat = false;
-
-        if (oldPid && (oldPid.startsWith('bot_') || game.playerProfiles?.[oldPid]?.isBot)) {
-            isBotSeat = true;
-        } else if (!oldPid || !game.disconnectedPlayers || !game.disconnectedPlayers[oldPid]) {
-            let discKeys = Object.keys(game.disconnectedPlayers || {});
-            if (discKeys.length > 0) {
-                oldPid = discKeys[0];
-            } else {
-                let botPid = game.players.find(p => p.startsWith('bot_') || game.playerProfiles?.[p]?.isBot);
-                if (botPid) {
-                    oldPid = botPid;
-                    isBotSeat = true;
-                }
-            }
+        if (game.players.includes(socket.id)) {
+            socket.emit('gameError', "Zaten bu masada oynuyorsunuz!");
+            return;
         }
 
-        if (!oldPid || !game.players.includes(oldPid)) {
+        // Yalnızca bot koltuğu ya da bağlantısı kopmuş oyuncunun koltuğu devralınabilir; canlı oyuncununki asla
+        const isBotSeatPid = (pid) => pid.startsWith('bot_') || !!game.playerProfiles?.[pid]?.isBot;
+        const isDisconnectedPid = (pid) => Object.prototype.hasOwnProperty.call(game.disconnectedPlayers || {}, pid);
+        let oldPid = (typeof data.oldPid === 'string' && game.players.includes(data.oldPid)
+            && (isBotSeatPid(data.oldPid) || isDisconnectedPid(data.oldPid))) ? data.oldPid : null;
+        if (!oldPid) {
+            oldPid = game.players.find(isDisconnectedPid) || game.players.find(isBotSeatPid) || null;
+        }
+        if (!oldPid) {
             socket.emit('gameError', "Devralınabilecek boş veya bot koltuğu bulunamadı.");
             return;
         }
+        let isBotSeat = isBotSeatPid(oldPid);
 
         let newName = players[socket.id].name;
         let oldName = game.playerProfiles[oldPid]?.name || (isBotSeat ? "Bot" : "Eski Oyuncu");
@@ -989,14 +880,24 @@ function registerGameActionHandlers(io, socket, players) {
         if (!game.paidPlayers) game.paidPlayers = {};
         let alreadyPaid = !!game.paidPlayers[newName.toLowerCase()];
 
-        if (!alreadyPaid && game.bet && game.bet > 0) {
+        // Ödülü dağıtılmış (biten) oyunda bahis alınmaz; rövanş bahsi herkesten birlikte tahsil edilir
+        const potSettled = game.bet > 0 && !(game.pot > 0);
+
+        if (!alreadyPaid && !potSettled && game.bet && game.bet > 0) {
             let userKey = dataManager.findUserKey(newName);
             let userObj = userKey ? dataManager.persistentData.users[userKey] : null;
+            if (!canPlayBetGame(userObj)) {
+                socket.emit('gameError', `🎮 ${BET_GAME_LEVEL_MESSAGE}`);
+                return;
+            }
             let currentMoney = userObj ? (userObj.money || 0) : 0;
             if (currentMoney < game.bet) {
                 socket.emit('gameError', `Yetersiz bakiye! Bu masanın bahsi ${game.bet} TL, sizin bakiyeniz: ${currentMoney} TL.`);
                 return;
             }
+            // Bakiye yeterli: önceki masadan şimdi ayrıl
+            leaveTable(socket, true);
+            if (gameCoordinator.getActiveGame(tableId) !== game || !game.players.includes(oldPid)) return;
             if (userObj) {
                 userObj.money -= game.bet;
                 players[socket.id].money = userObj.money;
@@ -1006,124 +907,20 @@ function registerGameActionHandlers(io, socket, players) {
             game.paidPlayers[newName.toLowerCase()] = true;
             dataManager.savePersistentData();
         } else {
+            leaveTable(socket, true);
+            if (gameCoordinator.getActiveGame(tableId) !== game || !game.players.includes(oldPid)) return;
             game.paidPlayers[newName.toLowerCase()] = true;
         }
 
-        let pIndex = game.players.indexOf(oldPid);
-        if (pIndex !== -1) game.players[pIndex] = socket.id;
-
         gameCoordinator.clearTableCleanupTimer(tableId);
 
-        game.playerProfiles[socket.id] = {
+        transferSeat(game, oldPid, socket.id, {
             name: newName,
             color: players[socket.id].color || "#fff",
             isBot: false
-        };
-        delete game.playerProfiles[oldPid];
+        }, tableManager.getTable(tableId));
         if (isBotSeat && players[oldPid]) delete players[oldPid];
-
-        if (game.disconnectedPlayers) delete game.disconnectedPlayers[oldPid];
-
-        if (game.hands && game.hands[oldPid]) {
-            game.hands[socket.id] = game.hands[oldPid];
-            delete game.hands[oldPid];
-        }
-        if (game.tricksTaken && game.tricksTaken[oldPid] !== undefined) {
-            game.tricksTaken[socket.id] = game.tricksTaken[oldPid];
-            delete game.tricksTaken[oldPid];
-        }
-        if (game.scores && game.scores[oldPid] !== undefined) {
-            game.scores[socket.id] = game.scores[oldPid];
-            delete game.scores[oldPid];
-        }
-        if (game.playerSuits && game.playerSuits[oldPid] !== undefined) {
-            game.playerSuits[socket.id] = game.playerSuits[oldPid];
-            delete game.playerSuits[oldPid];
-        }
-        if (game.bid && game.bid.highestBidder === oldPid) {
-            game.bid.highestBidder = socket.id;
-        }
-        if (game.passedPlayers) {
-            game.passedPlayers = game.passedPlayers.map(p => p === oldPid ? socket.id : p);
-        }
-        if (game.tableCards) {
-            game.tableCards.forEach(tc => { if (tc.playerId === oldPid) tc.playerId = socket.id; });
-        }
-        if (game.hasOpened && game.hasOpened[oldPid] !== undefined) {
-            game.hasOpened[socket.id] = game.hasOpened[oldPid];
-            delete game.hasOpened[oldPid];
-        }
-        if (game.openedType && game.openedType[oldPid] !== undefined) {
-            game.openedType[socket.id] = game.openedType[oldPid];
-            delete game.openedType[oldPid];
-        }
-        if (game.roundPenalties && game.roundPenalties[oldPid] !== undefined) {
-            game.roundPenalties[socket.id] = game.roundPenalties[oldPid];
-            delete game.roundPenalties[oldPid];
-        }
-        if (game.discardPiles && game.discardPiles[oldPid]) {
-            game.discardPiles[socket.id] = game.discardPiles[oldPid];
-            delete game.discardPiles[oldPid];
-        }
-        if (game.revealedGosterge && game.revealedGosterge[oldPid]) {
-            game.revealedGosterge[socket.id] = game.revealedGosterge[oldPid];
-            delete game.revealedGosterge[oldPid];
-        }
-        if (game.lastDrawnTileId && game.lastDrawnTileId[oldPid]) {
-            game.lastDrawnTileId[socket.id] = game.lastDrawnTileId[oldPid];
-            delete game.lastDrawnTileId[oldPid];
-        }
-        if (game.lastDrawnTile && game.lastDrawnTile[oldPid]) {
-            game.lastDrawnTile[socket.id] = game.lastDrawnTile[oldPid];
-            delete game.lastDrawnTile[oldPid];
-        }
-        if (game.hasDrawnEver && game.hasDrawnEver[oldPid]) {
-            game.hasDrawnEver[socket.id] = game.hasDrawnEver[oldPid];
-            delete game.hasDrawnEver[oldPid];
-        }
-        if (game.playerColors && game.playerColors[oldPid]) {
-            game.playerColors[socket.id] = game.playerColors[oldPid];
-            delete game.playerColors[oldPid];
-        }
-        if (game.playerSymbols && game.playerSymbols[oldPid]) {
-            game.playerSymbols[socket.id] = game.playerSymbols[oldPid];
-            delete game.playerSymbols[oldPid];
-        }
-        if (game.ships && game.ships[oldPid]) {
-            game.ships[socket.id] = game.ships[oldPid];
-            delete game.ships[oldPid];
-        }
-        if (game.grids && game.grids[oldPid]) {
-            game.grids[socket.id] = game.grids[oldPid];
-            delete game.grids[oldPid];
-        }
-        if (game.shots && game.shots[oldPid]) {
-            game.shots[socket.id] = game.shots[oldPid];
-            delete game.shots[oldPid];
-        }
-        if (game.ready && game.ready[oldPid] !== undefined) {
-            game.ready[socket.id] = game.ready[oldPid];
-            delete game.ready[oldPid];
-        }
-        if (game.stats && game.stats[oldPid]) {
-            game.stats[socket.id] = game.stats[oldPid];
-            delete game.stats[oldPid];
-        }
-        if (game.yazboz && game.yazboz.players && game.yazboz.players[oldPid]) {
-            game.yazboz.players[socket.id] = game.yazboz.players[oldPid];
-            game.yazboz.players[socket.id].id = socket.id;
-            delete game.yazboz.players[oldPid];
-        }
-        if (game.spectators) {
-            game.spectators = game.spectators.filter(sid => sid !== socket.id);
-        }
-        if (game.frontStacks && game.frontStacks[oldPid]) {
-            game.frontStacks[socket.id] = game.frontStacks[oldPid];
-            delete game.frontStacks[oldPid];
-        }
-
-        players[socket.id].room = "kafe";
-        socket.join("kafe");
+        restartTurnTimer(game, tableId);
 
         let gameType = tableId.startsWith('billiard') ? 'billiard' : (tableId.startsWith('chess') ? 'chess' : (tableId.startsWith('tavla') ? 'tavla' : (tableId.startsWith('okey101') ? 'okey101' : (tableId.startsWith('xox') ? 'xox' : (tableId.startsWith('amiral') ? 'amiral' : (tableId.startsWith('dost_kazigi') ? 'dost_kazigi' : 'batak'))))));
         socket.emit('startGame', gameType);
@@ -1161,7 +958,7 @@ function registerGameActionHandlers(io, socket, players) {
         let takeoverMsg = isBotSeat
             ? `🤖 ${newName}, ${oldName} yerine masadaki koltuğa oturdu!`
             : `🪑 ${newName}, ${oldName} yerine masadaki boş koltuğa oturdu!`;
-        io.to("kafe").emit('systemMessage', takeoverMsg);
+        [...game.players, ...(game.spectators || [])].forEach(pid => io.to(pid).emit('systemMessage', takeoverMsg));
     });
 
     // 14. EL BOZMA OYLAMASI BAŞLATMA (BATAK & 101 OKEY)
@@ -1199,8 +996,8 @@ function registerGameActionHandlers(io, socket, players) {
             return;
         }
 
-        if (game.gameOver || game.setEnded) {
-            socket.emit('gameError', "Oyun tamamlandığında el bozulamaz!");
+        if (game.gameOver || game.setEnded || game.waitingTrickClear || game.roundTransition) {
+            socket.emit('gameError', "El tamamlanırken el bozulamaz!");
             return;
         }
 

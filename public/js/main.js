@@ -58,6 +58,10 @@ let myUsername = "";
 
 socket.on('loginSuccess', (data) => {
     try { const loginEl = document.getElementById('loginScreen'); if (loginEl) loginEl.style.display = 'none'; } catch(e) {}
+    if (typeof checkMobileDeviceHUD === 'function') checkMobileDeviceHUD(); // Kumanda giriş ekranında gizliydi, şimdi göster
+    if (window.LazyLoader && typeof window.LazyLoader.startIdlePreload === 'function') {
+        window.LazyLoader.startIdlePreload();
+    }
     if (socket && socket.id) {
         myId = socket.id;
         window.myId = socket.id;
@@ -66,6 +70,12 @@ socket.on('loginSuccess', (data) => {
         if (data.username) {
             myUsername = data.username;
             window.myUsername = data.username;
+        }
+        window.isGuestSession = !!data.isGuest;
+        const guestClaimBtn = document.getElementById('mmGuestClaimBtn');
+        if (guestClaimBtn) {
+            guestClaimBtn.style.display = window.isGuestSession ? 'inline-flex' : 'none';
+            guestClaimBtn.classList.remove('is-pulsing');
         }
         if (data.gender) {
             window.myGender = data.gender;
@@ -132,10 +142,9 @@ socket.on('loginSuccess', (data) => {
             updateHouseEditButtonVisibility();
         }
 
-        const ADMIN_NAMES = ['yasin', 'maltoroz'];
-        const MOD_NAMES = ['elyesa'];
-        const isUserAdmin = !!(data.isAdmin || data.role === 'admin' || (data.username && ADMIN_NAMES.includes(data.username.toLowerCase())));
-        const isUserMod = !!(data.isMod || data.role === 'mod' || data.role === 'moderator' || (data.username && MOD_NAMES.includes(data.username.toLowerCase())));
+        // Rol sunucudan gelir (veritabanındaki role alanı); yalnızca arayüz için kullanılır
+        const isUserAdmin = data.role === 'admin';
+        const isUserMod = data.role === 'mod';
 
         window.currentUserIsAdmin = isUserAdmin;
         window.currentUserIsMod = isUserMod;
@@ -143,27 +152,38 @@ socket.on('loginSuccess', (data) => {
         const adminBtn = document.getElementById('adminPanelNavBtn');
         if (adminBtn) {
             if (isUserAdmin) {
-                adminBtn.style.display = 'flex';
-                adminBtn.innerHTML = '👑 Admin Paneli';
+                adminBtn.style.display = 'inline-flex';
+                adminBtn.innerHTML = '👑 <span class="hud-hide-md">Admin</span>';
+                adminBtn.title = 'Admin Kontrol & Yönetim Paneli';
                 adminBtn.style.background = 'linear-gradient(135deg, #ef4444, #991b1b)';
-                adminBtn.style.boxShadow = '0 4px 12px rgba(239,68,68,0.4)';
+                adminBtn.style.borderColor = 'rgba(248, 113, 113, 0.6)';
+                adminBtn.style.boxShadow = '0 3px 12px rgba(239,68,68,0.4)';
             } else if (isUserMod) {
-                adminBtn.style.display = 'flex';
-                adminBtn.innerHTML = '🛡️ Moderatör Paneli';
+                adminBtn.style.display = 'inline-flex';
+                adminBtn.innerHTML = '🛡️ <span class="hud-hide-md">Mod</span>';
+                adminBtn.title = 'Moderatör Paneli';
                 adminBtn.style.background = 'linear-gradient(135deg, #0284c7, #0369a1)';
-                adminBtn.style.boxShadow = '0 4px 12px rgba(2,132,199,0.4)';
+                adminBtn.style.borderColor = 'rgba(56, 189, 248, 0.6)';
+                adminBtn.style.boxShadow = '0 3px 12px rgba(2,132,199,0.4)';
             }
         }
 
-        // Yeni Güncellemeler (Beta v1.3) Panelini Aç
+        // Yeni Güncellemeler (Beta v1.3) Panelini Aç (misafir girişinde veya zayıf şifre uyarısı açıkken üzerine binme)
         setTimeout(() => {
-            if (typeof openUpdatesModal === 'function') {
+            if (window.isGuestSession) return;
+            const alertEl = document.getElementById('inGameAlertModal');
+            const alertOpen = !!(alertEl && alertEl.style.display !== 'none' && alertEl.style.display !== '');
+            if (!window._weakPasswordWarningActive && !alertOpen && typeof openUpdatesModal === 'function') {
                 openUpdatesModal();
             }
         }, 350);
 
-        // 5 Saniye Sonra Günlük Ödül Kontrolü ve Açılışı (Eğer bugünkü ödül alınmamışsa)
+        // 5 Saniye Sonra Günlük Ödül Kontrolü ve Açılışı (Misafirde otomatik patlatma — sol şeritten kendisi açabilir)
         setTimeout(() => {
+            if (window.isGuestSession) {
+                if (window.socket && window.socket.connected) window.socket.emit('dailyReward:getStatus');
+                return;
+            }
             if (window.DailyRewardClient && typeof window.DailyRewardClient.checkAndShow === 'function') {
                 window.DailyRewardClient.checkAndShow();
             }
@@ -184,6 +204,21 @@ socket.on('moneyUpdate', (money) => {
     } else {
         const uBadge = document.getElementById('userMoneyDisplay');
         if (uBadge) uBadge.innerText = num.toLocaleString('tr-TR');
+    }
+    if (typeof window.checkGuestMoneyNudge === 'function') {
+        window.checkGuestMoneyNudge(num);
+    }
+});
+
+socket.on('playerIdentityUpdated', (info) => {
+    if (!info || !info.id || !info.name) return;
+    if (players && players[info.id]) {
+        players[info.id].name = info.name;
+        players[info.id].isGuest = false;
+    }
+    if (info.id === myId) {
+        myUsername = info.name;
+        window.myUsername = info.name;
     }
 });
 
@@ -210,95 +245,7 @@ socket.on('playerLevelBadgeUpdate', (data) => {
 
 
 // --- 3. SÜRÜKLE BIRAK (DRAGGABLE) İŞLEMLERİ & EVRENSEL YARDIMCI ---
-function makeModalDraggable(modal, header, options = {}) {
-    const modalEl = typeof modal === 'string' ? document.getElementById(modal) : modal;
-    const headerEl = typeof header === 'string' ? document.getElementById(header) : header;
-    if (!modalEl || !headerEl || modalEl._draggableInit) return;
-    modalEl._draggableInit = true;
-
-    let isDragging = false;
-    let startX = 0, startY = 0;
-    let initialLeft = 0, initialTop = 0;
-    let hasMoved = false;
-
-    function startDrag(clientX, clientY, target) {
-        if (!modalEl) return false;
-        if (target && (target.tagName === 'BUTTON' || target.closest('button') || target.closest('.in-game-zoom-ctrl') || target.closest('.game-window-controls') || target.closest('.close-btn'))) {
-            return false;
-        }
-        isDragging = true;
-        hasMoved = false;
-        startX = clientX;
-        startY = clientY;
-
-        const rect = modalEl.getBoundingClientRect();
-        initialLeft = rect.left;
-        initialTop = rect.top;
-        return true;
-    }
-
-    function moveDrag(clientX, clientY) {
-        if (!isDragging || !modalEl) return;
-        const dist = Math.hypot(clientX - startX, clientY - startY);
-        if (dist > 3 && !hasMoved) {
-            hasMoved = true;
-            modalEl.style.animation = 'none';
-            modalEl.style.transform = 'none';
-            modalEl.style.margin = '0';
-            modalEl.style.left = initialLeft + 'px';
-            modalEl.style.top = initialTop + 'px';
-        }
-        if (!hasMoved) return;
-
-        const dx = clientX - startX;
-        const dy = clientY - startY;
-        let newLeft = initialLeft + dx;
-        let newTop = initialTop + dy;
-
-        // Ekran dışına taşmayı engelle (Viewport Clamping)
-        const modalW = modalEl.offsetWidth || 400;
-        const maxL = Math.max(10, window.innerWidth - 60);
-        const minL = Math.min(10, 10 - modalW + 80);
-        const maxT = Math.max(10, window.innerHeight - 44);
-        newLeft = Math.max(minL, Math.min(newLeft, maxL));
-        newTop = Math.max(5, Math.min(newTop, maxT));
-
-        modalEl.style.left = newLeft + 'px';
-        modalEl.style.top = newTop + 'px';
-        if (modalEl.style.right) modalEl.style.right = 'auto';
-    }
-
-    function endDrag() {
-        isDragging = false;
-        hasMoved = false;
-    }
-
-    headerEl.addEventListener('mousedown', (e) => {
-        if (startDrag(e.clientX, e.clientY, e.target)) {
-            e.preventDefault();
-        }
-    });
-    document.addEventListener('mousemove', (e) => {
-        if (isDragging) moveDrag(e.clientX, e.clientY);
-    });
-    document.addEventListener('mouseup', endDrag);
-
-    // Mobil Dokunmatik Desteği
-    headerEl.addEventListener('touchstart', (e) => {
-        if (e.touches && e.touches.length === 1) {
-            startDrag(e.touches[0].clientX, e.touches[0].clientY, e.target);
-        }
-    }, { passive: true });
-    document.addEventListener('touchmove', (e) => {
-        if (isDragging && e.touches && e.touches.length === 1) {
-            if (hasMoved && e.cancelable) e.preventDefault();
-            moveDrag(e.touches[0].clientX, e.touches[0].clientY);
-        }
-    }, { passive: false });
-    document.addEventListener('touchend', endDrag);
-    document.addEventListener('touchcancel', endDrag);
-}
-window.makeModalDraggable = makeModalDraggable;
+// (makeModalDraggable merkezi mimariye taşınmıştır: public/js/core/appCore.js)
 
 document.addEventListener('DOMContentLoaded', () => {
     // A) Sohbet Panelini Sürükleme
@@ -446,6 +393,21 @@ socket.on('playerMoved', (data) => {
 });
 socket.on('systemMessage', (msg) => { console.log("[Sistem]:", msg); });
 
+// Girişte şifresi yeni alt sınırdan kısa olan oyuncuya şifre güçlendirme uyarısı
+socket.on('weakPasswordWarning', (data) => {
+    window._weakPasswordWarningActive = true;
+    if (typeof closeUpdatesModal === 'function') closeUpdatesModal();
+    const minLen = (data && Number.isInteger(data.minLength)) ? data.minLength : 6;
+    showInGameAlert(
+        `Şifren ${minLen} karakterden kısa. Hesabını korumak için en az ${minLen} karakterlik yeni bir şifre belirle.`,
+        'Şifreni güçlendir', '🔐', 'Şifremi Değiştir',
+        () => {
+            window._weakPasswordWarningActive = false;
+            if (typeof window.openChangePasswordModal === 'function') window.openChangePasswordModal();
+        }
+    );
+});
+
 socket.on('chatSpamWarning', (data) => {
     const banner = document.getElementById('chatSpamWarningBanner');
     if (banner) {
@@ -573,6 +535,17 @@ const ROOM_TRANSITION_SPAWNS = {
         housing_portal: { x: 180, y: 560 },
         default: { x: 500, y: 350 }
     },
+    meydan_neon: {
+        sokak: { x: 500, y: 440 },
+        sahil: { x: 225, y: 460 },
+        cadde: { x: 775, y: 460 },
+        kafe: { x: 351, y: 215 },
+        emlakci: { x: 221, y: 280 },
+        nargile_cafe: { x: 674, y: 228 },
+        market: { x: 863, y: 322 },
+        housing_portal: { x: 112, y: 342 },
+        default: { x: 500, y: 440 }
+    },
     sahilv2: {
         sahil_yolu: { x: 900, y: 520 },
         default: { x: 500, y: 400 }
@@ -586,24 +559,24 @@ const ROOM_TRANSITION_SPAWNS = {
         default: { x: 500, y: 260 }
     },
     avm_kat1: {
-        sahil_yolu: { x: 500, y: 560 },
-        avm_kat2: { x: 620, y: 220 },
-        optik: { x: 660, y: 240 },
-        optika: { x: 660, y: 240 },
-        avm_magaza_kiyafet: { x: 220, y: 280 },
-        avm_magaza_sapka: { x: 400, y: 220 },
-        avm_magaza_sneaker: { x: 740, y: 280 },
-        default: { x: 500, y: 560 }
+        sahil_yolu: { x: 594, y: 448 },
+        avm_kat2: { x: 548, y: 262 }, // Merdiven yanı, kat geçiş alanının dışı (src/config/roomSpawns.js ile aynı)
+        optik: { x: 582, y: 270 },
+        optika: { x: 582, y: 270 },
+        avm_magaza_kiyafet: { x: 278, y: 341 },
+        avm_magaza_sapka: { x: 418, y: 270 },
+        avm_magaza_sneaker: { x: 722, y: 341 },
+        default: { x: 594, y: 448 }
     },
     avm_kat2: {
-        avm_kat1: { x: 620, y: 220 },
-        avm_magaza_takim: { x: 220, y: 280 },
-        avm_magaza_saat: { x: 400, y: 220 },
-        avm_magaza_berber: { x: 740, y: 280 },
-        default: { x: 620, y: 220 }
+        avm_kat1: { x: 548, y: 262 },
+        avm_magaza_takim: { x: 278, y: 341 },
+        avm_magaza_saat: { x: 418, y: 270 },
+        avm_magaza_berber: { x: 722, y: 341 },
+        default: { x: 548, y: 262 }
     },
-    avm_magaza_kiyafet: { avm_kat1: { x: 500, y: 530 }, default: { x: 500, y: 530 } },
-    avm_magaza_sneaker: { avm_kat1: { x: 500, y: 530 }, default: { x: 500, y: 530 } },
+    avm_magaza_kiyafet: { avm_kat1: { x: 591, y: 489 }, default: { x: 591, y: 489 } }, // İzometrik butik girişi (roomSpawns.js ile aynı)
+    avm_magaza_sneaker: { avm_kat1: { x: 612, y: 463 }, default: { x: 612, y: 463 } }, // İzometrik büyük butik girişi (roomSpawns.js ile aynı)
     avm_magaza_sapka: { avm_kat1: { x: 500, y: 530 }, default: { x: 500, y: 530 } },
     avm_magaza_takim: { avm_kat2: { x: 500, y: 530 }, default: { x: 500, y: 530 } },
     avm_magaza_saat: { avm_kat2: { x: 500, y: 530 }, default: { x: 500, y: 530 } },
@@ -611,6 +584,16 @@ const ROOM_TRANSITION_SPAWNS = {
 };
 let sanalikaCamera = { x: 0, y: 0 };
 window.sanalikaCamera = sanalikaCamera;
+
+// Oda yakınlaştırma kamerası: renderer'lar window.ROOM_CAMERA_ZOOM[oda] = { k, tx, ty } kaydeder
+// (ekran = dünya * k + t). Dünya koordinatları (çarpışma, kapılar, koltuklar) değişmez; yalnızca
+// çizim ölçeklenir ve tıklama/dokunma ters dönüşümle dünyaya çevrilir.
+window.ROOM_CAMERA_ZOOM = window.ROOM_CAMERA_ZOOM || {};
+function getRoomCameraZoom(room) {
+    const z = room ? window.ROOM_CAMERA_ZOOM[room] : null;
+    return (z && z.k && z.k !== 1) ? z : null;
+}
+window.getRoomCameraZoom = getRoomCameraZoom;
 let roomTransitionCooldownUntil = 0;
 let roomTransitionFadeAlpha = 0;
 
@@ -624,7 +607,7 @@ function warnHouseEditActive() {
 }
 window.warnHouseEditActive = warnHouseEditActive;
 
-function changeRoom(newRoom, targetSpawn) {
+function changeRoom(newRoom, targetSpawn, skipEmit) {
     if (newRoom === 'mine_cave') {
         const myP = (typeof myId !== 'undefined' && typeof players !== 'undefined' && players[myId]) ? players[myId] : (typeof myAvatar !== 'undefined' ? myAvatar : null);
         if (typeof verifyMineCaveEntrance === 'function' && !verifyMineCaveEntrance(myP)) {
@@ -636,10 +619,16 @@ function changeRoom(newRoom, targetSpawn) {
         return;
     }
     let oldRoom = currentRoom;
+    if (window.AppEvents) {
+        window.AppEvents.emit('room:beforeLeave', { from: oldRoom, to: newRoom });
+    }
     if (!newRoom.startsWith("house_") && typeof stopGramophoneMusic === 'function') {
         stopGramophoneMusic();
     }
     currentRoom = newRoom;
+    if (window.LazyLoader && typeof window.LazyLoader.loadForRoom === 'function') {
+        window.LazyLoader.loadForRoom(newRoom);
+    }
     window.currentRoom = newRoom;
     if (typeof updateRoomAmbienceMusic === 'function') {
         updateRoomAmbienceMusic(newRoom);
@@ -648,29 +637,27 @@ function changeRoom(newRoom, targetSpawn) {
         window.renderGardenQuickTray();
     }
     roomTransitionFadeAlpha = 0.95; // Sinematik mekan geçiş kararması (Fade in)
-    // Dinamik Ekran Büyütme (Star Caddesi, Meydan v2, Dostlar Kıraathanesi, Sahil v2: 1000 x 625, Diğerleri: 800 x 500)
+    // Dinamik Ekran Büyütme (ClientRoomRegistry üzerinden merkezi kontrol: Geniş ekran 1000x625, Klasik 800x500)
     if (canvas) {
-        if (newRoom === 'star_caddesi' || newRoom === 'meydanv2' || newRoom === 'dostlar_kiraathanesi' || newRoom === 'sahilv2' || newRoom === 'kafe' || newRoom === 'sahil_yolu' || newRoom === 'cadde2' || newRoom === 'mine_cave' || newRoom === 'vip_club' || newRoom === 'optik' || newRoom === 'optika' || newRoom === 'botanic_shop' || newRoom === 'kultur_merkezi_lobi' || newRoom === 'kultur_merkezi_sahne' || newRoom === 'kultur_merkezi_kulis' || newRoom === 'kultur_merkezi_sinema' || newRoom === 'avm_kat1' || newRoom === 'avm_kat2' || (newRoom && newRoom.startsWith('avm_magaza_')) || (newRoom && newRoom.startsWith('house_')) || newRoom === 'pet_shop') {
+        const isWide = window.ClientRoomRegistry
+            ? window.ClientRoomRegistry.isWideScreenRoom(newRoom)
+            : (newRoom === 'star_caddesi' || newRoom === 'meydanv2' || newRoom === 'meydan_neon' || newRoom === 'dostlar_kiraathanesi' || newRoom === 'sahilv2' || newRoom === 'kafe' || newRoom === 'sahil_yolu' || newRoom === 'cadde2' || newRoom === 'mine_cave' || newRoom === 'vip_club' || newRoom === 'optik' || newRoom === 'optika' || newRoom === 'botanic_shop' || newRoom === 'kultur_merkezi_lobi' || newRoom === 'kultur_merkezi_sahne' || newRoom === 'kultur_merkezi_kulis' || newRoom === 'kultur_merkezi_sinema' || newRoom === 'avm_kat1' || newRoom === 'avm_kat2' || (newRoom && newRoom.startsWith('avm_magaza_')) || (newRoom && newRoom.startsWith('house_')) || newRoom === 'pet_shop');
+        const bottomBar = window.DOMCache ? window.DOMCache.get('gameBottomControlBar') : document.getElementById('gameBottomControlBar');
+        if (isWide) {
             canvas.width = 1000;
             canvas.height = 625;
             canvas.style.aspectRatio = '1000 / 625';
             canvas.classList.add('wide-screen');
-            const bottomBar = document.getElementById('gameBottomControlBar');
-            if (bottomBar) {
-                bottomBar.classList.add('wide-screen');
-            }
+            if (bottomBar) bottomBar.classList.add('wide-screen');
         } else {
             canvas.width = 800;
             canvas.height = 500;
             canvas.style.aspectRatio = '800 / 500';
             canvas.classList.remove('wide-screen');
-            const bottomBar = document.getElementById('gameBottomControlBar');
-            if (bottomBar) {
-                bottomBar.classList.remove('wide-screen');
-            }
+            if (bottomBar) bottomBar.classList.remove('wide-screen');
         }
-        if (typeof applyGameZoom === 'function') {
-            applyGameZoom(currentGameZoom, false);
+        if (typeof syncGameZoom === 'function') {
+            syncGameZoom();
         } else {
             if (typeof updateCanvasRect === 'function') {
                 updateCanvasRect();
@@ -700,6 +687,7 @@ function changeRoom(newRoom, targetSpawn) {
             swanBoatCountdownInterval = null;
         }
         swanBoatSecondsLeft = 0;
+        window.swanBoatSecondsLeft = 0;
     } else if (newRoom !== 'sahil' && newRoom !== 'sahilv2') {
         if (typeof myId !== 'undefined' && players[myId]) {
             players[myId].hasSwanBoat = false;
@@ -709,6 +697,7 @@ function changeRoom(newRoom, targetSpawn) {
             swanBoatCountdownInterval = null;
         }
         swanBoatSecondsLeft = 0;
+        window.swanBoatSecondsLeft = 0;
     }
 
     roomTransitionCooldownUntil = Date.now() + 1500;
@@ -770,7 +759,7 @@ function changeRoom(newRoom, targetSpawn) {
             }
         }
         // Kıraathane İçecekleri Sadece O Mekana Özeldir
-        if (currentRoom === 'dostlar_kiraathanesi' && newRoom !== 'dostlar_kiraathanesi') {
+        if (oldRoom === 'dostlar_kiraathanesi' && newRoom !== 'dostlar_kiraathanesi') {
             if (p.heldItem && p.heldItem !== 'none') {
                 p.heldItem = 'none';
             }
@@ -780,14 +769,19 @@ function changeRoom(newRoom, targetSpawn) {
         }
 
         // Oyun Masalarından Ayrılma: Kafe veya Kıraathaneden çıkan oyuncu masadan temizce ayrılır
-        if ((currentRoom === 'kafe' || currentRoom === 'dostlar_kiraathanesi') && newRoom !== currentRoom) {
-            if (window.currentActiveTableId) {
+        if ((oldRoom === 'kafe' || oldRoom === 'dostlar_kiraathanesi') && newRoom !== oldRoom) {
+            if (window.currentActiveTableId && typeof leaveCurrentTable === 'function') {
                 leaveCurrentTable();
             }
         }
     }
 
-    socket.emit('changeRoom', newRoom);
+    if (!skipEmit) {
+        socket.emit('changeRoom', newRoom);
+    }
+    if (window.AppEvents) {
+        window.AppEvents.emit('room:afterEnter', { from: oldRoom, to: newRoom });
+    }
     const fishBtn = document.getElementById('btnFishAction');
     if (fishBtn) fishBtn.style.display = 'none';
 
@@ -808,336 +802,28 @@ function changeRoom(newRoom, targetSpawn) {
     }
 }
 
-// 🗺️ MEKANLAR AÇILIR MENÜSÜ KONTROLLERİ
-window.togglePlacesMenu = function(e) {
-    if (e) {
-        e.preventDefault();
-        e.stopPropagation();
-    }
-    const menu = document.getElementById('placesDropdownMenu');
-    if (menu) {
-        const isShown = menu.style.display === 'flex' || menu.classList.contains('active');
-        if (isShown) {
-            menu.style.display = 'none';
-            menu.classList.remove('active');
-        } else {
-            menu.style.display = 'flex';
-            menu.classList.add('active');
-        }
-        const arrow = document.getElementById('placesArrow');
-        if (arrow) arrow.style.transform = (menu.style.display === 'flex') ? 'rotate(180deg)' : 'rotate(0deg)';
-    }
-};
-
-window.selectPlace = function(place) {
-    const menu = document.getElementById('placesDropdownMenu');
-    if (menu) {
-        menu.style.display = 'none';
-        menu.classList.remove('active');
-    }
-    const arrow = document.getElementById('placesArrow');
-    if (arrow) arrow.style.transform = 'rotate(0deg)';
-    if (place === 'housing_portal') {
-        if (typeof openHousingPortalModal === 'function') openHousingPortalModal();
-        return;
-    }
-    if (typeof changeRoom === 'function') {
-        changeRoom(place);
-    }
-};
-
-// 🔍 EKRAN ZOOM / ÇÖZÜNÜRLÜK KONTROL SİSTEMİ
-let currentGameZoom = 100;
-try {
-    const savedZoom = localStorage.getItem('mm_canvasZoom');
-    if (savedZoom) {
-        const parsed = parseInt(savedZoom, 10);
-        if (!isNaN(parsed) && parsed >= 60 && parsed <= 220) {
-            currentGameZoom = parsed;
-        }
-    }
-} catch (e) {}
-
-window.initGameZoom = function() {
-    window.applyGameZoom(currentGameZoom, false);
-    if (typeof window.applyInGameZoom === 'function') {
-        window.applyInGameZoom(currentInGameZoom, false);
-    }
-};
-
-window.toggleZoomMenu = function(e) {
-    if (e) {
-        e.preventDefault();
-        e.stopPropagation();
-    }
-    const menu = document.getElementById('zoomDropdownMenu');
-    if (menu) {
-        const isShown = menu.style.display === 'flex' || menu.classList.contains('active');
-        if (isShown) {
-            menu.style.display = 'none';
-            menu.classList.remove('active');
-        } else {
-            // Mekanlar menüsü açıksa kapat
-            const placesMenu = document.getElementById('placesDropdownMenu');
-            if (placesMenu) {
-                placesMenu.style.display = 'none';
-                placesMenu.classList.remove('active');
-                const placesArrow = document.getElementById('placesArrow');
-                if (placesArrow) placesArrow.style.transform = 'rotate(0deg)';
-            }
-            menu.style.display = 'flex';
-            menu.classList.add('active');
-            syncZoomUI();
-        }
-        const arrow = document.getElementById('zoomArrow');
-        if (arrow) arrow.style.transform = (menu.style.display === 'flex') ? 'rotate(180deg)' : 'rotate(0deg)';
-    }
-};
-
-window.applyGameZoom = function(zoomPercent, save = true) {
-    if (typeof zoomPercent === 'number' || typeof zoomPercent === 'string') {
-        const num = parseInt(zoomPercent, 10);
-        if (!isNaN(num)) {
-            currentGameZoom = Math.max(60, Math.min(220, num));
-        }
-    }
-    if (save) {
-        try {
-            localStorage.setItem('mm_canvasZoom', currentGameZoom);
-        } catch (e) {}
-    }
-
-    const isGarden = currentRoom && (currentRoom.endsWith('_garden') || currentRoom.includes('_garden') || currentRoom === 'house_ornek_garden');
-    const isWide = isGarden || (currentRoom === 'star_caddesi' || currentRoom === 'meydanv2' || currentRoom === 'dostlar_kiraathanesi' || currentRoom === 'sahilv2' || currentRoom === 'kafe' || currentRoom === 'sahil_yolu' || currentRoom === 'cadde2' || currentRoom === 'mine_cave' || (currentRoom && currentRoom.startsWith('kultur_merkezi_')) || currentRoom === 'avm_kat1' || currentRoom === 'avm_kat2' || (currentRoom && currentRoom.startsWith('avm_magaza_')) || currentRoom === 'pet_shop' || currentRoom === 'botanic_shop' || currentRoom === 'vip_club' || currentRoom === 'optik' || currentRoom === 'optika');
-    const baseWidth = isWide ? 1000 : 800;
-    const baseHeight = isWide ? 625 : 500;
-    const scaledWidth = Math.round(baseWidth * (currentGameZoom / 100));
-    if (canvas) {
-        canvas.style.setProperty('width', scaledWidth + 'px', 'important');
-        canvas.style.setProperty('height', 'auto', 'important');
-        canvas.style.setProperty('max-width', '98vw');
-        canvas.style.setProperty('aspect-ratio', baseWidth + ' / ' + baseHeight);
-    }
-    const bottomBar = document.getElementById('gameBottomControlBar');
-    if (bottomBar) {
-        bottomBar.style.setProperty('max-width', scaledWidth + 'px', 'important');
-    }
-
-    syncZoomUI();
-
-    if (typeof updateCanvasRect === 'function') {
-        updateCanvasRect();
-    }
-};
-
-window.stepZoom = function(delta) {
-    window.applyGameZoom(currentGameZoom + delta);
-};
-
-window.handleZoomSliderInput = function(val) {
-    window.applyGameZoom(val);
-};
-
-window.fitZoomToScreen = function() {
-    const isGarden = currentRoom && (currentRoom.endsWith('_garden') || currentRoom.includes('_garden') || currentRoom === 'house_ornek_garden');
-    const isWide = isGarden || (currentRoom === 'star_caddesi' || currentRoom === 'meydanv2' || currentRoom === 'dostlar_kiraathanesi' || currentRoom === 'sahilv2' || currentRoom === 'kafe' || currentRoom === 'sahil_yolu' || currentRoom === 'cadde2' || currentRoom === 'mine_cave' || (currentRoom && currentRoom.startsWith('kultur_merkezi_')) || currentRoom === 'avm_kat1' || currentRoom === 'avm_kat2' || (currentRoom && currentRoom.startsWith('avm_magaza_')) || currentRoom === 'pet_shop' || currentRoom === 'botanic_shop' || currentRoom === 'vip_club' || currentRoom === 'optik' || currentRoom === 'optika');
-    const baseWidth = isWide ? 1000 : 800;
-    const baseHeight = isWide ? 625 : 500;
-    const aspect = baseWidth / baseHeight;
-
-    const topNav = document.querySelector('.top-nav');
-    const bottomBar = document.getElementById('gameBottomControlBar');
-    const topNavH = topNav ? (topNav.offsetHeight + 24) : 74;
-    const bottomH = bottomBar ? (bottomBar.offsetHeight + 22) : 58;
-    const extraPadding = 36;
-
-    const maxAvailableWidth = window.innerWidth * 0.94;
-    const maxAvailableHeight = Math.max(260, window.innerHeight - topNavH - bottomH - extraPadding);
-
-    const widthFromHeight = maxAvailableHeight * aspect;
-    const optimalWidth = Math.min(maxAvailableWidth, widthFromHeight);
-
-    let targetZoom = Math.round(((optimalWidth / baseWidth) * 100) * 0.85);
-    targetZoom = Math.round(targetZoom / 5) * 5;
-    targetZoom = Math.max(60, Math.min(200, targetZoom));
-
-    window.applyGameZoom(targetZoom);
-};
-
-function syncZoomUI() {
-    const badge = document.getElementById('currentZoomBadge');
-    if (badge) badge.textContent = currentGameZoom + '%';
-
-    const stepVal = document.getElementById('zoomStepVal');
-    if (stepVal) stepVal.textContent = currentGameZoom + '%';
-
-    const sliderDisplay = document.getElementById('zoomSliderDisplay');
-    if (sliderDisplay) sliderDisplay.textContent = currentGameZoom + '%';
-
-    const rangeInput = document.getElementById('zoomRangeSlider');
-    if (rangeInput && parseInt(rangeInput.value, 10) !== currentGameZoom) {
-        rangeInput.value = currentGameZoom;
-    }
-
-    document.querySelectorAll('.zoom-preset-btn').forEach(btn => {
-        const val = parseInt(btn.getAttribute('data-zoom'), 10);
-        if (val === currentGameZoom) {
-            btn.classList.add('active');
-        } else {
-            btn.classList.remove('active');
-        }
-    });
-}
-
-// 🔍 OYUN İÇİ (MODAL) ZOOM SİSTEMİ (Tüm Masa ve Mini Oyunlar)
-let currentInGameZoom = 100;
-try {
-    const savedInGame = localStorage.getItem('mm_inGameZoom');
-    if (savedInGame) {
-        const val = parseInt(savedInGame, 10);
-        if (!isNaN(val) && val >= 70 && val <= 160) {
-            currentInGameZoom = val;
-        }
-    }
-} catch (e) {}
-
-window.applyInGameZoom = function(zoomPercent, save = true) {
-    if (typeof zoomPercent === 'number' || typeof zoomPercent === 'string') {
-        const num = parseInt(zoomPercent, 10);
-        if (!isNaN(num)) {
-            currentInGameZoom = Math.max(70, Math.min(160, num));
-        }
-    }
-    if (save) {
-        try {
-            localStorage.setItem('mm_inGameZoom', currentInGameZoom);
-        } catch (e) {}
-    }
-
-    const scaleVal = currentInGameZoom / 100;
-
-    // A) DIŞ DİALOG PENCERELERİ (MODAL CONTAINERS) DAİMA 1:1 STANDART KALIR:
-    // Böylece pencere pozisyonu, başlık çubuğu ve sürükleme koordinatları asla kaymaz / zıplamaz!
-    const gameModal = document.getElementById('gameModal');
-    if (gameModal) gameModal.style.zoom = '1';
-
-    const amiralContent = document.getElementById('amiralBattiModalContent');
-    if (amiralContent) amiralContent.style.zoom = '1';
-
-    const xoxContent = document.getElementById('xoxModalContent');
-    if (xoxContent) xoxContent.style.zoom = '1';
-
-    const chessContent = document.getElementById('chessModalContent');
-    if (chessContent) chessContent.style.zoom = '1';
-
-    const bjContainer = document.querySelector('.blackjack-table-container');
-    if (bjContainer) bjContainer.style.zoom = '1';
-
-    const rouletteContainer = document.querySelector('.roulette-table-container');
-    if (rouletteContainer) rouletteContainer.style.zoom = '1';
-
-    // B) ZOOM DEĞERİ YALNIZCA OYUN İÇERİK GÖVDELERİNE (INNER BODY) UYGULANIR:
-    // 1. Ana Oyun Masası Gövdesi (Batak, 101 Okey, Amerikan Bilardo, Tavla, Dost Kazığı)
-    const gameBody = document.getElementById('gameModalBody');
-    if (gameBody) {
-        gameBody.style.zoom = scaleVal;
-    }
-
-    // 2. Canlı Blackjack 21 Çuha Masası
-    const bjBody = document.getElementById('bjModalBody') || document.querySelector('.bj-felt-table');
-    if (bjBody) {
-        bjBody.style.zoom = scaleVal;
-    }
-
-    // 3. VIP Avrupa Ruleti Masası
-    const rouletteBody = document.getElementById('rouletteModalBody') || document.querySelector('.roulette-main-area');
-    if (rouletteBody) {
-        rouletteBody.style.zoom = scaleVal;
-    }
-
-    // 4. Dede'nin Şimşek Slotu
-    const slotBody = document.getElementById('slotModalBody') || document.querySelector('.slot-body');
-    if (slotBody) {
-        slotBody.style.zoom = scaleVal;
-    }
-
-    // 5. XOX Düello Gövdesi
-    const xoxBody = document.getElementById('xoxModalBody');
-    if (xoxBody) {
-        xoxBody.style.zoom = scaleVal;
-    }
-
-    // 6. Amiral Battı Deniz Muharebesi Gövdesi (Radar ve HUD)
-    const amiralBody = document.getElementById('amiralModalBody');
-    if (amiralBody) {
-        amiralBody.style.zoom = scaleVal;
-    }
-
-    // 7. Satranç Gövdesi (Tahta ve Saatler)
-    const chessBody = document.getElementById('chessModalBody');
-    if (chessBody) {
-        chessBody.style.zoom = scaleVal;
-    }
-
-    // Tüm oyun içi rozetleri güncelle
-    document.querySelectorAll('.ig-zoom-badge').forEach(badge => {
-        badge.textContent = currentInGameZoom + '%';
-    });
-};
-
-window.stepInGameZoom = function(delta) {
-    window.applyInGameZoom(currentInGameZoom + delta);
-};
-
-window.resetInGameZoom = function() {
-    window.applyInGameZoom(100);
-};
-
-document.addEventListener('click', (e) => {
-    const dropdown = document.getElementById('placesDropdownMenu');
-    const btn = document.getElementById('placesDropdownBtn');
-    if (dropdown && (dropdown.style.display === 'flex' || dropdown.classList.contains('active'))) {
-        if (!dropdown.contains(e.target) && e.target !== btn && !btn?.contains(e.target)) {
-            dropdown.style.display = 'none';
-            dropdown.classList.remove('active');
-            const arrow = document.getElementById('placesArrow');
-            if (arrow) arrow.style.transform = 'rotate(0deg)';
-        }
-    }
-
-    const zoomDropdown = document.getElementById('zoomDropdownMenu');
-    const zoomBtn = document.getElementById('zoomDropdownBtn');
-    if (zoomDropdown && (zoomDropdown.style.display === 'flex' || zoomDropdown.classList.contains('active'))) {
-        if (!zoomDropdown.contains(e.target) && e.target !== zoomBtn && !zoomBtn?.contains(e.target)) {
-            zoomDropdown.style.display = 'none';
-            zoomDropdown.classList.remove('active');
-            const arrow = document.getElementById('zoomArrow');
-            if (arrow) arrow.style.transform = 'rotate(0deg)';
-        }
-    }
-});
+// 🗺️ MEKANLAR AÇILIR MENÜSÜ & EKRAN / OYUN İÇİ ZOOM KONTROLLERİ
+// (Modüler mimariye taşınmıştır: public/js/core/viewportZoomUI.js)
 
 let swanBoatCountdownInterval = null;
 let swanBoatSecondsLeft = 0;
 
 function updateSwanBoatButtonUI() {
+    window.swanBoatSecondsLeft = swanBoatSecondsLeft;
     const swanBtn = document.getElementById('btnSwanBoatAction');
-    if (!swanBtn) return;
-    swanBtn.style.display = (currentRoom === 'sahil' || currentRoom === 'sahilv2') ? 'flex' : 'none';
-    if (swanBoatSecondsLeft > 0) {
-        let m = Math.floor(swanBoatSecondsLeft / 60);
-        let s = swanBoatSecondsLeft % 60;
-        let timeStr = `${m}:${s < 10 ? '0' : ''}${s}`;
-        if (players[myId] && players[myId].hasSwanBoat) {
-            swanBtn.innerText = `🦢 Kuğudan İn (${timeStr})`;
-            swanBtn.style.background = "linear-gradient(135deg, #ef4444, #dc2626)";
+    if (swanBtn) {
+        const isBeach = (currentRoom === 'sahil' || currentRoom === 'sahilv2');
+        // Kiralanmış kuğu aktifken süre ve İn/Bin kontrolü sol şeritteki birleşik süre panelinde görünür
+        if (isBeach && swanBoatSecondsLeft <= 0) {
+            swanBtn.style.display = 'flex';
+            swanBtn.innerText = "🦢 Kuğu Kirala (20 TL)";
+            swanBtn.style.background = "linear-gradient(135deg, #f43f5e, #be123c)";
         } else {
-            swanBtn.innerText = `🦢 Kuğu'ya Bin (${timeStr})`;
-            swanBtn.style.background = "linear-gradient(135deg, #10b981, #059669)";
+            swanBtn.style.display = 'none';
         }
-    } else {
-        swanBtn.innerText = "🦢 Kuğu Kirala (20 TL)";
-        swanBtn.style.background = "linear-gradient(135deg, #f43f5e, #be123c)";
+    }
+    if (window.HudShell && typeof window.HudShell.syncAll === 'function') {
+        window.HudShell.syncAll();
     }
 }
 
@@ -1210,8 +896,19 @@ socket.on('swanBoatExpired', () => {
 
 // --- 5.4 GECE / GÜNDÜZ MODU ---
 let isNightMode = false;
+function syncNightModeSettingUI() {
+    const chk = document.getElementById('settingNightModeCheckbox');
+    const icon = document.getElementById('settingNightModeIcon');
+    const lbl = document.getElementById('settingNightModeLabel');
+    if (chk) chk.checked = !!isNightMode;
+    if (icon) icon.textContent = isNightMode ? '🌙' : '☀️';
+    if (lbl) lbl.textContent = isNightMode ? 'Şu an: Gece Modu' : 'Şu an: Gündüz Modu';
+}
+window.syncNightModeSettingUI = syncNightModeSettingUI;
+
 function toggleNightMode() {
     isNightMode = !isNightMode;
+    syncNightModeSettingUI();
     if (typeof bgCache !== 'undefined') bgCache.invalidate();
     const toast = document.getElementById('reactionToast');
     if (toast) {
@@ -1349,6 +1046,11 @@ socket.on('startGame', (gameType) => {
         const gameModal = document.getElementById('gameModal');
         if (gameModal) gameModal.style.display = 'none';
         if (typeof openAmiralBattiModal === 'function') openAmiralBattiModal();
+        return;
+    }
+    if (gameType === 'chess') {
+        const gameModal = document.getElementById('gameModal');
+        if (gameModal) gameModal.style.display = 'none';
         return;
     }
 
@@ -1504,6 +1206,9 @@ function minimizeCurrentGame() {
     if (!openGame) return;
 
     window.activeMinimizedGame = openGame;
+    if (window.Okey101_3D && window.Okey101_3D.isActive()) {
+        window.Okey101_3D.hide();
+    }
     const modalEl = document.getElementById(openGame.id);
     if (modalEl) modalEl.style.display = 'none';
 
@@ -1526,6 +1231,10 @@ function restoreMinimizedGame() {
         const modalEl = document.getElementById(window.activeMinimizedGame.id);
         if (modalEl) {
             modalEl.style.display = window.activeMinimizedGame.type || 'flex';
+        }
+        const okeyArea = document.getElementById('okey101Area');
+        if (window.Okey101_3D && window.Okey101_3D.isPreferred3D() && okeyArea && okeyArea.style.display !== 'none') {
+            window.Okey101_3D.enable3D();
         }
         window.activeMinimizedGame = null;
     } else {
@@ -1591,7 +1300,7 @@ function closeTopmostGeneralModal() {
     if (isVisible('furnitureMarketModal')) { if (typeof closeFurnitureMarketModal === 'function') closeFurnitureMarketModal(); return true; }
     if (isVisible('housingPortalModal')) { if (typeof closeHousingPortalModal === 'function') closeHousingPortalModal(); return true; }
     if (isVisible('tableSelectModal')) { if (typeof closeTableSelectModal === 'function') closeTableSelectModal(); return true; }
-    if (isVisible('leaderboardModal')) { if (typeof closeLeaderboardModal === 'function') closeLeaderboardModal(); return true; }
+    if (isVisible('leaderboardModal')) { if (typeof closeLeaderboard === 'function') closeLeaderboard(); return true; }
     if (isVisible('petShopModal')) { if (typeof closePetShopModal === 'function') closePetShopModal(); return true; }
     if (isVisible('petNurseryModal')) { if (typeof closePetNurseryModal === 'function') closePetNurseryModal(); return true; }
     if (isVisible('petPolaroidModal')) { if (typeof closePetPolaroidModal === 'function') closePetPolaroidModal(); return true; }
@@ -1600,7 +1309,8 @@ function closeTopmostGeneralModal() {
     if (isVisible('petBreedingModal')) { if (typeof closePetBreedingModal === 'function') closePetBreedingModal(); return true; }
     if (isVisible('petDerbyModal')) { if (typeof closePetDerbyModal === 'function') closePetDerbyModal(); return true; }
     if (isVisible('petGardenModal')) { if (typeof closePetGardenModal === 'function') closePetGardenModal(); return true; }
-    if (isVisible('adminPanelModal')) { if (typeof closeAdminPanelModal === 'function') closeAdminPanelModal(); return true; }
+    if (isVisible('adminPanelModal')) { if (typeof closeAdminPanel === 'function') closeAdminPanel(); return true; }
+    if (isVisible('claimGuestModal')) { if (typeof closeClaimGuestModal === 'function') closeClaimGuestModal(); return true; }
     if (isVisible('changePasswordModal')) { if (typeof closeChangePasswordModal === 'function') closeChangePasswordModal(); return true; }
     if (isVisible('settingsModal')) { if (typeof closeSettingsModal === 'function') closeSettingsModal(); return true; }
     if (isVisible('mysteryBoxRewardModal')) { if (typeof closeMysteryBoxRewardModal === 'function') closeMysteryBoxRewardModal(); return true; }
@@ -1616,6 +1326,17 @@ function closeTopmostGeneralModal() {
     if (isVisible('okey101YazbozModal')) { if (typeof closeYazbozModal === 'function') closeYazbozModal(); return true; }
     if (isVisible('vipClubEntryModal')) { if (typeof closeVipClubEntryModal === 'function') closeVipClubEntryModal(); return true; }
     if (isVisible('tekinsizTekinModal')) { if (typeof closeTekinsizTekinModal === 'function') closeTekinsizTekinModal(); return true; }
+
+    // Diğer pencereler: kimliği "xyzModal", kapatma işlevi "closeXyzModal" olanlar
+    const others = ['animalCostumeBoutiqueModal', 'avmDirectoryModal', 'avmElevatorModal', 'badgeLevelSystemModal',
+        'barberStudioModal', 'billboardAdModal', 'botanicMarketModal', 'botanicSupplierModal', 'dressingRoomModal',
+        'editMottoModal', 'grantMicModal', 'horseRentalModal', 'isgSafetyShopModal', 'kulturBillboardModal',
+        'kulturBufeModal', 'kulturGiseModal', 'moodPickerModal', 'stageInviteModal', 'stageQueueModal',
+        'tavlaOrientationModal', 'updatesModal'];
+    for (const id of others) {
+        const closeFn = window['close' + id.charAt(0).toUpperCase() + id.slice(1)];
+        if (typeof closeFn === 'function' && isVisible(id)) { closeFn(); return true; }
+    }
 
     return false;
 }
@@ -1763,6 +1484,16 @@ function showGameNotificationText(msg, durationMs = 5000) {
     }, durationMs);
 }
 window.showGameNotificationText = showGameNotificationText;
+
+// Birçok modül (gardırop, botanik, pet shop, nargile, yol tabelaları...) bu adları çağırıyor.
+// Metin HTML olarak basılmasın diye kaçışlanır.
+function showGameNotification(msg) {
+    const holder = document.createElement('div');
+    holder.textContent = String(msg == null ? '' : msg);
+    showGameNotificationText(holder.innerHTML, 3500);
+}
+window.showGameNotification = showGameNotification;
+window.showNotification = showGameNotification;
 
 function openJammerBlockedModal(expiresAt) {
     window.myJammerExpiresAt = expiresAt;
@@ -2005,7 +1736,9 @@ function isAnyModalOpen() {
         'itemInventoryModal', 'playerInteractionModal', 'playerProfileModalBox',
         'petShopModal', 'optikaModal', 'furnitureMarketModal', 'botanicMarketModal',
         'kulturGiseModal', 'kulturBufeModal', 'kulturBillboardModal', 'barberShopModal',
-        'housingPortalModal', 'realEstateModal', 'inGameAlertModal'
+        'housingPortalModal', 'realEstateModal', 'inGameAlertModal',
+        'changePasswordModal', 'claimGuestModal', 'avmDirectoryModal', 'avmElevatorModal',
+        'adminPanelModal', 'updatesModal', 'dailyRewardModal'
     ];
     for (let i = 0; i < modalIds.length; i++) {
         const el = document.getElementById(modalIds[i]);
@@ -2031,6 +1764,11 @@ function handleCanvasTapOrClick(clickX, clickY) {
     let camY = (currentRoom === 'sanalika_cadde' && window.sanalikaCamera) ? window.sanalikaCamera.y : 0;
     let worldX = clickX + camX;
     let worldY = clickY + camY;
+    const roomZoom = getRoomCameraZoom(currentRoom);
+    if (roomZoom) {
+        worldX = (clickX - roomZoom.tx) / roomZoom.k;
+        worldY = (clickY - roomZoom.ty) / roomZoom.k;
+    }
 
     // 1. ÖNCELİK: Başka bir oyuncunun üzerine tıklama kontrolü (Sosyal Etkileşim Menüsü)
     let clickedOtherPlayer = null;
@@ -2144,8 +1882,9 @@ function handleCanvasTapOrClick(clickX, clickY) {
             targetX = Math.max(30, Math.min(1570, worldX));
             targetY = Math.max(45, Math.min(925, worldY));
         } else {
-            targetX = Math.max(16, Math.min(canvas.width - 16, clickX));
-            targetY = Math.max(38, Math.min(canvas.height - 20, clickY));
+            // Yakınlaştırmasız odalarda worldX === clickX (davranış aynı); yakınlaştırılmış odalarda dünya noktası
+            targetX = Math.max(16, Math.min(canvas.width - 16, worldX));
+            targetY = Math.max(38, Math.min(canvas.height - 20, worldY));
         }
 
         targetWalkPos = { x: targetX, y: targetY };
@@ -2633,6 +2372,12 @@ function gameLoop(timestamp) {
         ctx.save();
         ctx.translate(-Math.round(sanalikaCamera.x), -Math.round(sanalikaCamera.y));
     }
+    const activeRoomZoom = getRoomCameraZoom(currentRoom);
+    if (activeRoomZoom) {
+        ctx.save();
+        ctx.translate(activeRoomZoom.tx, activeRoomZoom.ty);
+        ctx.scale(activeRoomZoom.k, activeRoomZoom.k);
+    }
 
     // 1. Ortamı Çiz
     if (currentRoom === "kafe") {
@@ -2642,11 +2387,11 @@ function gameLoop(timestamp) {
             drawCafeEnvironment();
         }
     } else if (currentRoom === "sahil") {
-        drawBeachEnvironment();
+        if (typeof drawBeachEnvironment === 'function') drawBeachEnvironment();
     } else if (currentRoom === "nargile_cafe") {
-        drawNargileCafeEnvironment();
+        if (typeof drawNargileCafeEnvironment === 'function') drawNargileCafeEnvironment();
     } else if (currentRoom === "market") {
-        drawMarketEnvironment();
+        if (typeof drawMarketEnvironment === 'function') drawMarketEnvironment();
     } else if (currentRoom === "ganyan") {
         if (typeof drawGanyanEnvironment === 'function') drawGanyanEnvironment();
     } else if (currentRoom === "cadde") {
@@ -2663,6 +2408,8 @@ function gameLoop(timestamp) {
         if (typeof drawStarCaddesiEnvironment === 'function') drawStarCaddesiEnvironment();
     } else if (currentRoom === "meydanv2") {
         if (typeof drawMeydanV2Environment === 'function') drawMeydanV2Environment();
+    } else if (currentRoom === "meydan_neon") {
+        if (typeof drawMeydanNeonEnvironment === 'function') drawMeydanNeonEnvironment();
     } else if (currentRoom === "sahilv2") {
         if (typeof drawSahilV2Environment === 'function') drawSahilV2Environment();
     } else if (currentRoom === "sahil_yolu") {
@@ -2966,6 +2713,9 @@ function gameLoop(timestamp) {
                     p.vx = 0;
                     p.vy = 0;
                     changeRoom(targetRoom);
+                    // Erken çıkışta açık kamera dönüşümlerini kapat (ctx durum yığını sızmasın)
+                    if (activeRoomZoom) ctx.restore();
+                    if (isCamActive) ctx.restore();
                     return;
                 }
             }
@@ -3084,19 +2834,26 @@ function gameLoop(timestamp) {
         Karakter2Renderer.updateAndDrawGroundCracks(ctx);
     }
 
-    // Companion Pet'lerin (ve İzbandut Korumaların) Konum ve Animasyonlarını Güncelle
+    // Companion Pet'lerin (ve İzbandut Korumaların) Konum ve Animasyonlarını Güncelle (kare başına 1 kez)
     if (typeof updateCompanionPets === 'function') {
         updateCompanionPets(dt);
+        window._companionPetsUpdatedThisFrame = true;
     }
 
     // Bahçeli evde, Optik mağazasında veya AVM katlarında oyuncular Y-Sorting derinlik kuyruğuyla çizilir
     let isGardenHouseActive = (typeof isCurrentlyInGardenHouse === 'function' && isCurrentlyInGardenHouse());
     let isOptikActive = (typeof isCurrentlyInOptik === 'function' && isCurrentlyInOptik());
     let isAvmActive = (currentRoom === 'avm_kat1' || currentRoom === 'avm_kat2');
+    let isAvmIsoShopActive = !!(currentRoom && currentRoom.startsWith('avm_magaza_') && typeof isAvmIsoShop === 'function' && isAvmIsoShop(currentRoom));
+    let isMeydanNeonActive = (currentRoom === 'meydan_neon');
     if (isOptikActive && typeof drawOptikaForegroundAndPlayers === 'function') {
         drawOptikaForegroundAndPlayers(ctx, now, _playerSortPool);
     } else if (isAvmActive && typeof drawAvmMallForegroundAndPlayers === 'function') {
         drawAvmMallForegroundAndPlayers(ctx, now, _playerSortPool, currentRoom);
+    } else if (isAvmIsoShopActive && typeof drawAvmShopForegroundAndPlayers === 'function') {
+        drawAvmShopForegroundAndPlayers(ctx, now, _playerSortPool, currentRoom);
+    } else if (isMeydanNeonActive && typeof drawMeydanNeonForegroundAndPlayers === 'function') {
+        drawMeydanNeonForegroundAndPlayers(ctx, now, _playerSortPool);
     } else if (!isGardenHouseActive) {
         // Standart Odalarda (Cadde, VIP Club, Meydan, Botanik vb.) Oyuncu ve Petleri Birleşik Derinlik (Y) Sırasıyla Çiz
         let entIdx = 0;
@@ -3188,6 +2945,9 @@ function gameLoop(timestamp) {
     }
 
     // Kamera koordinat matrisini geri yükle
+    if (activeRoomZoom) {
+        ctx.restore();
+    }
     if (isCamActive) {
         ctx.restore();
     }
@@ -3244,7 +3004,8 @@ function showInGameAlert(message, title = 'Bildirim', icon = '⚠️', btnText =
     if (iconEl) iconEl.innerText = icon || '⚠️';
     if (titleEl) titleEl.innerText = title || 'Bildirim';
     if (msgEl) {
-        msgEl.innerHTML = String(message || '').replace(/\n/g, '<br>');
+        const escFn = (typeof window.escapeHtml === 'function') ? window.escapeHtml : (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        msgEl.innerHTML = escFn(message).replace(/\n/g, '<br>');
     }
     if (btnEl) btnEl.innerText = btnText || 'Tamam';
 
@@ -3325,6 +3086,20 @@ window.alert = function (msg) {
         }
     });
 
+    s.on('roomChangeRejected', (data) => {
+        if (!data) return;
+        const rollbackRoom = data.currentRoom || data.room;
+        if (rollbackRoom && rollbackRoom !== currentRoom && typeof changeRoom === 'function') {
+            changeRoom(rollbackRoom, null, true);
+        }
+        const msg = data.message || data.reason || 'Bu mekana şu anda giriş yapamazsınız.';
+        if (typeof showInGameAlert === 'function') {
+            showInGameAlert(msg, 'Giriş Engellendi', '🔒');
+        } else if (typeof showFloatingToast === 'function') {
+            showFloatingToast(msg);
+        }
+    });
+
     s.on('toastNotification', (data) => {
         if (!data) return;
         const msg = typeof data === 'string' ? data : (data.message || data.text || data.title || '');
@@ -3339,16 +3114,21 @@ window.alert = function (msg) {
 // --- 📱 MOBİL VIRTUAL KEYBOARD, BATARYA VE UYKU MODU OPTİMİZASYONU ---
 if (typeof window !== 'undefined' && window.visualViewport) {
     window.visualViewport.addEventListener('resize', () => {
-        const keyboardHeight = window.innerHeight - window.visualViewport.height;
         const bottomBar = document.getElementById('gameBottomControlBar');
-        if (bottomBar) {
-            if (keyboardHeight > 140) {
-                bottomBar.style.transform = `translateY(-${keyboardHeight - 6}px)`;
-                bottomBar.style.zIndex = '15000';
-            } else {
-                bottomBar.style.transform = '';
-                bottomBar.style.zIndex = '';
-            }
+        if (!bottomBar) return;
+        const vv = window.visualViewport;
+        const isPinchZoomed = typeof vv.scale === 'number' && vv.scale > 1.02;
+        const isCoarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        const activeEl = document.activeElement;
+        const isBottomChatFocused = !!(activeEl && activeEl.id === 'bottomChatInput');
+        const keyboardHeight = window.innerHeight - vv.height;
+
+        if (!isPinchZoomed && isCoarsePointer && isBottomChatFocused && keyboardHeight > 140) {
+            bottomBar.style.transform = `translateY(-${keyboardHeight - 6}px)`;
+            bottomBar.style.zIndex = '15000';
+        } else {
+            bottomBar.style.transform = '';
+            bottomBar.style.zIndex = '';
         }
     });
 }

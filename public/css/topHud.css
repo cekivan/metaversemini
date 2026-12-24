@@ -1,0 +1,2273 @@
+/* ==========================================================================
+   MINI METAVERSE — BİRLEŞİK OYUN ÇERÇEVESİ (FLOATING TRANSPARENT LEFT HUD)
+   Sabit 40px üst bar + tam genişlik harita + sol üstte yüzen profil portresi
+   + açılır-kapanır arkasız transparan sol butonlar + bütünleşik alt dock.
+   ========================================================================== */
+
+body {
+    background:
+        radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.08), transparent 52%),
+        radial-gradient(circle at 82% 100%, rgba(16, 185, 129, 0.06), transparent 48%),
+        #0b1120 !important;
+    min-height: 100vh;
+    padding: 12px 12px 20px 12px !important;
+    justify-content: flex-start;
+}
+
+/* ==========================================================================
+   1. ANA KONSOL KABUĞU (#mmGameShell)
+   Yan sütun olmadığı için üst bar, harita ve alt dock birebir aynı genişlikte.
+   ========================================================================== */
+#mmGameShell.mm-game-shell {
+    position: relative;
+    margin: clamp(18px, calc((100vh - 720px) * 0.52), 116px) auto 20px auto;
+    width: fit-content;
+    max-width: calc(100vw - 24px);
+    display: flex;
+    flex-direction: column;
+    border-radius: 16px;
+    background: #0d1322;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.66),
+        0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    z-index: 100;
+}
+
+/* ==========================================================================
+   2. SABİT 40px ÜST BAR (.mm-topbar)
+   ========================================================================== */
+#mmGameShell .top-nav.hud-v2.mm-topbar {
+    position: relative;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 40px;
+    padding: 5px 10px;
+    border-radius: 15px 15px 0 0;
+    background: linear-gradient(180deg, rgba(13, 19, 34, 0.96) 0%, rgba(13, 19, 34, 0.86) 100%);
+    border: none;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    box-shadow: 0 8px 18px -6px rgba(4, 7, 15, 0.68);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    z-index: 1100;
+    contain: none;
+    will-change: auto;
+}
+
+@media (min-width: 1024px) {
+    #mmGameShell .top-nav.hud-v2.mm-topbar {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+}
+
+.hud-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+}
+
+.hud-divider {
+    width: 1px;
+    height: 18px;
+    background: rgba(148, 163, 184, 0.18);
+    flex-shrink: 0;
+    margin: 0 2px;
+}
+
+.mm-svg-icon {
+    width: 14px;
+    height: 14px;
+    display: block;
+    flex-shrink: 0;
+}
+
+/* Oda & Kişi Sayısı Pill'i */
+#mmGameShell .mm-room-pill {
+    height: 29px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(30, 41, 59, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: none;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+#mmGameShell .mm-room-pill:hover {
+    background: rgba(51, 65, 85, 0.82);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #ffffff;
+    transform: none;
+}
+
+.mm-pin-icon {
+    color: #38bdf8;
+}
+
+.mm-room-sep {
+    color: #64748b;
+    font-weight: 700;
+}
+
+.mm-room-count {
+    color: #cbd5e1;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+}
+
+/* Ekonomi Rozetleri */
+#mmGameShell .money-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 29px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(30, 41, 59, 0.65);
+    border: 1px solid rgba(250, 204, 21, 0.24);
+    color: #fef08a;
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: none;
+}
+
+#mmGameShell .diamond-badge.luxury-diamond-badge {
+    height: 29px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(30, 41, 59, 0.65);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    gap: 5px;
+    flex-shrink: 0;
+    box-shadow: none;
+}
+
+#mmGameShell .diamond-val-text {
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Sağ Üst Sakin Monokrom Araç Butonları */
+#mmGameShell .mm-topbar .nav-btn {
+    position: relative;
+    height: 29px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    background: rgba(30, 41, 59, 0.58);
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    outline: none;
+    box-shadow: none;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+#mmGameShell .mm-topbar .nav-btn:hover {
+    background: rgba(51, 65, 85, 0.82);
+    border-color: rgba(148, 163, 184, 0.34);
+    color: #ffffff;
+    transform: none;
+}
+
+#mmGameShell .mm-topbar .hud-icon-btn {
+    width: 29px;
+    padding: 0;
+    font-size: 13.5px;
+}
+
+#mmGameShell #globalVoiceNavBtn {
+    width: 29px;
+    padding: 0;
+}
+
+#mmGameShell #globalVoiceText {
+    display: none;
+}
+
+#mmGameShell #chatToggleBtn.btn-chat {
+    width: 29px;
+    padding: 0;
+    color: #94a3b8;
+}
+
+#mmGameShell #chatToggleBtn.btn-chat.is-chat-open {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.42);
+    color: #fcd34d;
+}
+
+#mmGameShell .zoom-dropdown-btn {
+    padding: 0 8px;
+    color: #e2e8f0;
+    font-variant-numeric: tabular-nums;
+}
+
+#mmGameShell #adminPanelNavBtn {
+    display: none;
+    padding: 0 11px;
+    background: linear-gradient(180deg, rgba(225, 29, 72, 0.92), rgba(190, 18, 60, 0.94));
+    border: 1px solid rgba(251, 113, 133, 0.42);
+    color: #ffffff;
+    font-weight: 800;
+}
+
+#mmGameShell #adminPanelNavBtn:hover {
+    filter: brightness(1.08);
+    border-color: rgba(253, 164, 175, 0.7);
+}
+
+.hud-arrow {
+    font-size: 8.5px;
+    color: #94a3b8;
+    transition: transform 0.18s ease;
+}
+
+/* ==========================================================================
+   3. OYUN SAHNESİ + ŞEFFAF YÜZEN SOL HUD OVERLAY
+   ========================================================================== */
+.mm-canvas-stage {
+    position: relative;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #090e1a;
+    overflow: visible;
+}
+
+/* Üst ve alt bar kesişimini yumuşatan ince iç vinyet */
+.mm-canvas-stage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 15;
+    box-shadow:
+        inset 0 10px 18px -10px rgba(6, 10, 20, 0.78),
+        inset 0 -10px 18px -10px rgba(6, 10, 20, 0.78);
+}
+
+#mmGameShell #gameCanvas,
+#mmGameShell #gameCanvas.wide-screen {
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    display: block;
+    max-width: calc(100vw - 24px) !important;
+    max-height: none !important;
+}
+
+/* Kısa masaüstü/laptop pencerelerinde 16:10 oranını koruyarak sığdır */
+@media (min-width: 769px) and (max-height: 650px), (min-width: 769px) and (max-width: 860px) {
+    #mmGameShell #gameCanvas,
+    #mmGameShell #gameCanvas.wide-screen {
+        max-width: min(calc(100vw - 24px), calc((100dvh - 108px) * 1.6)) !important;
+        max-height: none !important;
+        height: auto !important;
+    }
+}
+
+/* --- ARKA PLANSIZ, TAMAMEN ŞEFFAF YÜZEN SOL HUD (#mmLeftRail) --- */
+.mm-left-rail {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    bottom: 10px;
+    width: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    pointer-events: none;
+    z-index: 1050;
+}
+
+.mm-rail-top {
+    width: 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+}
+
+.mm-rail-bottom {
+    width: auto;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 5px;
+    pointer-events: none;
+}
+
+.mm-rail-slot {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    pointer-events: none;
+}
+
+/* --- SOL ÜST YÜZEN CANLI PROFİL PORTRESİ + XP HALKASI --- */
+.mm-avatar-btn {
+    pointer-events: auto;
+    position: relative;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(10, 15, 28, 0.55);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    outline: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.52);
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mm-avatar-btn:hover {
+    transform: scale(1.06);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(52, 211, 153, 0.4);
+}
+
+.mm-xp-ring {
+    width: 46px;
+    height: 46px;
+    transform: rotate(-90deg);
+    display: block;
+}
+
+.mm-xp-ring-bg {
+    fill: rgba(15, 23, 42, 0.78);
+    stroke: rgba(255, 255, 255, 0.22);
+    stroke-width: 3.2;
+}
+
+.mm-xp-ring-fill {
+    fill: none;
+    stroke: #34d399;
+    stroke-width: 3.2;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mm-avatar-canvas {
+    position: absolute;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    pointer-events: none;
+    display: block;
+}
+
+.mm-level-pill {
+    position: absolute;
+    bottom: -3px;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 20px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid rgba(52, 211, 153, 0.65);
+    color: #6ee7b7;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1.15;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+    pointer-events: none;
+}
+
+/* --- AÇ / KAPA MİNİ ÇEKMECE DÜĞMESİ --- */
+.mm-rail-toggle-btn {
+    pointer-events: auto;
+    position: relative;
+    width: 28px;
+    height: 17px;
+    margin-top: 2px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #cbd5e1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+/* Menü kapalıyken içeride bekleyen ödül / arkadaş isteği varsa minik uyarı noktası */
+#mmLeftRail.is-collapsed .mm-rail-toggle-btn.has-alert::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fbbf24;
+    border: 1.5px solid #0f172a;
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.95);
+}
+
+.mm-rail-toggle-btn:hover {
+    background: rgba(30, 41, 59, 0.82);
+    border-color: rgba(255, 255, 255, 0.38);
+    color: #ffffff;
+}
+
+.mm-toggle-chevron {
+    width: 12px;
+    height: 12px;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#mmLeftRail.is-collapsed .mm-toggle-chevron {
+    transform: rotate(180deg);
+}
+
+/* --- AÇILIR-KAPANIR ŞEFFAF BUTON ÇEKMECESİ (#mmRailDrawer) --- */
+.mm-rail-drawer {
+    width: 100%;
+    padding-top: 2px;
+    pointer-events: none;
+    opacity: 1;
+    transform: translateY(0);
+    max-height: 260px;
+    transition:
+        opacity 0.2s ease,
+        transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        max-height 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#mmLeftRail.is-collapsed .mm-rail-drawer {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.92);
+    max-height: 0;
+    overflow: hidden;
+    visibility: hidden;
+}
+
+#mmLeftRail.is-collapsed .mm-rail-drawer * {
+    pointer-events: none !important;
+}
+
+.mm-rail-nav {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+}
+
+/* Her bir yüzen buton: arkasız şeffaf cam kapsül (hem açık hem koyu haritada net) */
+.mm-rail-btn {
+    pointer-events: auto;
+    position: relative;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 11px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(15, 23, 42, 0.54);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #e2e8f0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    outline: none;
+    box-shadow: 0 5px 14px rgba(0, 0, 0, 0.42);
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.mm-rail-btn:hover,
+.mm-rail-btn:focus-visible {
+    background: rgba(15, 23, 42, 0.84);
+    border-color: rgba(255, 255, 255, 0.42);
+    color: #ffffff;
+    transform: translateX(2px);
+}
+
+.mm-rail-svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+
+/* Sosyal canlı nokta + çevrimiçi sayısı + arkadaşlık isteği */
+.mm-rail-live-dot {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 6px rgba(34, 197, 94, 0.9);
+    border: 1.5px solid #0f172a;
+}
+
+.mm-rail-count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(52, 211, 153, 0.6);
+    color: #a7f3d0;
+    font-size: 9.5px;
+    font-weight: 800;
+    line-height: 14px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+#mmLeftRail #friendRequestsBadge {
+    display: none;
+    position: absolute;
+    bottom: -4px;
+    right: -4px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #ef4444;
+    border: 1.5px solid #0f172a;
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 800;
+    line-height: 13px;
+    text-align: center;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.75);
+}
+
+/* Günlük Ödül Sakin İkonu */
+.mm-daily-btn {
+    height: 36px;
+}
+
+.mm-daily-dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fbbf24;
+    border: 1.5px solid #0f172a;
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.95);
+}
+
+/* --- SOL ALT YÜZEN AKTİF SÜRELER (#mmBuffTray — Tek yatay satır: düşük zoom'da üst menüyle asla çakışmaz) --- */
+.mm-buff-tray {
+    width: auto;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 5px;
+    pointer-events: none;
+}
+
+.mm-buff-slot {
+    width: auto;
+}
+
+/* Yatay dizilen süre rozetlerinin tooltip'i yukarı açılır (yanındaki rozeti kapatmaz) */
+.mm-buff-slot > .mm-rail-tooltip {
+    left: 0;
+    top: auto;
+    bottom: calc(100% + 8px);
+    transform: translateY(4px);
+}
+
+.mm-buff-slot:hover > .mm-rail-tooltip {
+    transform: translateY(0);
+}
+
+.mm-buff-slot.mm-slot-hidden {
+    display: none;
+}
+
+.mm-buff-slot:has(.mm-buff-pill[style*="display: none"]) {
+    display: none;
+}
+
+#mmBuffTray .mm-buff-pill {
+    pointer-events: auto;
+    position: relative;
+    overflow: hidden;
+    width: 46px;
+    min-height: 34px;
+    padding: 3px 2px 5px 2px;
+    border-radius: 9px;
+    background: rgba(15, 23, 42, 0.64) !important;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    color: #f1f5f9 !important;
+    box-shadow: 0 5px 14px rgba(0, 0, 0, 0.45) !important;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+}
+
+#mmBuffTray .mm-buff-pill:hover {
+    background: rgba(15, 23, 42, 0.88) !important;
+    border-color: rgba(255, 255, 255, 0.42) !important;
+    transform: translateY(-2px);
+}
+
+#mmBuffTray .mm-buff-pill.is-dismounted {
+    opacity: 0.6;
+    border-style: dashed !important;
+}
+
+.mm-buff-icon {
+    font-size: 13px;
+    line-height: 1;
+}
+
+.mm-buff-time {
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
+    color: #f1f5f9;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.2px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+#mmBuffTray #btnHorseMountToggle {
+    display: none !important;
+}
+
+.mm-buff-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 0 2px 2px 0;
+    transition: width 0.5s linear;
+}
+
+.mm-bar-amber  { background: #f59e0b; }
+.mm-bar-gold   { background: #facc15; }
+.mm-bar-cyan   { background: #22d3ee; }
+.mm-bar-purple { background: #c084fc; }
+.mm-bar-rose   { background: #fb7185; }
+
+/* --- SAĞA AÇILAN ŞIK HOVER TOOLTIP'LERİ --- */
+.mm-rail-tooltip {
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    padding: 6px 10px;
+    border-radius: 9px;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    color: #f1f5f9;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.58);
+    z-index: 12000;
+    transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+}
+
+.mm-rail-slot:hover > .mm-rail-tooltip {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(-50%) translateX(0);
+}
+
+.mm-rail-dropdown-wrapper:has(.hud-dropdown-menu.active) > .mm-rail-tooltip {
+    opacity: 0 !important;
+    visibility: hidden !important;
+}
+
+.mm-tip-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.mm-tip-accent {
+    color: #34d399;
+    font-weight: 700;
+    margin-left: 3px;
+}
+
+.mm-tip-sub {
+    font-size: 10.5px;
+    color: #94a3b8;
+    margin-top: 2px;
+}
+
+/* ==========================================================================
+   4. AÇILIR MENÜLER (MEKANLAR, SOSYAL, ZOOM)
+   ========================================================================== */
+.hud-dropdown-wrapper {
+    position: relative;
+    display: inline-flex;
+}
+
+.hud-dropdown-menu {
+    pointer-events: auto;
+    display: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    min-width: 242px;
+    background: rgba(12, 18, 34, 0.97);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    z-index: 10050;
+    flex-direction: column;
+    gap: 4px;
+    animation: popIn 0.15s ease-out;
+}
+
+.mm-rail-dropdown-menu {
+    top: 0;
+    left: calc(100% + 10px);
+}
+
+#mmGameShell .zoom-dropdown-menu {
+    right: 0;
+    left: auto;
+    top: calc(100% + 8px);
+    z-index: 10060;
+}
+
+.hud-menu-header {
+    padding: 4px 10px 6px 10px;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: #64748b;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 2px;
+}
+
+.hud-menu-item {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: rgba(30, 41, 59, 0.48);
+    color: #e2e8f0;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.14s ease, color 0.15s ease;
+}
+
+.hud-menu-item:hover {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: #ffffff;
+    transform: translateX(2px);
+}
+
+.hud-menu-tag {
+    margin-left: auto;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #cbd5e1;
+}
+
+.hud-place-neon   { border-left: 3px solid #22d3ee; }
+.hud-place-avm    { border-left: 3px solid #ec4899; }
+.hud-place-star   { border-left: 3px solid #facc15; }
+.hud-place-sahil2 { border-left: 3px solid #06b6d4; }
+.hud-place-kordon { border-left: 3px solid #38bdf8; }
+
+.hud-place-neon .hud-menu-tag   { background: rgba(34, 211, 238, 0.24); border-color: rgba(34, 211, 238, 0.6); color: #cffafe; }
+.hud-place-avm .hud-menu-tag    { background: rgba(236, 72, 153, 0.22); border-color: rgba(236, 72, 153, 0.5); color: #fbcfe8; }
+.hud-place-star .hud-menu-tag   { background: rgba(245, 158, 11, 0.22); border-color: rgba(250, 204, 21, 0.5); color: #fef08a; }
+.hud-place-sahil2 .hud-menu-tag { background: rgba(6, 182, 212, 0.22); border-color: rgba(6, 182, 212, 0.5); color: #a5f3fc; }
+.hud-place-kordon .hud-menu-tag { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.5); color: #bae6fd; }
+
+/* ==========================================================================
+   5. BÜTÜNLEŞİK ALT DOCK ("Reklam Ver" butonu YOK)
+   ========================================================================== */
+#mmGameShell #gameBottomControlBar.mm-bottom-dock {
+    position: relative;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    min-height: 46px;
+    padding: 6px 10px !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    background: linear-gradient(0deg, rgba(11, 17, 30, 0.96) 0%, rgba(11, 17, 30, 0.86) 100%);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 -8px 18px -6px rgba(4, 7, 15, 0.68);
+    border-radius: 0 0 15px 15px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-sizing: border-box;
+    z-index: 1040;
+}
+
+.mm-dock-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.mm-dock-chat {
+    flex: 1 1 380px;
+    max-width: 520px;
+    min-width: 180px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+}
+
+.mm-dock-chat-inner {
+    display: flex;
+    width: 100%;
+    gap: 6px;
+    align-items: center;
+}
+
+/* Paket A: Tek Birleşik Alt Sohbet — Kanal Seçici + Hızlı Emoji Popover */
+.mm-dock-channel-btn {
+    height: 35px;
+    padding: 0 9px;
+    border-radius: 10px;
+    border: 1px solid rgba(45, 212, 191, 0.38);
+    background: linear-gradient(135deg, rgba(13, 148, 136, 0.28), rgba(16, 185, 129, 0.22));
+    color: #5eead4;
+    font-size: 11.5px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+}
+
+.mm-dock-channel-btn:hover {
+    filter: brightness(1.12);
+}
+
+.mm-dock-channel-btn.is-global {
+    border-color: rgba(245, 158, 11, 0.5);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(217, 119, 6, 0.24));
+    color: #fde68a;
+}
+
+.mm-dock-emoji-wrap {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.mm-dock-emoji-btn {
+    width: 35px;
+    height: 35px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(30, 41, 59, 0.78);
+    color: #f8fafc;
+    font-size: 16px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.mm-dock-emoji-btn:hover {
+    background: rgba(51, 65, 85, 0.92);
+    border-color: rgba(250, 204, 21, 0.45);
+    transform: translateY(-1px);
+}
+
+.mm-dock-emoji-popover {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    border-radius: 12px;
+    background: rgba(12, 18, 34, 0.96);
+    border: 1px solid rgba(148, 163, 184, 0.26);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(12px);
+    z-index: 20050;
+    animation: popIn 0.14s ease-out;
+}
+
+.mm-dock-emoji-popover button {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: rgba(30, 41, 59, 0.65);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.mm-dock-emoji-popover button:hover {
+    transform: scale(1.16);
+    background: rgba(56, 189, 248, 0.22);
+    border-color: rgba(56, 189, 248, 0.45);
+}
+
+/* Üst Bardaki 💬 Okunmamış Sayacı */
+.mm-chat-unread-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #ef4444;
+    border: 1.5px solid #0d1322;
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 900;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(239, 68, 68, 0.55);
+}
+
+/* Sohbet Paneli Kapalıyken Sol Altta Süzülen Şeffaf Canlı Akış (Harita tıklamalarını engellemez) */
+.mm-mini-chat-feed {
+    position: absolute;
+    left: 72px;
+    bottom: 12px;
+    z-index: 1020;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    max-width: min(360px, calc(100% - 92px));
+    pointer-events: none;
+}
+
+.mm-mini-chat-line {
+    background: rgba(10, 16, 30, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-left: 3px solid #14b8a6;
+    color: #f1f5f9;
+    font-size: 11.5px;
+    line-height: 1.3;
+    padding: 4px 9px;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    max-width: 100%;
+    word-break: break-word;
+    animation: popIn 0.18s ease-out;
+    transition: opacity 0.65s ease, transform 0.65s ease;
+}
+
+.mm-mini-chat-line.is-global {
+    border-left-color: #f59e0b;
+    background: rgba(24, 18, 10, 0.76);
+}
+
+.mm-mini-chat-line.is-whisper {
+    border-left-color: #ec4899;
+    background: rgba(34, 12, 28, 0.78);
+}
+
+.mm-mini-chat-line b {
+    color: #5eead4;
+}
+
+.mm-mini-chat-line.is-global b {
+    color: #fde047;
+}
+
+.mm-mini-chat-line.is-whisper b {
+    color: #f472b6;
+}
+
+.mm-mini-chat-tag {
+    margin-right: 4px;
+    font-size: 10.5px;
+}
+
+.mm-mini-chat-line.fading {
+    opacity: 0;
+    transform: translateY(-4px);
+}
+
+/* Birleşik Dolabım / Mağaza Başlık Sekme Anahtarı */
+.mm-style-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.mm-style-switcher-light {
+    background: rgba(15, 23, 42, 0.32);
+    border-color: rgba(255, 255, 255, 0.28);
+}
+
+.mm-style-tab {
+    border: none;
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 11px;
+    font-weight: 800;
+    color: rgba(241, 245, 249, 0.78);
+    background: transparent;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mm-style-tab:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.mm-style-tab.active {
+    background: linear-gradient(135deg, #ec4899, #8b5cf6);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(139, 92, 246, 0.45);
+}
+
+/* ==========================================================================
+   PAKET B: CANLI DÜNYA RADARI (SOSYAL ÇEKİM & KEŞİF)
+   ========================================================================== */
+.mm-radar-hot-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #f59e0b;
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3), 0 0 8px #fbbf24;
+    flex-shrink: 0;
+    animation: mmRadarPulse 1.4s infinite ease-in-out;
+}
+
+@keyframes mmRadarPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.25); opacity: 0.72; }
+}
+
+#mmGameShell .mm-radar-menu {
+    width: min(376px, calc(100vw - 24px));
+    min-width: 310px;
+    max-height: min(74vh, 560px);
+    padding: 10px;
+    overflow: hidden;
+    display: none;
+    flex-direction: column;
+}
+
+.mm-radar-root {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    max-height: calc(min(74vh, 560px) - 20px);
+}
+
+.mm-radar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.mm-radar-head-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.mm-radar-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: #f8fafc;
+    white-space: nowrap;
+}
+
+.mm-radar-online-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.38);
+    color: #6ee7b7;
+    font-size: 10.5px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.mm-radar-live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 6px #22c55e;
+    flex-shrink: 0;
+}
+
+.mm-radar-fun-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 5px 11px;
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.38);
+    transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.mm-radar-fun-btn:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.08);
+}
+
+.mm-radar-sec {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.mm-radar-sec-title {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #94a3b8;
+    padding: 0 2px;
+}
+
+.mm-radar-table-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.mm-radar-table-card {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    border: 1px solid rgba(250, 204, 21, 0.34);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(15, 23, 42, 0.85));
+    color: #f8fafc;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.13s ease, border-color 0.13s ease, background 0.13s ease;
+}
+
+.mm-radar-table-card:hover {
+    transform: translateX(2px);
+    border-color: rgba(250, 204, 21, 0.72);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(30, 41, 59, 0.92));
+}
+
+.mm-radar-table-ic {
+    font-size: 18px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.mm-radar-table-meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.mm-radar-table-name {
+    font-size: 12px;
+    font-weight: 800;
+    color: #fef3c7;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mm-radar-table-bet {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #94a3b8;
+}
+
+.mm-radar-table-sub {
+    margin-top: 2px;
+}
+
+.mm-radar-pill {
+    display: inline-block;
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 999px;
+}
+
+.mm-radar-pill.hot {
+    background: rgba(239, 68, 68, 0.24);
+    border: 1px solid rgba(248, 113, 113, 0.55);
+    color: #fecaca;
+}
+
+.mm-radar-pill.live {
+    background: rgba(16, 185, 129, 0.2);
+    border: 1px solid rgba(52, 211, 153, 0.45);
+    color: #a7f3d0;
+}
+
+.mm-radar-go {
+    font-size: 11px;
+    font-weight: 800;
+    color: #fde047;
+    white-space: nowrap;
+}
+
+.mm-radar-friends-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.mm-radar-friend-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(30, 41, 59, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    color: #f1f5f9;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.mm-radar-friend-chip:hover {
+    background: rgba(14, 165, 233, 0.22);
+    border-color: rgba(56, 189, 248, 0.65);
+}
+
+.mm-radar-friend-chip.same {
+    border-color: rgba(52, 211, 153, 0.35);
+    opacity: 0.85;
+}
+
+.mm-radar-friend-loc {
+    font-size: 10px;
+    color: #94a3b8;
+}
+
+.mm-radar-friend-go {
+    font-size: 10px;
+    font-weight: 800;
+    color: #38bdf8;
+}
+
+.mm-radar-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.mm-radar-tab {
+    flex: 1;
+    border: none;
+    border-radius: 7px;
+    padding: 5px 6px;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.mm-radar-tab:hover {
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.mm-radar-tab.active {
+    background: rgba(56, 189, 248, 0.2);
+    color: #e0f2fe;
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42);
+}
+
+.mm-radar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    overflow-y: auto;
+    padding-right: 2px;
+    min-height: 0;
+}
+
+.mm-radar-card {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    border-left: 3px solid var(--radar-accent, #38bdf8);
+    background: rgba(30, 41, 59, 0.52);
+    color: #e2e8f0;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.13s ease, background 0.13s ease, border-color 0.13s ease;
+}
+
+.mm-radar-card:hover {
+    background: rgba(51, 65, 85, 0.78);
+    border-color: rgba(148, 163, 184, 0.34);
+    border-left-color: var(--radar-accent, #38bdf8);
+    transform: translateX(2px);
+}
+
+.mm-radar-card.has-players {
+    background: rgba(30, 41, 59, 0.74);
+}
+
+.mm-radar-card.is-here {
+    background: rgba(14, 165, 233, 0.14);
+    border-color: rgba(56, 189, 248, 0.42);
+    border-left-color: #38bdf8;
+}
+
+.mm-radar-card-ic {
+    font-size: 18px;
+    line-height: 1;
+    width: 26px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.mm-radar-card-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.mm-radar-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.mm-radar-card-name {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mm-radar-card-sub {
+    font-size: 10.5px;
+    color: #94a3b8;
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mm-radar-cnt {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    color: #64748b;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.mm-radar-cnt.active {
+    background: rgba(245, 158, 11, 0.2);
+    border-color: rgba(250, 204, 21, 0.48);
+    color: #fef08a;
+}
+
+.mm-radar-cnt.here {
+    background: rgba(14, 165, 233, 0.24);
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #bae6fd;
+}
+
+/* ==========================================================================
+   PAKET C: HOŞ GELDİN REHBERİ (C1) + AKTİF GÖREV HAPI (C2) + SOL ŞERİT ROZETİ
+   ========================================================================== */
+.mm-quest-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    border: 1.5px solid #0d1322;
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 900;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.72);
+    pointer-events: none;
+    animation: mmRadarPulse 1.5s infinite ease-in-out;
+}
+
+.mm-onboarding-card {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 1045;
+    width: 260px;
+    max-width: calc(100% - 80px);
+    padding: 9px 10px;
+    border-radius: 13px;
+    background: rgba(11, 18, 34, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.34);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    color: #f1f5f9;
+    animation: popIn 0.2s ease-out;
+}
+
+.mm-onboarding-card.is-min {
+    width: auto;
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    backdrop-filter: none;
+}
+
+.mm-ob-min-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(11, 18, 34, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #e0f2fe;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.mm-ob-min-pill.ready {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.92), rgba(5, 150, 105, 0.92));
+    border-color: #6ee7b7;
+    color: #ffffff;
+    box-shadow: 0 0 16px rgba(16, 185, 129, 0.65);
+}
+
+.mm-ob-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.mm-ob-head-left {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.mm-ob-title {
+    font-size: 12px;
+    font-weight: 800;
+    color: #f8fafc;
+}
+
+.mm-ob-prog {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.18);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: #7dd3fc;
+}
+
+.mm-ob-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.mm-ob-icon-btn {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.mm-ob-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+.mm-ob-bar {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.18);
+    overflow: hidden;
+}
+
+.mm-ob-bar span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #38bdf8, #10b981);
+    transition: width 0.3s ease;
+}
+
+.mm-ob-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.mm-ob-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    background: rgba(30, 41, 59, 0.62);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.mm-ob-row.done {
+    background: rgba(16, 185, 129, 0.12);
+    border-color: rgba(52, 211, 153, 0.28);
+    opacity: 0.78;
+}
+
+.mm-ob-row.done .mm-ob-row-title {
+    text-decoration: line-through;
+    color: #a7f3d0;
+}
+
+.mm-ob-chk {
+    font-size: 14px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.mm-ob-meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.mm-ob-row-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #f8fafc;
+    line-height: 1.25;
+}
+
+.mm-ob-row-sub {
+    font-size: 9.5px;
+    color: #94a3b8;
+    line-height: 1.2;
+    margin-top: 1px;
+}
+
+.mm-ob-go {
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 7px;
+    padding: 3px 7px;
+    background: rgba(14, 165, 233, 0.18);
+    color: #7dd3fc;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.mm-ob-go:hover {
+    background: rgba(14, 165, 233, 0.34);
+    color: #ffffff;
+}
+
+.mm-ob-foot-note {
+    font-size: 10px;
+    color: #94a3b8;
+    text-align: center;
+}
+
+.mm-ob-foot-note b {
+    color: #fde047;
+}
+
+.mm-ob-claim-btn {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid #6ee7b7;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.55);
+    transition: filter 0.14s ease, transform 0.12s ease;
+}
+
+.mm-ob-claim-btn:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+}
+
+/* C2: Tek Satırlık Aktif Günlük Görev Hapı */
+.mm-active-quest-pill {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 1040;
+    max-width: min(360px, calc(100% - 82px));
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px 5px 10px;
+    border-radius: 999px;
+    background: rgba(11, 18, 34, 0.82);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #e2e8f0;
+    font-size: 11px;
+    animation: popIn 0.18s ease-out;
+}
+
+.mm-active-quest-pill.is-ready {
+    background: linear-gradient(135deg, rgba(120, 53, 15, 0.92), rgba(15, 23, 42, 0.92));
+    border-color: rgba(250, 204, 21, 0.72);
+    box-shadow: 0 0 20px rgba(250, 204, 21, 0.42), 0 8px 22px rgba(0, 0, 0, 0.55);
+}
+
+.mm-qp-ic {
+    font-size: 13px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.mm-qp-text {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.mm-qp-text b {
+    color: #f8fafc;
+    font-weight: 800;
+}
+
+.mm-qp-meta {
+    color: #fde68a;
+    font-weight: 700;
+    margin-left: 3px;
+    font-size: 10.5px;
+}
+
+.mm-qp-go {
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 999px;
+    padding: 2px 8px;
+    background: rgba(14, 165, 233, 0.22);
+    color: #bae6fd;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.mm-qp-go:hover {
+    background: rgba(14, 165, 233, 0.4);
+    color: #ffffff;
+}
+
+.mm-qp-claim {
+    border: 1px solid #fde68a;
+    border-radius: 999px;
+    padding: 3px 10px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 900;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.6);
+}
+
+.mm-qp-claim:hover {
+    filter: brightness(1.1);
+}
+
+.mm-qp-mini {
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: #94a3b8;
+    font-size: 10.5px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.mm-qp-mini:hover {
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+}
+
+/* ==========================================================================
+   PAKET D: CANLI AVATARLI GİRİŞ, MİSAFİR MODU & GÜNLÜK SERİ ROZETİ
+   ========================================================================== */
+.mm-login-preview-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    margin-bottom: 14px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+}
+
+.mm-login-avatar-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 108px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: radial-gradient(circle at 50% 35%, rgba(30, 58, 95, 0.72), rgba(15, 23, 42, 0.92));
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    padding: 4px 2px 6px;
+}
+
+.mm-login-avatar-tag {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #fde047;
+    max-width: 96px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: -2px;
+}
+
+.mm-login-style-controls {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    text-align: left;
+    min-width: 0;
+}
+
+.mm-login-style-label {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #7dd3fc;
+}
+
+.mm-login-gender-row {
+    display: flex;
+    gap: 6px;
+}
+
+.mm-login-swatch-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.mm-swatch-lbl {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    width: 28px;
+    flex-shrink: 0;
+}
+
+.mm-swatch-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.22);
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mm-swatch-dot:hover {
+    transform: scale(1.14);
+}
+
+.mm-swatch-dot.active {
+    border-color: #facc15;
+    box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.35);
+    transform: scale(1.12);
+}
+
+.mm-guest-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 13px 0 10px;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.mm-guest-divider::before,
+.mm-guest-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: rgba(148, 163, 184, 0.18);
+}
+
+.mm-guest-btn {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(250, 204, 21, 0.48);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(217, 119, 6, 0.28));
+    color: #fef08a;
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+}
+
+.mm-guest-btn:hover {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.36), rgba(217, 119, 6, 0.42));
+    border-color: #fde047;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+#mmGameShell .mm-guest-claim-btn {
+    padding: 0 10px !important;
+    width: auto !important;
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(217, 119, 6, 0.36)) !important;
+    border: 1px solid rgba(250, 204, 21, 0.58) !important;
+    color: #fef08a !important;
+    font-size: 11.5px !important;
+    font-weight: 800 !important;
+}
+
+#mmGameShell .mm-guest-claim-btn:hover {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.45), rgba(217, 119, 6, 0.55)) !important;
+    color: #ffffff !important;
+}
+
+#mmGameShell .mm-guest-claim-btn.is-pulsing {
+    box-shadow: 0 0 14px rgba(250, 204, 21, 0.72) !important;
+    animation: mmRadarPulse 1.4s infinite ease-in-out;
+}
+
+.mm-daily-streak-badge {
+    position: absolute;
+    bottom: -4px;
+    right: -5px;
+    padding: 1px 4px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #f97316, #dc2626);
+    border: 1.5px solid #0d1322;
+    color: #ffffff;
+    font-size: 9px;
+    font-weight: 900;
+    line-height: 1.1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(234, 88, 12, 0.55);
+}
+
+#mmGameShell #bottomChatInput {
+    width: 100%;
+    min-width: 0;
+    height: 35px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    outline: none;
+    font-size: 12.5px;
+    background: rgba(15, 23, 42, 0.85);
+    color: #f8fafc;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#mmGameShell #bottomChatInput:focus {
+    border-color: rgba(52, 211, 153, 0.55);
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.16);
+}
+
+#mmGameShell #bottomChatSendBtn {
+    height: 35px;
+    padding: 0 15px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #022c22;
+    font-weight: 800;
+    font-size: 12.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 3px 10px rgba(16, 185, 129, 0.3);
+    transition: filter 0.15s ease, transform 0.1s ease;
+}
+
+#mmGameShell #bottomChatSendBtn:hover {
+    filter: brightness(1.08);
+}
+
+#mmGameShell #bottomChatSendBtn:active {
+    transform: scale(0.98);
+}
+
+.mm-dock-right {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 7px;
+    flex: 0 0 auto;
+}
+
+#mmGameShell .bottom-action-icon-btn {
+    width: 35px;
+    height: 35px;
+    border-radius: 10px;
+}
+
+/* ==========================================================================
+   6. MOBİL & DAR EKRAN UYUMU (<= 768px)
+   ========================================================================== */
+@media (max-width: 768px) {
+    body {
+        padding: 6px 4px 14px 4px !important;
+    }
+
+    #mmGameShell.mm-game-shell {
+        width: calc(100vw - 8px) !important;
+        max-width: calc(100vw - 8px) !important;
+        border-radius: 12px;
+        margin: 0 auto;
+    }
+
+    #mmGameShell .top-nav.hud-v2.mm-topbar {
+        flex-wrap: wrap;
+        padding: 5px 8px !important;
+        gap: 5px !important;
+        border-radius: 11px 11px 0 0;
+    }
+
+    #mmGameShell .mm-topbar .hud-icon-btn,
+    #mmGameShell #globalVoiceNavBtn,
+    #mmGameShell #chatToggleBtn.btn-chat {
+        width: 29px !important;
+        padding: 0 !important;
+    }
+
+    #mmGameShell .hud-hide-md {
+        display: none !important;
+    }
+
+    #mmGameShell .hud-divider {
+        display: none;
+    }
+
+    .mm-left-rail {
+        top: 6px;
+        left: 6px;
+        bottom: 6px;
+        width: auto;
+    }
+
+    /* Mobilde canvas kısa (~240px) olduğu için sol çekmece YATAY açılır — alt chat barını asla örtmez */
+    .mm-rail-top {
+        width: auto;
+        flex-direction: row;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .mm-rail-top .mm-rail-slot {
+        width: auto;
+    }
+
+    .mm-rail-toggle-btn {
+        width: 20px;
+        height: 28px;
+        margin-top: 0;
+    }
+
+    .mm-toggle-chevron {
+        transform: rotate(-90deg);
+    }
+
+    #mmLeftRail.is-collapsed .mm-toggle-chevron {
+        transform: rotate(90deg);
+    }
+
+    .mm-rail-drawer {
+        width: auto;
+        padding-top: 0;
+        max-height: none;
+        max-width: 240px;
+        transition:
+            opacity 0.2s ease,
+            transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+            max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #mmLeftRail.is-collapsed .mm-rail-drawer {
+        transform: translateX(-10px) scale(0.92);
+        max-height: none;
+        max-width: 0;
+    }
+
+    .mm-rail-nav {
+        width: auto;
+        flex-direction: row;
+        gap: 5px;
+    }
+
+    .mm-avatar-btn,
+    .mm-xp-ring {
+        width: 38px;
+        height: 38px;
+    }
+
+    .mm-avatar-canvas {
+        width: 30px;
+        height: 30px;
+    }
+
+    .mm-rail-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+    }
+
+    .mm-rail-tooltip {
+        display: none !important;
+    }
+
+    .mm-rail-dropdown-menu {
+        position: fixed !important;
+        top: 84px !important;
+        left: 50% !important;
+        right: auto !important;
+        transform: translateX(-50%) !important;
+        width: min(305px, 94vw) !important;
+        max-height: 72vh !important;
+        z-index: 45000 !important;
+    }
+
+    #mmGameShell #gameCanvas,
+    #mmGameShell #gameCanvas.wide-screen {
+        max-width: min(100%, calc((100dvh - 145px) * 1.6)) !important;
+        width: 100% !important;
+        max-height: none !important;
+        height: auto !important;
+    }
+
+    #mmGameShell #gameBottomControlBar.mm-bottom-dock {
+        flex-wrap: wrap !important;
+        padding: 6px 8px !important;
+        gap: 6px !important;
+        border-radius: 0 0 11px 11px;
+    }
+
+    #mmGameShell #bottomChatArea.mm-dock-chat {
+        order: 2 !important;
+        flex: 1 1 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+    }
+
+    #mmGameShell #bottomMountArea.mm-dock-left {
+        order: 1 !important;
+        flex: 0 1 auto !important;
+        justify-content: flex-start !important;
+    }
+
+    #mmGameShell #bottomEmoteArea.mm-dock-right {
+        order: 1 !important;
+        flex: 0 0 auto !important;
+        margin-left: auto !important;
+    }
+
+    .mm-mini-chat-feed {
+        left: 10px;
+        bottom: 8px;
+        max-width: calc(100% - 20px);
+    }
+
+    .mm-dock-channel-btn {
+        padding: 0 7px;
+        font-size: 11px;
+    }
+
+    .mm-dock-emoji-popover {
+        right: -36px;
+    }
+}

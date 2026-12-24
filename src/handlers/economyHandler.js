@@ -1,7 +1,7 @@
 const config = require('../config');
 const dataManager = require('../dataManager');
 const petManager = require('../petManager');
-const { checkRateLimit } = require('../utils/securityUtils');
+const { checkRateLimit, getOwn } = require('../utils/securityUtils');
 const { registerMysteryBoxHandlers } = require('./mysteryBoxHandler');
 
 // Kuğu Bisikleti 5 Dakikalık Kiralama Zamanlayıcıları Havuzu
@@ -10,6 +10,13 @@ const playerSwanTimers = {};
 const playerKiraathaneDrinkTimers = {};
 // Tropik Sahil Barı Kokteyl 5 Dakikalık (300sn) Elde Tutma Zamanlayıcıları
 const playerCocktailTimers = {};
+
+function sanitizeHexColor(val, fallback = null) {
+    if (!val || typeof val !== 'string') return fallback;
+    const trimmed = val.trim();
+    if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) return trimmed;
+    return fallback;
+}
 
 function registerEconomyHandlers(io, socket, players, helpers) {
     const { playerFishingTimers, playerTeaTimers, givePlayerTeaWithTimer, getAdminOnlineUsers, getAdminSanctionsList, getPlayersInRoom } = helpers;
@@ -23,32 +30,63 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         let userData = dataManager.persistentData.users[uKey];
         if (!userData) return;
 
-        let cat = data.category;
+        if (typeof data.category !== 'string' || typeof data.id !== 'string') return;
+        let cat = data.category.trim();
+        let itemId = data.id.trim();
+        if (!cat || !itemId || itemId.length > 64) return;
+        if (['__proto__', 'constructor', 'prototype', 'toString', 'valueOf'].includes(itemId) || ['__proto__', 'constructor', 'prototype'].includes(cat)) return;
+
         let normCat = (cat === 'watch' || cat === 'watches') ? 'watches' : ((cat === 'hair' || cat === 'hairs') ? 'hair' : (cat.endsWith('s') ? cat : (cat + 's')));
         let singleCat = (cat === 'watches' || cat === 'watch') ? 'watch' : ((cat === 'hair' || cat === 'hairs') ? 'hair' : (cat.endsWith('s') ? cat.slice(0, -1) : cat));
-        let itemId = data.id;
+
+        const priceTable = config.WARDROBE_ITEM_PRICES || {};
+        const ownPrice = (k) => (k && Object.prototype.hasOwnProperty.call(priceTable, k) && typeof priceTable[k] === 'number' && Number.isFinite(priceTable[k])) ? priceTable[k] : undefined;
 
         let itemKey = `${normCat}_${itemId}`;
         let altKey = itemId.startsWith(normCat + '_') ? itemId : null;
-        let itemCost = 5;
-        if (config.WARDROBE_ITEM_PRICES[itemKey] !== undefined) {
-            itemCost = config.WARDROBE_ITEM_PRICES[itemKey];
-        } else if (altKey && config.WARDROBE_ITEM_PRICES[altKey] !== undefined) {
-            itemCost = config.WARDROBE_ITEM_PRICES[altKey];
-            itemKey = altKey;
-        } else if (config.WARDROBE_ITEM_PRICES[`hats_${itemId}`] !== undefined) {
-            itemCost = config.WARDROBE_ITEM_PRICES[`hats_${itemId}`];
-        } else if (config.WARDROBE_ITEM_PRICES[itemId] !== undefined) {
-            itemCost = config.WARDROBE_ITEM_PRICES[itemId];
-        }
-        let isFree = (itemCost === 0 || itemId === 'none' || itemId === 'watch_none' || itemId === '#facc15' || itemId === '#3b82f6' || itemId === 'pants_classic_jeans' || ((singleCat === 'hair' || singleCat === 'hat') && itemId === 'none'));
 
+        // Botanik ve VİP Karaborsa eşyaları gardırop mağazasından satın alınamaz
+        const FORBIDDEN_WARDROBE_PROPS = new Set(['zeus_yildirimi', 'mug_knife', 'jammer', 'anon_mask', 'izbandut', 'doberman', 'pet_doberman', 'bitki_suyu', 'organik_gubre']);
         if (normCat === 'props' && itemId !== 'none') {
-            if (userData.money < itemCost) {
-                socket.emit('gameError', `Yetersiz bakiye! Bu eşya ${itemCost} TL. Bakiyeniz: ${userData.money} TL.`);
+            const cleanProp = itemId.replace(/^props_/, '');
+            if (FORBIDDEN_WARDROBE_PROPS.has(cleanProp) || cleanProp.startsWith('cicek_') || cleanProp.startsWith('fide_') || cleanProp.startsWith('tohum_')) {
+                socket.emit('gameError', 'Bu özel eşya gardıroptan satın alınamaz!');
                 return;
             }
-            userData.money -= itemCost;
+        }
+
+        let resolvedPrice = ownPrice(itemKey);
+        if (resolvedPrice === undefined && altKey) {
+            const pAlt = ownPrice(altKey);
+            if (pAlt !== undefined) {
+                resolvedPrice = pAlt;
+                itemKey = altKey;
+            }
+        }
+        if (resolvedPrice === undefined) resolvedPrice = ownPrice(`hats_${itemId}`);
+        if (resolvedPrice === undefined) resolvedPrice = ownPrice(itemId);
+
+        let isFree = (resolvedPrice === 0 || itemId === 'none' || itemId === 'watch_none' || itemId === '#facc15' || itemId === '#3b82f6' || itemId === 'pants_classic_jeans' || ((singleCat === 'hair' || singleCat === 'hat') && itemId === 'none'));
+        if (resolvedPrice === undefined) {
+            if (normCat === 'props' && itemId !== 'none') {
+                socket.emit('gameError', 'Geçersiz eşya!');
+                return;
+            }
+            if (!isFree) {
+                socket.emit('gameError', 'Bu eşya katalogda bulunamadı!');
+                return;
+            }
+            resolvedPrice = 0;
+        }
+        let itemCost = resolvedPrice;
+
+        if (normCat === 'props' && itemId !== 'none') {
+            const curMoney = Number.isFinite(Number(userData.money)) ? Number(userData.money) : 0;
+            if (curMoney < itemCost) {
+                socket.emit('gameError', `Yetersiz bakiye! Bu eşya ${itemCost} TL. Bakiyeniz: ${curMoney} TL.`);
+                return;
+            }
+            userData.money = curMoney - itemCost;
             if (players[socket.id]) players[socket.id].money = userData.money;
             if (!userData.propInventory) userData.propInventory = {};
             userData.propInventory[itemKey] = (userData.propInventory[itemKey] || 0) + 1;
@@ -140,11 +178,12 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         ));
 
         if (!isAlreadyOwned) {
-            if (userData.money < itemCost) {
-                socket.emit('gameError', `Yetersiz bakiye! Bu eşya ${itemCost} TL. Bakiyeniz: ${userData.money} TL.`);
+            const curMoney = Number.isFinite(Number(userData.money)) ? Number(userData.money) : 0;
+            if (curMoney < itemCost) {
+                socket.emit('gameError', `Yetersiz bakiye! Bu eşya ${itemCost} TL. Bakiyeniz: ${curMoney} TL.`);
                 return;
             }
-            userData.money -= itemCost;
+            userData.money = curMoney - itemCost;
             if (players[socket.id]) players[socket.id].money = userData.money;
             if (!userData.inventory) userData.inventory = [];
             const keyToPush = (supportsVariants && colorId !== 'original') ? variantKey : itemKey;
@@ -275,6 +314,30 @@ function registerEconomyHandlers(io, socket, players, helpers) {
     });
 
     // 1.04 KIYAFETLERİM (SANALİKA DRESSING ROOM - SAHİP OLUNAN KIYAFETLERİ KAYDETME)
+    const FREE_AVATAR_DEFAULTS = new Set([
+        'none', 'costume_none', 'watch_none', 'bere', 'sneakers',
+        'pants_classic_jeans', 'pants_k2_tactical_jogger', 'k2_cyber_street',
+        '#facc15', '#ffd1a4', '#3b82f6', 'original'
+    ]);
+    function userOwnsAvatarPart(userData, normCats, itemVal) {
+        if (itemVal === null || itemVal === undefined || itemVal === '') return true;
+        if (typeof itemVal !== 'string' || itemVal.length > 64) return false;
+        if (FREE_AVATAR_DEFAULTS.has(itemVal)) return true;
+        const priceTable = config.WARDROBE_ITEM_PRICES || {};
+        const inv = Array.isArray(userData.inventory) ? userData.inventory : [];
+        const cats = Array.isArray(normCats) ? normCats : [normCats];
+        const candidates = [itemVal];
+        for (const c of cats) {
+            candidates.push(`${c}_${itemVal}`);
+        }
+        for (const key of candidates) {
+            if (Object.prototype.hasOwnProperty.call(priceTable, key) && priceTable[key] === 0) return true;
+            if (inv.includes(key)) return true;
+            if (inv.some(owned => typeof owned === 'string' && owned.startsWith(`${key}__`))) return true;
+        }
+        return false;
+    }
+
     socket.on('saveDressingOutfit', (data) => {
         if (!players[socket.id] || !data || !data.avatar) return;
         let username = players[socket.id].name;
@@ -288,63 +351,120 @@ function registerEconomyHandlers(io, socket, players, helpers) {
             userData.avatar.model = validModel;
             players[socket.id].model = validModel;
         }
-        if (newAv.hat !== undefined) userData.avatar.hat = newAv.hat;
-        if (newAv.hair !== undefined) {
+        if (newAv.hat !== undefined && userOwnsAvatarPart(userData, ['hats'], newAv.hat)) userData.avatar.hat = newAv.hat;
+        if (newAv.hair !== undefined && userOwnsAvatarPart(userData, ['hair', 'hats'], newAv.hair)) {
             userData.avatar.hair = newAv.hair;
             players[socket.id].hair = newAv.hair;
         }
-        if (newAv.face !== undefined) userData.avatar.face = newAv.face;
-        if (newAv.hairColor !== undefined) userData.avatar.hairColor = newAv.hairColor;
+        if (newAv.face !== undefined && userOwnsAvatarPart(userData, ['faces'], newAv.face)) userData.avatar.face = newAv.face;
+        if (newAv.hairColor !== undefined) {
+            const safeColor = sanitizeHexColor(newAv.hairColor);
+            if (safeColor) userData.avatar.hairColor = safeColor;
+        }
+        const wantsInvisibility = (newAv.outfit === 'costume_invisibility' || newAv.costume === 'costume_invisibility');
+        const hasActiveInvisibility = !!(userData.invisibilityExpiresAt && userData.invisibilityExpiresAt > Date.now());
         if (newAv.outfit !== undefined && newAv.outfit !== null && newAv.outfit !== 'none') {
-            userData.avatar.outfit = newAv.outfit;
-            userData.avatar.shirtColor = newAv.outfit;
-            userData.avatar.color = newAv.outfit;
-            userData.avatar.shirt = null; // Takım giyildiğinde tişört ve pantolon çıkar
-            userData.avatar.pants = null;
-            players[socket.id].shirt = null;
-            players[socket.id].pants = null;
+            if (newAv.outfit === 'costume_invisibility') {
+                if (hasActiveInvisibility) {
+                    userData.avatar.outfit = 'costume_invisibility';
+                    userData.avatar.shirt = null;
+                    userData.avatar.pants = null;
+                    players[socket.id].shirt = null;
+                    players[socket.id].pants = null;
+                }
+            } else if (userOwnsAvatarPart(userData, ['outfits', 'costumes', 'shirts'], newAv.outfit)) {
+                userData.avatar.outfit = newAv.outfit;
+                userData.avatar.shirtColor = newAv.outfit;
+                userData.avatar.color = newAv.outfit;
+                userData.avatar.shirt = null; // Takım giyildiğinde tişört ve pantolon çıkar
+                userData.avatar.pants = null;
+                players[socket.id].shirt = null;
+                players[socket.id].pants = null;
+            }
         } else {
             userData.avatar.outfit = null;
             players[socket.id].outfit = null;
-            if (newAv.shirt !== undefined) {
+            if (newAv.shirt !== undefined && userOwnsAvatarPart(userData, ['tshirts', 'shirts'], newAv.shirt)) {
                 userData.avatar.shirt = newAv.shirt;
                 userData.avatar.shirtColor = newAv.shirt;
                 userData.avatar.color = newAv.shirt;
             }
-            if (newAv.pants !== undefined) userData.avatar.pants = newAv.pants;
+            if (newAv.pants !== undefined && userOwnsAvatarPart(userData, ['pants'], newAv.pants)) userData.avatar.pants = newAv.pants;
         }
-        if (newAv.shoes !== undefined) userData.avatar.shoes = newAv.shoes;
-        if (newAv.skinColor !== undefined) userData.avatar.skinColor = newAv.skinColor;
-        if (newAv.watch !== undefined) userData.avatar.watch = newAv.watch;
-        if (newAv.hatColor !== undefined) userData.avatar.hatColor = newAv.hatColor;
-        if (newAv.faceColor !== undefined) userData.avatar.faceColor = newAv.faceColor;
-        if (newAv.outfitColor !== undefined) userData.avatar.outfitColor = newAv.outfitColor;
-        if (newAv.shirtColor !== undefined) userData.avatar.shirtColor = newAv.shirtColor;
-        if (newAv.pantsColor !== undefined) userData.avatar.pantsColor = newAv.pantsColor;
-        if (newAv.shoesColor !== undefined) userData.avatar.shoesColor = newAv.shoesColor;
+        if (newAv.shoes !== undefined && userOwnsAvatarPart(userData, ['shoes'], newAv.shoes)) userData.avatar.shoes = newAv.shoes;
+        if (newAv.skinColor !== undefined && userOwnsAvatarPart(userData, ['skins'], newAv.skinColor)) userData.avatar.skinColor = newAv.skinColor;
+        if (newAv.watch !== undefined && userOwnsAvatarPart(userData, ['watches'], newAv.watch)) userData.avatar.watch = newAv.watch;
+        if (newAv.hatColor !== undefined) {
+            const sc = sanitizeHexColor(newAv.hatColor);
+            if (sc) userData.avatar.hatColor = sc;
+        }
+        if (newAv.faceColor !== undefined) {
+            const sc = sanitizeHexColor(newAv.faceColor);
+            if (sc) userData.avatar.faceColor = sc;
+        }
+        if (newAv.outfitColor !== undefined) {
+            const sc = sanitizeHexColor(newAv.outfitColor);
+            if (sc) userData.avatar.outfitColor = sc;
+        }
+        if (newAv.shirtColor !== undefined) {
+            const sc = sanitizeHexColor(newAv.shirtColor);
+            if (sc) userData.avatar.shirtColor = sc;
+        }
+        if (newAv.pantsColor !== undefined) {
+            const sc = sanitizeHexColor(newAv.pantsColor);
+            if (sc) userData.avatar.pantsColor = sc;
+        }
+        if (newAv.shoesColor !== undefined) {
+            const sc = sanitizeHexColor(newAv.shoesColor);
+            if (sc) userData.avatar.shoesColor = sc;
+        }
 
         if (newAv.costume !== undefined) {
-            userData.avatar.costume = newAv.costume;
-            players[socket.id].costume = newAv.costume;
-        } else if (newAv.outfit && newAv.outfit.startsWith('costume_') && newAv.outfit !== 'costume_invisibility') {
-            userData.avatar.costume = newAv.outfit;
-            players[socket.id].costume = newAv.outfit;
+            if (newAv.costume === null || newAv.costume === 'none' || newAv.costume === 'costume_none') {
+                userData.avatar.costume = null;
+                players[socket.id].costume = null;
+            } else if (newAv.costume === 'costume_invisibility') {
+                userData.avatar.costume = hasActiveInvisibility ? 'costume_invisibility' : null;
+                players[socket.id].costume = userData.avatar.costume;
+            } else if (userOwnsAvatarPart(userData, ['costumes', 'outfits'], newAv.costume)) {
+                userData.avatar.costume = newAv.costume;
+                players[socket.id].costume = newAv.costume;
+            }
+        } else if (typeof userData.avatar.outfit === 'string' && userData.avatar.outfit.startsWith('costume_') && userData.avatar.outfit !== 'costume_invisibility') {
+            userData.avatar.costume = userData.avatar.outfit;
+            players[socket.id].costume = userData.avatar.outfit;
         } else {
             userData.avatar.costume = null;
             players[socket.id].costume = null;
         }
 
-        // Görünmezlik kostümü kontrolü: Eğer kostüm çıkarıldıysa görünmezlik anında kaldırılır!
-        if (newAv.outfit === 'costume_invisibility' || newAv.costume === 'costume_invisibility') {
+        // Görünmezlik kostümü kontrolü: Yalnızca aktif (satın alınmış) süresi varsa takılı kalır; asla ücretsiz süre basılmaz!
+        if (wantsInvisibility && hasActiveInvisibility) {
             userData.avatar.outfit = 'costume_invisibility';
             players[socket.id].outfit = 'costume_invisibility';
-            if (!userData.invisibilityExpiresAt || userData.invisibilityExpiresAt <= Date.now()) {
-                userData.invisibilityExpiresAt = Date.now() + (5 * 60 * 60 * 1000);
-                players[socket.id].invisibilityExpiresAt = userData.invisibilityExpiresAt;
-            }
-        } else {
+            players[socket.id].invisibilityExpiresAt = userData.invisibilityExpiresAt;
+        } else if (wantsInvisibility && !hasActiveInvisibility) {
+            userData.avatar.outfit = null;
+            userData.avatar.costume = null;
+            players[socket.id].outfit = null;
+            players[socket.id].costume = null;
             userData.invisibilityExpiresAt = 0;
             players[socket.id].invisibilityExpiresAt = 0;
+            socket.emit('gameError', '👻 Görünmezlik Kostümü süreniz dolmuş veya satın alınmamış! VİP CLUB\'dan satın alabilirsiniz.');
+        } else {
+            // Görünmezlik kostümü seçilmemişse sadece kostüm çıkarılır, kalan satın alınmış süre SİLİNMEZ!
+            if (players[socket.id].outfit === 'costume_invisibility') {
+                players[socket.id].outfit = null;
+            }
+            if (userData.avatar.outfit === 'costume_invisibility') {
+                userData.avatar.outfit = null;
+            }
+            if (!hasActiveInvisibility) {
+                userData.invisibilityExpiresAt = 0;
+                players[socket.id].invisibilityExpiresAt = 0;
+            } else {
+                players[socket.id].invisibilityExpiresAt = userData.invisibilityExpiresAt;
+            }
         }
 
         // Player nesnesini senkronize et
@@ -384,13 +504,15 @@ function registerEconomyHandlers(io, socket, players, helpers) {
     // 1.05 K2 SAÇ RENGİ AYARLAMA (SANALİKA RENK VARYASYONU SİSTEMİ)
     socket.on('setAvatarHairColor', (data) => {
         if (!players[socket.id] || !data || !data.hairColor) return;
+        const safeHair = sanitizeHexColor(data.hairColor);
+        if (!safeHair) return;
         let username = players[socket.id].name;
         let uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
         let userData = dataManager.persistentData.users[uKey];
         if (!userData || !userData.avatar) return;
 
-        userData.avatar.hairColor = data.hairColor;
-        players[socket.id].hairColor = data.hairColor;
+        userData.avatar.hairColor = safeHair;
+        players[socket.id].hairColor = safeHair;
         dataManager.savePersistentData();
 
         io.to(players[socket.id].room).emit('playerAvatarChange', {
@@ -444,7 +566,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
             socket.emit('gameError', "⚠️ Binek atındayken Kuğu Deniz Bisikleti kiralayamazsınız! Önce attan inmelisiniz.");
             return;
         }
-        if (userData.money < 20) {
+        if (!(userData.money >= 20)) {
             socket.emit('gameError', "Kuğu Deniz Bisikleti kiralamak için 20 TL gerekiyor! Bakiyeniz yetersiz.");
             return;
         }
@@ -546,7 +668,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
             'lemonade': { name: 'Buzlu Nane & Limonata', price: 20, icon: '🍋', chatText: 'Buz gibi nane limonatamı yudumluyorum! 🍋' }
         };
 
-        let item = COCKTAILS[data.id];
+        let item = getOwn(COCKTAILS, data.id);
         if (!item) return;
 
         if ((userData.money || 0) < item.price) {
@@ -614,7 +736,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
             'coconut': { name: 'Tropik Hindistan Cevizi Kokteyli', price: 25, icon: '🥥', heldItem: 'cocktail_coconut', chatText: 'Tropik hindistan cevizi içeceğimi yudumluyorum! 🌴' }
         };
 
-        let item = KIRAATHANE_DRINKS[data.id];
+        let item = getOwn(KIRAATHANE_DRINKS, data.id);
         if (!item) return;
 
         if ((userData.money || 0) < item.price) {
@@ -715,24 +837,60 @@ function registerEconomyHandlers(io, socket, players, helpers) {
     });
 
     // 6. GÜNLÜK GÖREVLER (DAILY QUESTS)
-    socket.on('getDailyQuests', async () => {
+    socket.on('getDailyQuests', async () => { try {
         if (!players[socket.id]) return;
         let username = players[socket.id].name;
         let quests = await dataManager.getUserDailyQuests(username);
-        socket.emit('dailyQuestsData', quests);
+        socket.emit('dailyQuestsData', quests); } catch (err) { console.error('[Economy] getDailyQuests hatası:', err); }
     });
 
     socket.on('claimDailyQuest', async (questId) => {
         if (!players[socket.id] || !questId) return;
         if (!checkRateLimit(socket, 'claimDailyQuest', 5, 3000)) return;
         let username = players[socket.id].name;
-        let res = await dataManager.claimQuestReward(username, questId);
+        let res; try { res = await dataManager.claimQuestReward(username, questId); } catch (err) { console.error('[Economy] claimDailyQuest hatası:', err); return; }
         if (res.success) {
+            if (players[socket.id]) players[socket.id].money = res.newMoney;
             socket.emit('moneyUpdate', res.newMoney);
             socket.emit('dailyQuestsData', res.quests);
             socket.emit('systemMessage', res.msg);
         } else {
             socket.emit('gameError', res.msg);
+        }
+    });
+
+    // 6.5 HOŞ GELDİN REHBERİ (PAKET C1: Tek Seferlik Sunucu Doğrulamalı +250 TL Ödül)
+    socket.on('getOnboardingStatus', () => {
+        if (!players[socket.id]) return;
+        const status = dataManager.getOnboardingStatus(players[socket.id].name);
+        socket.emit('onboardingStatusData', status);
+    });
+
+    // Dolap/mağaza penceresi yalnızca istemcide açıldığı için bu adımı istemci bildirir
+    socket.on('onboardingStyleOpened', () => {
+        if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'onboardingStyleOpened', 5, 5000)) return;
+        dataManager.markOnboardingStep(players[socket.id].name, 'style');
+    });
+
+    socket.on('claimOnboardingReward', async () => {
+        if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'claimOnboardingReward', 3, 5000)) return;
+        const username = players[socket.id].name;
+        let res;
+        try {
+            res = await dataManager.claimOnboardingReward(username);
+        } catch (err) {
+            console.error('[Economy] claimOnboardingReward hatası:', err);
+            return;
+        }
+        if (res.success) {
+            if (players[socket.id]) players[socket.id].money = res.newMoney;
+            socket.emit('moneyUpdate', res.newMoney);
+            socket.emit('onboardingStatusData', { claimed: true, reward: res.reward });
+            socket.emit('onboardingRewardResult', res);
+        } else {
+            socket.emit('onboardingRewardResult', res);
         }
     });
 
@@ -750,23 +908,37 @@ function registerEconomyHandlers(io, socket, players, helpers) {
 
         if (!userData.skinSets) userData.skinSets = {};
 
-        // Verilen avatar kombinini ya da kullanıcının mevcut avatarını slot'a kaydet
-        let currentAv = data.avatar || userData.avatar;
+        // Yalnızca sunucudaki mevcut (doğrulanmış) avatarı veya sahip olunan parçaları slot'a kaydet
+        let reqAv = (data.avatar && typeof data.avatar === 'object') ? data.avatar : userData.avatar;
+        let baseAv = userData.avatar || {};
+        let safeModel = (reqAv.model === 'karakter_2' || reqAv.model === 'character_2') ? 'karakter_2' : (baseAv.model || 'classic_2');
+        let safeHat = userOwnsAvatarPart(userData, ['hats'], reqAv.hat) ? (reqAv.hat || 'bere') : (baseAv.hat || 'bere');
+        let safeHair = userOwnsAvatarPart(userData, ['hair', 'hats'], reqAv.hair) ? (reqAv.hair || 'none') : (baseAv.hair || 'none');
+        let safeFace = userOwnsAvatarPart(userData, ['faces'], reqAv.face) ? (reqAv.face || 'none') : (baseAv.face || 'none');
+        let safeSkin = userOwnsAvatarPart(userData, ['skins'], reqAv.skinColor) ? (reqAv.skinColor || '#facc15') : (baseAv.skinColor || '#facc15');
+        let safeShirt = userOwnsAvatarPart(userData, ['tshirts', 'shirts'], reqAv.shirt) ? (reqAv.shirt || '#3b82f6') : (baseAv.shirt || '#3b82f6');
+        let safePants = userOwnsAvatarPart(userData, ['pants'], reqAv.pants) ? (reqAv.pants || 'pants_classic_jeans') : (baseAv.pants || 'pants_classic_jeans');
+        let safeOutfit = (reqAv.outfit && reqAv.outfit !== 'costume_invisibility' && userOwnsAvatarPart(userData, ['outfits', 'costumes', 'shirts'], reqAv.outfit)) ? reqAv.outfit : null;
+        let safeWatch = userOwnsAvatarPart(userData, ['watches'], reqAv.watch) ? (reqAv.watch || 'none') : (baseAv.watch || 'none');
+        let safeShoes = userOwnsAvatarPart(userData, ['shoes'], reqAv.shoes) ? (reqAv.shoes || 'sneakers') : (baseAv.shoes || 'sneakers');
+        let safeHeld = (reqAv.heldItem === 'none' || !reqAv.heldItem || (userData.propInventory && userData.propInventory[`props_${reqAv.heldItem}`] > 0) || (userData.inventory && userData.inventory.includes(`props_${reqAv.heldItem}`))) ? (reqAv.heldItem || 'none') : (baseAv.heldItem || 'none');
+        let cleanSetName = dataManager.sanitizeString(String(data.name || (slot === 1 ? 'Masa / Racon' : slot === 2 ? 'Sahil / Rahat' : 'Şehir / Özel')), 25);
+
         userData.skinSets[slot] = {
-            model: currentAv.model || 'classic_2',
-            hat: currentAv.hat || 'bere',
-            hair: currentAv.hair || 'none',
-            face: currentAv.face || 'none',
-            skinColor: currentAv.skinColor || '#facc15',
-            color: currentAv.color || '#3b82f6',
-            shirt: currentAv.shirt || currentAv.color || '#3b82f6',
-            pants: currentAv.pants || 'pants_classic_jeans',
-            outfit: currentAv.outfit || null,
-            watch: currentAv.watch || 'none',
-            heldItem: currentAv.heldItem || 'none',
-            shoes: currentAv.shoes || 'sneakers',
+            model: safeModel,
+            hat: safeHat,
+            hair: safeHair,
+            face: safeFace,
+            skinColor: safeSkin,
+            color: safeShirt,
+            shirt: safeShirt,
+            pants: safePants,
+            outfit: safeOutfit,
+            watch: safeWatch,
+            heldItem: safeHeld,
+            shoes: safeShoes,
             isSaved: true,
-            name: data.name || (slot === 1 ? 'Masa / Racon' : slot === 2 ? 'Sahil / Rahat' : 'Şehir / Özel')
+            name: cleanSetName || (`Set ${slot}`)
         };
 
         dataManager.savePersistentData();
@@ -789,20 +961,21 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         }
 
         let chosenSet = userData.skinSets[slot];
+        let baseAv = userData.avatar || {};
         userData.avatar = {
-            ...userData.avatar,
-            model: 'classic_2',
-            hat: chosenSet.hat || 'bere',
-            hair: chosenSet.hair || 'none',
-            face: chosenSet.face || 'none',
-            skinColor: chosenSet.skinColor || '#facc15',
-            color: chosenSet.color || '#3b82f6',
-            shirt: chosenSet.shirt || '#3b82f6',
-            pants: chosenSet.pants || 'pants_classic_jeans',
-            outfit: chosenSet.outfit || null,
-            watch: chosenSet.watch || 'none',
-            heldItem: chosenSet.heldItem || 'none',
-            shoes: chosenSet.shoes || 'sneakers'
+            ...baseAv,
+            model: (chosenSet.model === 'karakter_2' || chosenSet.model === 'character_2') ? 'karakter_2' : (baseAv.model || 'classic_2'),
+            hat: userOwnsAvatarPart(userData, ['hats'], chosenSet.hat) ? (chosenSet.hat || 'bere') : (baseAv.hat || 'bere'),
+            hair: userOwnsAvatarPart(userData, ['hair', 'hats'], chosenSet.hair) ? (chosenSet.hair || 'none') : (baseAv.hair || 'none'),
+            face: userOwnsAvatarPart(userData, ['faces'], chosenSet.face) ? (chosenSet.face || 'none') : (baseAv.face || 'none'),
+            skinColor: userOwnsAvatarPart(userData, ['skins'], chosenSet.skinColor) ? (chosenSet.skinColor || '#facc15') : (baseAv.skinColor || '#facc15'),
+            color: userOwnsAvatarPart(userData, ['tshirts', 'shirts'], chosenSet.color) ? (chosenSet.color || '#3b82f6') : (baseAv.color || '#3b82f6'),
+            shirt: userOwnsAvatarPart(userData, ['tshirts', 'shirts'], chosenSet.shirt) ? (chosenSet.shirt || '#3b82f6') : (baseAv.shirt || '#3b82f6'),
+            pants: userOwnsAvatarPart(userData, ['pants'], chosenSet.pants) ? (chosenSet.pants || 'pants_classic_jeans') : (baseAv.pants || 'pants_classic_jeans'),
+            outfit: (chosenSet.outfit && chosenSet.outfit !== 'costume_invisibility' && userOwnsAvatarPart(userData, ['outfits', 'costumes', 'shirts'], chosenSet.outfit)) ? chosenSet.outfit : null,
+            watch: userOwnsAvatarPart(userData, ['watches'], chosenSet.watch) ? (chosenSet.watch || 'none') : (baseAv.watch || 'none'),
+            heldItem: (chosenSet.heldItem === 'none' || !chosenSet.heldItem || (userData.propInventory && userData.propInventory[`props_${chosenSet.heldItem}`] > 0) || (userData.inventory && userData.inventory.includes(`props_${chosenSet.heldItem}`))) ? (chosenSet.heldItem || 'none') : 'none',
+            shoes: userOwnsAvatarPart(userData, ['shoes'], chosenSet.shoes) ? (chosenSet.shoes || 'sneakers') : (baseAv.shoes || 'sneakers')
         };
 
         players[socket.id] = {

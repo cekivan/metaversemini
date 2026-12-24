@@ -15,13 +15,11 @@
     let hasPlayedWinSound = false;
     const socket = window.socket || (typeof socket !== 'undefined' ? socket : null);
 
-    // Socket Entegrasyonu
-    if (socket) {
+    // Socket Entegrasyonu (Paylaşımlı global olaylarda socket.off() çağırmadan güvenli başlatma)
+    if (socket && !window._xoxSocketsBound) {
+        window._xoxSocketsBound = true;
         socket.off('xoxUpdate');
         socket.off('xoxRematchStatus');
-        socket.off('opponentLeft');
-        socket.off('tableLeft');
-        socket.off('tableClosed');
 
         socket.on('xoxUpdate', (data) => {
             if (!data) return;
@@ -544,12 +542,17 @@
         });
     }
 
-    // İlk başlatma
-    window.addEventListener('DOMContentLoaded', () => {
+    // İlk başlatma (Lazy load ile DOMContentLoaded sonrası yüklenirse de hemen çalışır)
+    function initXoxDraggable() {
         const header = document.getElementById('xoxModalHeader');
         const modal = document.getElementById('xoxModalContent');
         if (header && modal && typeof makeModalDraggable === 'function') {
             makeModalDraggable(modal, header);
         }
-    });
+    }
+    if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', initXoxDraggable);
+    } else {
+        initXoxDraggable();
+    }
 })();

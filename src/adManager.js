@@ -92,10 +92,18 @@ class AdManager {
         const player = this.players[socket.id];
         const username = player.name;
 
-        // Bakiye kontrolü
-        let currentMoney = (player.money !== undefined) ? player.money : 0;
+        const uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
+        const uData = dataManager.persistentData.users[uKey];
+
+        // Bakiye kontrolü (uData öncelikli — senkronizasyon sapmasını önler)
+        let currentMoney = Number.isFinite(Number(uData?.money)) ? Number(uData.money) : (Number.isFinite(Number(player.money)) ? Number(player.money) : 0);
         if (currentMoney < this.AD_PRICE) {
             socket.emit('billboardAdError', `Yetersiz bakiye! Reklam vermek için ${this.AD_PRICE} TL gereklidir. Bakiyeniz: ${currentMoney} TL.`);
+            return;
+        }
+
+        if (this.queue.length >= 20) {
+            socket.emit('billboardAdError', 'Reklam kuyruğu şu an dolu (maks. 20 reklam). Lütfen biraz sonra tekrar deneyin.');
             return;
         }
 
@@ -113,10 +121,10 @@ class AdManager {
         cleanText = dataManager.sanitizeString ? dataManager.sanitizeString(cleanText, 60) : cleanText;
 
         // Para düşümü
-        player.money -= this.AD_PRICE;
-        let uData = dataManager.persistentData.users[username];
+        const newMoney = currentMoney - this.AD_PRICE;
+        player.money = newMoney;
         if (uData) {
-            uData.money = player.money;
+            uData.money = newMoney;
             dataManager.savePersistentData();
         }
 

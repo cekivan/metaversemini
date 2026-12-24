@@ -13,7 +13,9 @@ const tableManager = require('./src/tableManager');
 const gameCoordinator = require('./src/gameCoordinator');
 const fatherPetManager = require('./src/fatherPetManager');
 const petManager = require('./src/petManager');
-const { getRoomSpawn, getDemoHouseConfig } = require('./src/config/roomSpawns');
+const { getRoomSpawn } = require('./src/config/roomSpawns');
+const { canEnterRoom, handleRoomExitCleanup, syncHouseRoomOnEnter } = require('./src/rooms/roomRegistry');
+const { checkRateLimit, getClientIp } = require('./src/utils/securityUtils');
 
 // Handler Modülleri
 const { registerAuthHandlers } = require('./src/handlers/authHandler');
@@ -45,19 +47,18 @@ const io = new Server(server);
 app.use(express.static('public'));
 app.use(express.json({ limit: '10mb' }));
 
-// Geliştirici Varlık Kaydetme Uç Noktası (Sprite Sheet PNG çıktısı için)
+// Geliştirici Varlık Kaydetme Uç Noktası (Yalnızca açıkça ALLOW_DEV_ASSET_UPLOAD=true iken yerel geliştirme için)
 app.post('/api/dev/save-pet-asset', (req, res) => {
-    // Güvenlik: Yalnızca geliştirme modunda veya yerel makinede izin ver
     const isLocal = req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1';
-    if (process.env.NODE_ENV === 'production' && !isLocal) {
-        return res.status(403).json({ error: 'Bu endpoint üretim ortamında devre dışıdır.' });
+    if (process.env.ALLOW_DEV_ASSET_UPLOAD !== 'true' || !isLocal) {
+        return res.status(403).json({ error: 'Bu geliştirici endpointi güvenlik nedeniyle devre dışıdır.' });
     }
     try {
         const { filename, base64 } = req.body;
         if (!filename || !base64) return res.status(400).json({ error: 'Missing filename or base64' });
         const cleanName = path.basename(filename);
-        if (!/^[a-zA-Z0-9_\-\.]+\.(png|jpg|jpeg|svg)$/i.test(cleanName)) {
-            return res.status(400).json({ error: 'Geçersiz dosya adı veya uzantısı!' });
+        if (!/^[a-zA-Z0-9_\-\.]+\.(png|jpg|jpeg)$/i.test(cleanName)) {
+            return res.status(400).json({ error: 'Geçersiz dosya adı veya uzantısı! Yalnızca PNG/JPG desteklenir.' });
         }
         const targetFolder = path.join(__dirname, 'public', 'assets', 'pets');
         if (!fs.existsSync(targetFolder)) fs.mkdirSync(targetFolder, { recursive: true });
@@ -90,12 +91,27 @@ function getRoomPlayers(roomName) {
     return getPlayersInRoom(players, roomName);
 }
 
+function getRoomPlayerCounts() {
+    const counts = { housing_portal: 0 };
+    for (const sid in players) {
+        const p = players[sid];
+        if (!p || !p.name || sid.startsWith('bot_') || p.isBot || p.name.startsWith('🤖')) continue;
+        const r = p.room || 'sokak';
+        counts[r] = (counts[r] || 0) + 1;
+        if (r.startsWith('house_')) {
+            counts.housing_portal += 1;
+        }
+    }
+    return counts;
+}
+
 function broadcastOnlineCount() {
     let count = Object.keys(players).filter(sid => {
         let p = players[sid];
         return p && p.name && !sid.startsWith('bot_') && !p.isBot && !p.name.startsWith('🤖');
     }).length;
     io.emit('onlineCountUpdate', count);
+    io.emit('roomCountsUpdate', getRoomPlayerCounts());
 }
 
 const helpers = {
@@ -105,12 +121,22 @@ const helpers = {
     getAdminOnlineUsers: () => getAdminOnlineUsers(players),
     getAdminSanctionsList: () => getAdminSanctionsList(),
     broadcastOnlineCount: () => broadcastOnlineCount(),
+    broadcastRoomCounts: () => io.emit('roomCountsUpdate', getRoomPlayerCounts()),
+    cleanupRoomBeforeLeave: (oldRoom, newRoom, socket) => handleRoomExitCleanup(oldRoom, newRoom, {
+        io,
+        players,
+        socket,
+        playerFishingTimers,
+        playerTeaTimers,
+        playerSwanTimers,
+        clearKiraathaneDrinkForPlayer,
+        handlePlayerLeaveTable,
+        removePlayerFromBlackjack,
+        handleNargileDisconnect
+    }),
     playerFishingTimers,
     playerTeaTimers
 };
-
-// Sunucu Bağlamını Veri Yöneticisine Kaydet
-dataManager.setServerContext(io, players);
 
 // Baba Peti (Denizden Babam Çıksa Yerim) Yöneticisini Başlat
 fatherPetManager.init(io, players, dataManager);
@@ -163,7 +189,20 @@ async function connectToDatabase() {
 connectToDatabase();
 
 // --- SOKET BAĞLANTILARI ---
+const activeIpSockets = new Map();
+
 io.on('connection', (socket) => {
+    // 0. IP Bazlı Eşzamanlı Soket Bağlantı Sınırı (Soket Flood / DoS Koruması - Maks 15 bağlantı/IP)
+    const clientIp = getClientIp(socket);
+    const activeCount = (activeIpSockets.get(clientIp) || 0) + 1;
+    if (activeCount > 15) {
+        console.warn(`⚠️ [GÜVENLİK]: IP soket bağlantı limiti aşıldı: ${clientIp} (${activeCount} soket). Bağlantı kesildi.`);
+        socket.emit('gameError', "Çok fazla açık bağlantınız var! Lütfen diğer sekmeleri kapatın.");
+        socket.disconnect(true);
+        return;
+    }
+    activeIpSockets.set(clientIp, activeCount);
+
     // 1. Modüler Handler'ları Kaydet
     registerAuthHandlers(io, socket, players, helpers);
     registerPetShopHandlers(io, socket, players);
@@ -186,15 +225,20 @@ io.on('connection', (socket) => {
     registerZeusHandlers(io, socket, players, helpers);
     registerDailyRewardHandlers(io, socket, players, helpers);
 
-    // Çevrimiçi Oyuncu Sayısını Gönder (Botlar hariç)
+    // Çevrimiçi Oyuncu Sayısını ve Oda Bazlı Dolulukları Gönder (Botlar hariç)
     socket.emit('onlineCountUpdate', Object.keys(players).filter(sid => {
         let p = players[sid];
         return p && p.name && !sid.startsWith('bot_') && !p.isBot && !p.name.startsWith('🤖');
     }).length);
+    socket.emit('roomCountsUpdate', getRoomPlayerCounts());
 
     // Reklam Ağı Soket Dinleyicileri
     adManager.handleClientConnect(socket);
-    socket.on('submitBillboardAd', (data) => adManager.submitAd(socket, data ? data.text : ''));
+    socket.on('submitBillboardAd', (data) => {
+        if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'submitBillboardAd', 2, 5000)) return;
+        adManager.submitAd(socket, data ? data.text : '');
+    });
     socket.on('getBillboardAdState', () => socket.emit('billboardAdUpdate', adManager.getState()));
 
     // 2. Oyuncu Hareketi (Akıcı Ağ Filtrelemesi)
@@ -205,7 +249,15 @@ io.on('connection', (socket) => {
         if ((players[socket.id].isAshed || players[socket.id].isElectrocuted) && Date.now() < (players[socket.id].ashedUntil || 0)) {
             return;
         }
-        if (movementData && typeof movementData.x === 'number' && typeof movementData.y === 'number' && !isNaN(movementData.x) && !isNaN(movementData.y)) {
+        if (movementData && Number.isFinite(movementData.x) && Number.isFinite(movementData.y)) {
+            // Bu alanlar odadaki herkese yayınlanır: yalnızca beklenen türleri kabul et
+            if (typeof movementData.facing !== 'string' || !/^[a-z-]{1,16}$/i.test(movementData.facing)) movementData.facing = undefined;
+            if (movementData.isMoving !== undefined) movementData.isMoving = !!movementData.isMoving;
+            if (movementData.isSprinting !== undefined) movementData.isSprinting = !!movementData.isSprinting;
+            const clampedX = Math.max(-500, Math.min(2500, movementData.x));
+            const clampedY = Math.max(-500, Math.min(2500, movementData.y));
+            movementData.x = clampedX;
+            movementData.y = clampedY;
             let prevX = players[socket.id].x;
             let prevY = players[socket.id].y;
             let hasMoved = (prevX === undefined || prevY === undefined || Math.abs(prevX - movementData.x) > 0.05 || Math.abs(prevY - movementData.y) > 0.05);
@@ -261,127 +313,69 @@ io.on('connection', (socket) => {
         }
     });
 
-    // 3. Mekan Değiştirme
+    // 3. Mekan Değiştirme (Deklaratif RoomRegistry Yaşam Döngüsü ile)
     socket.on('changeRoom', (rawRoom) => {
         let newRoom = (typeof rawRoom === 'object' && rawRoom && rawRoom.room) ? rawRoom.room : rawRoom;
         if (!players[socket.id] || !newRoom || typeof newRoom !== 'string') return;
-        if (players[socket.id].zombieStunnedUntil > Date.now()) {
-            socket.emit('gameError', 'Zombi sersemliği bitene kadar odadan ayrılamazsın.');
+        if (!checkRateLimit(socket, 'changeRoom', 8, 2000)) return;
+
+        const access = canEnterRoom(newRoom, players[socket.id], dataManager);
+        if (!access.allowed) {
+            if (access.error) socket.emit('gameError', access.error);
+            const rejectMsg = access.error || 'Geçersiz mekan';
+            socket.emit('roomChangeRejected', {
+                room: players[socket.id].room,
+                currentRoom: players[socket.id].room,
+                reason: rejectMsg,
+                message: rejectMsg
+            });
             return;
         }
-        // Zeus'un Yıldırımı ile Çarpılma & Kül Halinde Mekan Değiştirme Yasağı
-        if ((players[socket.id].isAshed || players[socket.id].isElectrocuted) && Date.now() < (players[socket.id].ashedUntil || 0)) {
-            socket.emit('gameError', '💀 Kül halindeyken mekan değiştiremezsiniz! Küllerinizden doğmayı bekleyin.');
-            return;
-        }
 
-        // Kaya Madeni İSG (İş Sağlığı ve Güvenliği) Denetimi: Baretsiz ve Yeleksiz Giriş Yasağı
-        if (newRoom === 'mine_cave') {
-            const pObj = players[socket.id];
-            const hat = (pObj && pObj.hat) || (pObj && pObj.avatar && pObj.avatar.hat) || '';
-            const shirt = (pObj && pObj.shirt) || (pObj && pObj.avatar && pObj.avatar.shirt) || (pObj && pObj.color) || '';
-            const outfit = (pObj && pObj.outfit) || (pObj && pObj.avatar && pObj.avatar.outfit) || '';
-
-            const hasHardhat = typeof hat === 'string' && (hat.startsWith('baret_') || hat.startsWith('hats_baret_'));
-            const hasVest = (typeof shirt === 'string' && (shirt.startsWith('vest_reflector_') || shirt.startsWith('tshirts_vest_reflector_') || shirt.startsWith('shirts_vest_reflector_'))) ||
-                            (typeof outfit === 'string' && (outfit.startsWith('vest_reflector_') || outfit.startsWith('tshirts_vest_reflector_') || outfit.startsWith('shirts_vest_reflector_')));
-
-            if (!hasHardhat || !hasVest) {
-                let errReason = (!hasHardhat && !hasVest) ? "Baretsiz ve reflektörlü yeleksiz almam gençler!" : (!hasHardhat ? "Baretsiz almam gençler! Baret olmadan madene girilemez." : "Reflektörlü yeleksiz almam gençler! Yelek olmadan madene girilemez.");
-                socket.emit('gameError', `⚠️ ${errReason} İSG Şefi Semihus Aydınus madene girişinize izin vermedi.`);
-                return;
-            }
-        }
         let oldRoom = players[socket.id].room;
 
-        if (players[socket.id].isFishing) {
-            players[socket.id].isFishing = false;
-            if (playerFishingTimers[socket.id]) {
-                clearTimeout(playerFishingTimers[socket.id]);
-                delete playerFishingTimers[socket.id];
-            }
-        }
-        if ((oldRoom === 'sahil' || oldRoom === 'sahilv2') && newRoom !== oldRoom) {
-            players[socket.id].hasSwanBoat = false;
-            if (playerSwanTimers && playerSwanTimers[socket.id]) {
-                clearTimeout(playerSwanTimers[socket.id]);
-                delete playerSwanTimers[socket.id];
-            }
-        }
-        if (oldRoom === 'dostlar_kiraathanesi' && newRoom !== 'dostlar_kiraathanesi') {
-            clearKiraathaneDrinkForPlayer(io, players, socket.id);
-        }
-        if (newRoom !== oldRoom) {
-            handlePlayerLeaveTable(io, players, socket, true);
-            removePlayerFromBlackjack(io, socket.id, players);
-        }
+        handleRoomExitCleanup(oldRoom, newRoom, {
+            io,
+            players,
+            socket,
+            playerFishingTimers,
+            playerTeaTimers,
+            playerSwanTimers,
+            clearKiraathaneDrinkForPlayer,
+            handlePlayerLeaveTable,
+            removePlayerFromBlackjack,
+            handleNargileDisconnect
+        });
 
         socket.leave(oldRoom);
         socket.to(oldRoom).emit('playerDisconnected', socket.id);
 
         socket.join(newRoom);
         players[socket.id].room = newRoom;
+        if (newRoom !== oldRoom) dataManager.markOnboardingStep(players[socket.id].name, 'explore');
 
         const spawnPos = getRoomSpawn(newRoom, oldRoom);
         players[socket.id].x = spawnPos.x;
         players[socket.id].y = spawnPos.y;
 
-        if (newRoom.startsWith("house_")) {
-            let parsed = dataManager.parseHouseRoom(newRoom);
-            if (parsed) {
-                let isDemo = (parsed.owner === 'ornek' || parsed.owner === 'demo');
-                if (isDemo) {
-                    let demoType = parsed.houseType || 'standart';
-                    let demoFurn = getDemoHouseConfig(demoType);
-                    socket.emit('houseDataUpdate', {
-                        owner: 'Örnek Daire',
-                        type: demoType,
-                        houseId: newRoom,
-                        furniture: demoFurn,
-                        isDemo: true
-                    });
-                } else {
-                    let hData = dataManager.persistentData.users[parsed.owner];
-                    if (hData) {
-                        let targetHouse = null;
-                        let targetType = parsed.houseType;
-                        if (hData.houses && targetType && hData.houses[targetType]) {
-                            targetHouse = hData.houses[targetType];
-                        } else if (hData.houses && Object.keys(hData.houses).length > 0) {
-                            targetType = targetType || Object.keys(hData.houses)[0];
-                            targetHouse = hData.houses[targetType];
-                        } else if (hData.house) {
-                            targetHouse = hData.house;
-                            targetType = targetType || hData.house.type || 'standart';
-                        }
-
-                        if (targetHouse) {
-                            socket.emit('houseDataUpdate', {
-                                ...targetHouse,
-                                owner: parsed.owner,
-                                type: targetType,
-                                houseId: `${parsed.owner}_${targetType}`
-                            });
-                        }
-                    }
-                }
-            }
-        }
+        syncHouseRoomOnEnter(newRoom, socket, dataManager);
 
         fatherPetManager.handleRoomChange(socket.id, oldRoom, newRoom);
         petManager.handleRoomChange(socket.id, oldRoom, newRoom);
-        if (oldRoom === 'nargile_cafe' && newRoom !== 'nargile_cafe') {
-            handleNargileDisconnect(socket.id);
-        }
 
         socket.emit('currentPlayers', getRoomPlayers(newRoom));
         socket.emit('activeFatherPets', fatherPetManager.getPetsInRoom(newRoom));
         socket.emit('activeCompanionPets', petManager.getPetsInRoom(newRoom));
         socket.to(newRoom).emit('newPlayer', { id: socket.id, player: players[socket.id] });
+        io.emit('roomCountsUpdate', getRoomPlayerCounts());
     });
 
     // 4. Bağlantı Kopması
     socket.on('disconnect', () => {
+        const curCount = activeIpSockets.get(clientIp) || 1;
+        if (curCount <= 1) activeIpSockets.delete(clientIp);
+        else activeIpSockets.set(clientIp, curCount - 1);
+
         handleNargileDisconnect(socket.id);
         fatherPetManager.handleDisconnect(socket.id);
         petManager.handleDisconnect(socket.id);
@@ -403,12 +397,17 @@ io.on('connection', (socket) => {
         if (players[socket.id]) {
             let pName = players[socket.id].name;
             let room = players[socket.id].room;
+            let wasGuest = !!players[socket.id].isGuest;
             console.log(`${pName} oyundan ayrıldı.`);
 
             handlePlayerLeaveTable(io, players, socket, true);
             removePlayerFromBlackjack(io, socket.id, players);
 
-            dataManager.saveUserData(pName);
+            if (wasGuest) {
+                dataManager.cleanupGuestUser(pName);
+            } else {
+                dataManager.saveUserData(pName);
+            }
             delete players[socket.id];
             io.to(room).emit('playerDisconnected', socket.id);
             broadcastOnlineCount();
@@ -431,18 +430,21 @@ process.on('unhandledRejection', (reason, promise) => {
     console.error('⚠️ [KRİTİK GÜVENLİK KATMANI - UNHANDLED REJECTION]:', reason);
 });
 
-// Güvenli Kapanma (Graceful Shutdown)
-process.on('SIGINT', async () => {
-    console.log('\nSunucu kapatılıyor, canlı veriler veritabanına kaydediliyor...');
+// Güvenli Kapanma (Graceful Shutdown - Hem SIGINT hem Render SIGTERM için MongoDB + Disk senkronizasyonu)
+async function gracefulShutdown(signal) {
+    console.log(`\n[${signal}] Sunucu kapatılıyor, canlı veriler veritabanına kaydediliyor...`);
     try {
         await dataManager.savePersistentData();
+        dataManager.flushNowSync();
         if (mongoose.connection.readyState === 1) {
             await mongoose.connection.close();
             console.log('🍃 MongoDB bağlantısı kapatıldı.');
         }
     } catch (_) {}
     process.exit(0);
-});
+}
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 
 server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {

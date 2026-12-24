@@ -1,12 +1,25 @@
 // src/handlers/voiceHandler.js - WebRTC Tabanlı Masa İçi Sesli Sohbet (Peer-to-Peer Voice Chat) Sinyal Yöneticisi
+const { checkRateLimit } = require('../utils/securityUtils');
 
-const voiceRooms = {}; // tableId -> Set of socketId
+const voiceRooms = Object.create(null); // tableId -> Set of socketId
+
+function isValidVoiceTableId(tableId) {
+    return typeof tableId === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(tableId);
+}
+
+function shareVoiceRoom(sidA, sidB) {
+    for (const tid in voiceRooms) {
+        if (voiceRooms[tid].has(sidA) && voiceRooms[tid].has(sidB)) return true;
+    }
+    return false;
+}
 
 function registerVoiceHandlers(io, socket, players) {
 
     // 1. Masanın Sesli Sohbet Kanalına Katılma
     socket.on('voiceJoinRoom', (data) => {
-        if (!data || !data.tableId) return;
+        if (!players[socket.id] || !data || !isValidVoiceTableId(data.tableId)) return;
+        if (!checkRateLimit(socket, 'voiceJoinRoom', 5, 3000)) return;
 
         // Jammer Sinyal Kesici Kontrolü
         if (players[socket.id]?.jammerExpiresAt && players[socket.id].jammerExpiresAt > Date.now()) {
@@ -49,9 +62,11 @@ function registerVoiceHandlers(io, socket, players) {
 
     // 2. WebRTC Sinyal İletimi (Offer / Answer / ICE Candidate)
     socket.on('voiceSignal', (data) => {
-        if (!data || !data.to || !data.signal) return;
+        if (!players[socket.id] || !data || typeof data.to !== 'string' || !data.signal) return;
+        if (!checkRateLimit(socket, 'voiceSignal', 40, 2000)) return;
         if (players[socket.id]?.jammerExpiresAt && players[socket.id].jammerExpiresAt > Date.now()) return;
         let targetSocketId = data.to;
+        if (!players[targetSocketId] || !shareVoiceRoom(socket.id, targetSocketId)) return;
 
         io.to(targetSocketId).emit('voiceSignal', {
             from: socket.id,
@@ -62,7 +77,9 @@ function registerVoiceHandlers(io, socket, players) {
 
     // 3. Konuşma Durumu (Ses Dalgası Göstergesi - Speaking Indicator)
     socket.on('voiceSpeaking', (data) => {
-        if (!data || !data.tableId) return;
+        if (!players[socket.id] || !data || !isValidVoiceTableId(data.tableId)) return;
+        if (!voiceRooms[data.tableId] || !voiceRooms[data.tableId].has(socket.id)) return;
+        if (!checkRateLimit(socket, 'voiceSpeaking', 20, 2000)) return;
         let roomKey = `voice_${data.tableId}`;
         socket.to(roomKey).emit('voiceUserSpeaking', {
             socketId: socket.id,
@@ -73,19 +90,21 @@ function registerVoiceHandlers(io, socket, players) {
 
     // 4. Masanın Sesli Sohbet Kanalından Ayrılma
     socket.on('voiceLeaveRoom', (data) => {
-        if (!data || !data.tableId) return;
+        if (!players[socket.id] || !data || !isValidVoiceTableId(data.tableId)) return;
         leaveVoiceRoom(socket, data.tableId);
     });
 }
 
 function leaveVoiceRoom(socket, tableId) {
-    if (!voiceRooms[tableId]) return;
+    if (!isValidVoiceTableId(tableId) || !voiceRooms[tableId]) return;
     if (voiceRooms[tableId].has(socket.id)) {
         voiceRooms[tableId].delete(socket.id);
-        socket.leave(`voice_${tableId}`);
-        socket.to(`voice_${tableId}`).emit('voiceUserLeft', {
-            socketId: socket.id
-        });
+        if (typeof socket.leave === 'function') socket.leave(`voice_${tableId}`);
+        if (typeof socket.to === 'function') {
+            socket.to(`voice_${tableId}`).emit('voiceUserLeft', {
+                socketId: socket.id
+            });
+        }
         if (voiceRooms[tableId].size === 0) {
             delete voiceRooms[tableId];
         }

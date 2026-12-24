@@ -43,10 +43,11 @@ function givePlayerTeaWithTimer(io, players, targetSocketId, targetUsername, dur
         if (currentTarget && (currentTarget.heldItem === 'cay' || currentTarget.hasTea)) {
             currentTarget.heldItem = 'none';
             currentTarget.hasTea = false;
-            if (dataManager.persistentData.users[targetUsername]) {
-                dataManager.persistentData.users[targetUsername].avatar.heldItem = 'none';
-                dataManager.persistentData.users[targetUsername].teaExpiresAt = null;
-                delete dataManager.persistentData.users[targetUsername].propInventory['props_cay'];
+            const uRecord = dataManager.persistentData.users[targetUsername];
+            if (uRecord) {
+                if (uRecord.avatar) uRecord.avatar.heldItem = 'none';
+                uRecord.teaExpiresAt = null;
+                if (uRecord.propInventory) delete uRecord.propInventory['props_cay'];
                 dataManager.savePersistentData();
             }
             io.to(currentTarget.room).emit('playerAvatarChange', {
@@ -120,6 +121,7 @@ function getPlayerDetailedLocation(sid, p) {
     if (r === "sanalika_cadde") return `🏙️ 1. Cadde (İzometrik 3D) (X: ${x}, Y: ${y})`;
     if (r === "star_caddesi") return `🌟 Star Caddesi (1000x625) (X: ${x}, Y: ${y})`;
     if (r === "meydanv2") return `🏙️ Meydan v2 (1000x625) (X: ${x}, Y: ${y})`;
+    if (r === "meydan_neon") return `🌳 Yeni Meydan 1 (1000x625) (X: ${x}, Y: ${y})`;
     if (r.startsWith("house_")) {
         let owner = r.replace("house_", "");
         return `🏠 ${owner}'in Evi (X: ${x}, Y: ${y})`;
@@ -152,9 +154,9 @@ function getAdminOnlineUsers(players) {
             room: p.room || "sokak",
             x: Math.round(p.x || 0),
             y: Math.round(p.y || 0),
-            isAdmin: !!(p.isAdmin || (p.name && p.name.toLowerCase() === 'elyesa')),
-            isMod: !!(!p.isAdmin && p.name && p.name.toLowerCase() !== 'elyesa' && (p.isMod || p.role === 'mod' || p.role === 'moderator')),
-            role: p.role || ((p.isAdmin || (p.name && p.name.toLowerCase() === 'elyesa')) ? 'admin' : (p.isMod ? 'mod' : 'user')),
+            isAdmin: dataManager.normalizeRole(p.role) === 'admin',
+            isMod: dataManager.normalizeRole(p.role) === 'mod',
+            role: dataManager.normalizeRole(p.role),
             isFishing: !!p.isFishing,
             hasTea: !!p.hasTea,
             isMuted: isMuted,

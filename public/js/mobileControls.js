@@ -48,7 +48,12 @@ function checkMobileDeviceHUD() {
         (typeof window !== 'undefined' && 'ontouchstart' in window) ||
         (maxTouch > 0);
 
-    let shouldShow = isMobile || currentJoystickSettings.alwaysShow || isJoystickDragModeActive;
+    // Giriş ekranı açıkken kumanda gösterilmez: "Misafir Olarak Gez" düğmesinin üstüne biniyordu.
+    // Girişten sonra main.js (loginSuccess) bu fonksiyonu yeniden çağırır.
+    const loginEl = document.getElementById('loginScreen');
+    const isLoginOpen = !!loginEl && loginEl.style.display !== 'none';
+
+    let shouldShow = !isLoginOpen && (isMobile || currentJoystickSettings.alwaysShow || isJoystickDragModeActive);
 
     let joy = document.getElementById('mobileControlsOverlay');
     let actionBtn = document.getElementById('mobileActionBtn');

@@ -82,8 +82,9 @@ function shootBall(gameData, playerId, angle, power, spinX = 0, spinY = 0) {
     let white = gameData.balls.white;
     if (!white || !white.active || Math.abs(white.vx) > 0.02 || Math.abs(white.vy) > 0.02) return false;
 
-    let clampedPower = Math.min(24, Math.max(1, power));
-    let rad = angle * (Math.PI / 180);
+    if (!Number.isFinite(Number(angle)) || !Number.isFinite(Number(power))) return false;
+    let clampedPower = Math.min(24, Math.max(1, Number(power)));
+    let rad = Number(angle) * (Math.PI / 180);
     white.vx = Math.cos(rad) * clampedPower;
     white.vy = Math.sin(rad) * clampedPower;
     white.spinX = 0; // Masadan falso spin kaldırıldı
@@ -98,6 +99,12 @@ function shootBall(gameData, playerId, angle, power, spinX = 0, spinY = 0) {
 
 function placeWhiteBall(gameData, playerId, x, y) {
     if (gameData.players[gameData.turnIndex] !== playerId || !gameData.ballInHand) return false;
+    const nx = Number(x), ny = Number(y);
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) return false;
+    // Oyun alanı 22–578 × 22–278 (600×300 masa); beyaz top bantların dışına konamaz
+    if (nx < 0 || nx > 600 || ny < 0 || ny > 300) return false;
+    x = Math.max(35, Math.min(565, nx));
+    y = Math.max(35, Math.min(265, ny));
     
     for (let key in gameData.balls) {
         if (key === 'white' || !gameData.balls[key].active) continue;
