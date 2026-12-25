@@ -14,7 +14,7 @@ const ROOM_SPAWN_MAP = {
         cadde: { x: 720, y: 240 },
         kafe: { x: 400, y: 125 },
         nargile_cafe: { x: 670, y: 125 },
-        market: { x: 730, y: 350 },
+        market: { x: 717, y: 318 },
         emlakci: { x: 180, y: 125 },
         default: { x: 350, y: 230 }
     },
@@ -23,8 +23,8 @@ const ROOM_SPAWN_MAP = {
         cadde2: { x: 730, y: 230 },
         ganyan: { x: 210, y: 145 },
         dedenin_yeri: { x: 585, y: 145 },
-        dostlar_kiraathanesi: { x: 650, y: 380 },
-        pet_shop: { x: 120, y: 395 }, // Pet Shop iç mekanından çıkınca dükkan önünde doğar
+        dostlar_kiraathanesi: { x: 650, y: 315 },
+        pet_shop: { x: 120, y: 320 }, // Pet Shop iç mekanından çıkınca dükkan önünde doğar
         default: { x: 400, y: 230 }
     },
     pet_shop: {
@@ -34,7 +34,7 @@ const ROOM_SPAWN_MAP = {
     cadde2: {
         cadde: { x: 70, y: 235 },
         vip_club: { x: 98, y: 140 },
-        mine_cave: { x: 880, y: 460 },
+        mine_cave: { x: 800, y: 480 },
         botanic_shop: { x: 320, y: 190 },
         kultur_merkezi_lobi: { x: 780, y: 190 },
         default: { x: 250, y: 235 }
@@ -52,14 +52,14 @@ const ROOM_SPAWN_MAP = {
         default: { x: 500, y: 530 }
     },
     optik: {
-        cadde2: { x: 670, y: 490 },
-        avm_kat1: { x: 670, y: 490 },
-        default: { x: 670, y: 490 }
+        cadde2: { x: 660, y: 438 },
+        avm_kat1: { x: 660, y: 438 },
+        default: { x: 660, y: 438 }
     },
     optika: {
-        cadde2: { x: 670, y: 490 },
-        avm_kat1: { x: 670, y: 490 },
-        default: { x: 670, y: 490 }
+        cadde2: { x: 660, y: 438 },
+        avm_kat1: { x: 660, y: 438 },
+        default: { x: 660, y: 438 }
     },
     kultur_merkezi_lobi: {
         cadde2: { x: 500, y: 550 },
@@ -121,7 +121,7 @@ const ROOM_SPAWN_MAP = {
         emlakci: { x: 140, y: 195 },
         nargile_cafe: { x: 640, y: 195 },
         market: { x: 880, y: 195 },
-        housing_portal: { x: 180, y: 560 },
+        housing_portal: { x: 125, y: 595 },
         sahilv2: { x: 500, y: 560 },
         sahil_yolu: { x: 500, y: 560 },
         default: { x: 500, y: 350 }
@@ -138,18 +138,18 @@ const ROOM_SPAWN_MAP = {
         default: { x: 500, y: 440 }
     },
     sahilv2: {
-        sokak: { x: 920, y: 550 },
-        meydanv2: { x: 920, y: 550 },
-        sahil_yolu: { x: 920, y: 550 },
-        cadde: { x: 920, y: 550 },
+        sokak: { x: 900, y: 520 },
+        meydanv2: { x: 900, y: 520 },
+        sahil_yolu: { x: 900, y: 520 },
+        cadde: { x: 900, y: 520 },
         sahil: { x: 740, y: 390 },
         default: { x: 740, y: 390 }
     },
     sahil_yolu: {
         sokak: { x: 910, y: 260 }, // Meydan v1'den girişte doğu tarafta doğar
         sahil: { x: 85, y: 260 },  // Sahil v1'den girişte batı kumsal tarafta doğar
-        meydanv2: { x: 500, y: 70 },
-        sahilv2: { x: 880, y: 520 },
+        meydanv2: { x: 500, y: 260 },
+        sahilv2: { x: 880, y: 490 },
         avm_kat1: { x: 500, y: 250 },
         default: { x: 500, y: 260 }
     },

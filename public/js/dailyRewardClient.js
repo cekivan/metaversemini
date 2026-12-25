@@ -578,6 +578,36 @@
         });
     }
 
+    // Yüzen rozet alt menü düğmelerinin ya da dokunmatik kumandanın üstüne binmesin: boş ilk köşeye konur,
+    // boş yer yoksa gizlenir (sol şeritteki hediye simgesi uyarı noktasını zaten gösterir).
+    function placeFloatingBadge(badge) {
+        const rectOf = id => {
+            const el = document.getElementById(id);
+            const r = el ? el.getBoundingClientRect() : null;
+            return r && r.width > 0 && r.height > 0 ? r : null;
+        };
+        const bar = rectOf('gameBottomControlBar');
+        const blocks = [bar, rectOf('joystickBase'), rectOf('mobileActionBtn')].filter(Boolean);
+        const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+        badge.style.whiteSpace = 'nowrap';
+        badge.style.right = 'auto';
+        badge.style.left = '0px';
+        const w = badge.offsetWidth, h = badge.offsetHeight, gap = 8;
+        const spots = [{ x: vw - w - 24, y: vh - h - 24 }];
+        if (bar) spots.push({ x: Math.min(vw - w - 12, bar.right - w - 12), y: bar.top - h - 14 });
+        spots.push({ x: 24, y: vh - h - 24 });
+        const free = spots.find(s => s.x >= 0 && s.y >= 0 && !blocks.some(b =>
+            s.x < b.right + gap && s.x + w > b.left - gap && s.y < b.bottom + gap && s.y + h > b.top - gap));
+        if (!free) {
+            badge.style.display = 'none';
+            return;
+        }
+        badge.style.bottom = 'auto';
+        badge.style.left = free.x + 'px';
+        badge.style.top = free.y + 'px';
+    }
+    window.addEventListener('resize', () => setTimeout(updateFloatingBadge, 250));
+
     // Floating Badge & Sol Şerit Seri Ateşi / Yarın Teaser Senkronu
     function updateFloatingBadge() {
         const badge = document.getElementById('drFloatingBadge');
@@ -587,6 +617,7 @@
         if (badge) {
             if (currentStatus && currentStatus.canClaim && !isModalOpen) {
                 badge.style.display = 'flex';
+                placeFloatingBadge(badge);
             } else {
                 badge.style.display = 'none';
             }
