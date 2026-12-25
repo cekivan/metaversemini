@@ -325,3 +325,18 @@ test('Yürüyüş toplu paketle, durma tekil paketle gider; odadan çıkanın be
     clients[1].off('playersMoved', onBatch);
     clients[1].off('playerMoved', onSingle);
 });
+
+test('Kültür Merkezi: mikrofon/davet ile herkese ham metin yayınlanamaz', async () => {
+    await reset();
+    const { kulturState } = require('../src/handlers/kulturMerkeziHandler');
+    [0, 1].forEach(i => { players[id(i)].room = 'kultur_merkezi_sahne'; });
+    fire(0, 'joinStageQueue', { mode: 'standup' });
+    assert.strictEqual(kulturState.currentPerformance.username, players[id(0)].name);
+    fire(0, 'grantAudienceMic', { targetUsername: '<img src=x onerror=alert(1)>' });
+    fire(0, 'inviteToStage', { targetUsername: '<img src=x>' });
+    assert.deepStrictEqual(kulturState.unmutedAudienceMembers, []);
+    assert.deepStrictEqual(kulturState.currentPerformance.invitedGuests, []);
+    fire(0, 'grantAudienceMic', { targetUsername: players[id(1)].name.toUpperCase() });
+    assert.deepStrictEqual(kulturState.unmutedAudienceMembers, [players[id(1)].name]);
+    fire(0, 'leaveStage');
+});

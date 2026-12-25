@@ -184,6 +184,12 @@ function finishPerformance(io, players, reason = 'manual') {
     startNextPerformance(io, players);
 }
 
+function findOnlinePlayer(players, name) {
+    const lower = String(name).trim().toLowerCase();
+    const sid = Object.keys(players).find(id => !players[id]?.isBot && players[id]?.name?.toLowerCase() === lower);
+    return sid ? { sid, name: players[sid].name } : null;
+}
+
 function registerKulturMerkeziHandlers(io, socket, players, helpers) {
     // 1. Durum Alma
     socket.on('getKulturState', () => {
@@ -283,7 +289,9 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
             return;
         }
 
-        const targetUser = data.targetUsername;
+        // Ad herkese yayınlanır: istemcinin yazdığı metin değil, çevrimiçi oyuncunun gerçek adı kullanılır
+        const onlineTarget = findOnlinePlayer(players, data.targetUsername);
+        const targetUser = onlineTarget ? onlineTarget.name : dataManager.sanitizeString(data.targetUsername, 30);
         if (kulturState.currentPerformance.invitedGuests.includes(targetUser)) {
             socket.emit('gameError', 'Bu oyuncu zaten sahnede davetli!');
             return;
@@ -294,7 +302,7 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
         }
 
         // Hedef oyuncunun soketini bul
-        const targetSid = Object.keys(players).find(sid => players[sid]?.name?.toLowerCase() === targetUser.toLowerCase());
+        const targetSid = onlineTarget?.sid;
         if (!targetSid) {
             socket.emit('gameError', `${targetUser} şu anda çevrimdışı!`);
             return;
@@ -316,7 +324,11 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
             return;
         }
 
-        const target = data.targetUsername;
+        const target = findOnlinePlayer(players, data.targetUsername)?.name;
+        if (!target) {
+            socket.emit('gameError', 'Bu oyuncu şu anda çevrimdışı!');
+            return;
+        }
         if (!kulturState.unmutedAudienceMembers.includes(target)) {
             kulturState.unmutedAudienceMembers.push(target);
         }
