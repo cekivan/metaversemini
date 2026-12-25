@@ -221,7 +221,7 @@
         // Eğer sıra Yapay Zeka (O) ile başladıysa ilk hamleyi yap
         if (gameActive && gameMode === 'ai' && currentPlayer === 'O') {
             setTimeout(() => {
-                if (!gameActive || currentPlayer !== 'O') return;
+                if (serverXoxData || !gameActive || currentPlayer !== 'O') return; // Bu arada gerçek masa başladıysa tahtaya dokunma
                 const aiMove = getAiMove();
                 if (aiMove !== -1) {
                     makeMove(aiMove, 'O');
@@ -264,7 +264,7 @@
             updateXoxUI();
             // Yapay Zeka Hamlesi (Gerçekçi 300ms düşünme hissi)
             setTimeout(() => {
-                if (!gameActive) return;
+                if (serverXoxData || !gameActive) return;
                 const aiMove = getAiMove();
                 if (aiMove !== -1) {
                     makeMove(aiMove, 'O');

@@ -18,6 +18,17 @@ function sanitizeHexColor(val, fallback = null) {
     return fallback;
 }
 
+// Eskiden mağazadan renkli alınmış saç (ör. hair_..._x__red) o renkle ücretsiz takılabilir
+const HAIR_VARIANT_IDS = {
+    '#dc2626': 'red', '#1e3a8a': 'navy', '#facc15': 'blonde', '#10b981': 'green', '#0284c7': 'blue',
+    '#18181b': 'black', '#ffffff': 'white', '#ec4899': 'pink', '#9333ea': 'purple', '#92400e': 'brown'
+};
+function ownsHairVariant(userData, hairId, hex) {
+    const variant = Object.prototype.hasOwnProperty.call(HAIR_VARIANT_IDS, hex) ? HAIR_VARIANT_IDS[hex] : null;
+    return !!variant && !!hairId && Array.isArray(userData.inventory)
+        && userData.inventory.some(k => typeof k === 'string' && k.endsWith(`${hairId}__${variant}`));
+}
+
 function registerEconomyHandlers(io, socket, players, helpers) {
     const { playerFishingTimers, playerTeaTimers, givePlayerTeaWithTimer, getAdminOnlineUsers, getAdminSanctionsList, getPlayersInRoom } = helpers;
 
@@ -164,8 +175,13 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         };
 
         const rawColor = data.color || (singleCat === 'hat' ? data.hairColor : (singleCat === 'face' ? data.faceColor : null)) || 'original';
-        const colorId = getOwn(COLOR_TO_ID, rawColor) || 'original';
-        const colorHex = getOwn(COLOR_MAP, rawColor) || 'original';
+        let colorId = getOwn(COLOR_TO_ID, rawColor) || 'original';
+        let colorHex = getOwn(COLOR_MAP, rawColor) || 'original';
+        // Saç yalnız berberde, parayla boyanır; buradan yeni renk alınamaz
+        if (singleCat === 'hair' && !ownsHairVariant(userData, itemId, colorHex)) {
+            colorId = 'original';
+            colorHex = 'original';
+        }
 
         // Renk varyantı destekleyen giyim kategorileri (props, skins ve kostümler hariç)
         const supportsVariants = !['props', 'skins', 'costumes'].includes(normCat) && !itemId.startsWith('costume_');
@@ -205,8 +221,8 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         } else if (singleCat === 'hair') {
             userData.avatar.hair = itemId;
             players[socket.id].hair = itemId;
-            userData.avatar.hairColor = colorHex;
-            players[socket.id].hairColor = colorHex;
+            if (colorHex !== 'original') userData.avatar.hairColor = colorHex; // Aksi hâlde saç boyası yeni modelde de kalır
+            players[socket.id].hairColor = userData.avatar.hairColor;
         } else if (singleCat === 'face') {
             userData.avatar.face = itemId;
             players[socket.id].face = itemId;
@@ -365,7 +381,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         if (newAv.face !== undefined && userOwnsAvatarPart(userData, ['faces'], newAv.face)) userData.avatar.face = newAv.face;
         if (newAv.hairColor !== undefined) {
             const safeColor = sanitizeHexColor(newAv.hairColor);
-            if (safeColor) userData.avatar.hairColor = safeColor;
+            if (safeColor && ownsHairVariant(userData, userData.avatar.hair, safeColor)) userData.avatar.hairColor = safeColor;
         }
         const wantsInvisibility = (newAv.outfit === 'costume_invisibility' || newAv.costume === 'costume_invisibility');
         const hasActiveInvisibility = !!(userData.invisibilityExpiresAt && userData.invisibilityExpiresAt > Date.now());
@@ -507,19 +523,33 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         socket.emit('systemMessage', "✨ Kıyafet kombinasyonunuz başarıyla kaydedildi!");
     });
 
-    // 1.05 K2 SAÇ RENGİ AYARLAMA (SANALİKA RENK VARYASYONU SİSTEMİ)
+    // 1.05 BERBERDE SAÇ BOYAMA (ücretli)
     socket.on('setAvatarHairColor', (data) => {
         if (!players[socket.id] || !data || !data.hairColor) return;
-        const safeHair = sanitizeHexColor(data.hairColor);
-        if (!safeHair) return;
+        if (!checkRateLimit(socket, 'dyeHair', 3, 2000)) return;
+        const dyePrices = config.HAIR_DYE_PRICES;
+        const safeHair = typeof data.hairColor === 'string' ? data.hairColor.trim().toLowerCase() : '';
+        if (!Object.prototype.hasOwnProperty.call(dyePrices, safeHair)) return;
         let username = players[socket.id].name;
         let uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
         let userData = dataManager.persistentData.users[uKey];
         if (!userData || !userData.avatar) return;
 
+        if (userData.avatar.hairColor === safeHair) return; // Zaten bu renk; ikinci kez ücret alınmaz
+        const price = dyePrices[safeHair];
+        const curMoney = Number.isFinite(Number(userData.money)) ? Number(userData.money) : 0;
+        if (curMoney < price) {
+            socket.emit('gameError', `Yetersiz bakiye! Bu saç boyası ${price} TL. Bakiyeniz: ${curMoney} TL.`);
+            socket.emit('wardrobeUpdate', { avatar: userData.avatar, inventory: userData.inventory });
+            return;
+        }
+        userData.money = curMoney - price;
+        players[socket.id].money = userData.money;
         userData.avatar.hairColor = safeHair;
         players[socket.id].hairColor = safeHair;
         dataManager.savePersistentData();
+        socket.emit('moneyUpdate', userData.money);
+        socket.emit('wardrobeUpdate', { avatar: userData.avatar, inventory: userData.inventory });
 
         io.to(players[socket.id].room).emit('playerAvatarChange', {
             id: socket.id,

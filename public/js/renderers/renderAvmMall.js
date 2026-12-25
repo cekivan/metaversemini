@@ -1133,7 +1133,7 @@
         // Kat 2: galeri boşluğunun karşısına düz yürüyüş zaten mümkün değil (önceden de böyle); kanepeler
         // Chronos-Sartoria duvar koridorunu ve merdiven-Berber yolunu kapatmayacak yerlerde.
         avm_kat2: [
-            { kind: 'sofa', axis: 'v', u0: 0.84, u1: 0.90, v0: 0.40, v1: 0.54 },
+            { kind: 'sofa', axis: 'v', u0: 0.84, u1: 0.90, v0: 0.40, v1: 0.54, flip: true }, // Galeri boşluğuna bakar
             { kind: 'sofa', axis: 'v', u0: 0.05, u1: 0.11, v0: 0.36, v1: 0.50 },
             { kind: 'plant', u: 0.90, v: 0.08, rx: 16, ry: 8, style: 'dark' },
             { kind: 'plant', u: 0.08, v: 0.90, rx: 16, ry: 8, style: 'dark' },
@@ -1187,6 +1187,15 @@
     // VIP Kanepe (Kat 2): koyu kaide + kadife arkalık + kolçaklar + minder
     function sofaBoxes(d) {
         const { a0, a1, c0, c1 } = getAxisRange(d);
+        if (d.flip) { // Arkalık bakana yakın (+c) tarafta: önce minder, sonra arkalık çizilir
+            return [
+                { box: localBox(d, a0, a1, c0, c1, 0, 8), color: '#1f1430' },
+                { box: localBox(d, a0, a0 + 0.014, c0, c1, 8, 24), color: '#5b21b6' },
+                { box: localBox(d, a0 + 0.014, a1 - 0.014, c0, c1 - 0.020, 8, 16), color: '#7c3aed' },
+                { box: localBox(d, a1 - 0.014, a1, c0, c1, 8, 24), color: '#5b21b6' },
+                { box: localBox(d, a0, a1, c1 - 0.020, c1, 8, 34), color: '#6d28d9' }
+            ];
+        }
         return [
             { box: localBox(d, a0, a1, c0, c1, 0, 8), color: '#1f1430' },
             { box: localBox(d, a0, a1, c0, c0 + 0.020, 8, 34), color: '#6d28d9' },
@@ -1581,12 +1590,14 @@
         const seats = [];
         (AVM_DECOR[floor] || []).forEach(d => {
             if (d.kind !== 'bench' && d.kind !== 'sofa') return;
-            const { a0, a1, c1 } = getAxisRange(d);
+            const { a0, a1, c0, c1 } = getAxisRange(d);
+            const front = d.flip ? c0 - 0.005 : c1 + 0.005; // Oturağın açık kenarı
+            const facing = d.flip ? (d.axis === 'u' ? 'up-left' : 'up-right') : (d.axis === 'u' ? 'down-right' : 'down-left');
             const label = d.kind === 'bench' ? 'AVM Dinlenme Bankı' : 'VIP Kadife Kanepe';
             [0.25, 0.75].forEach(t => {
                 const a = a0 + (a1 - a0) * t;
-                const feet = d.axis === 'u' ? isoToScreen(a, c1 + 0.005) : isoToScreen(c1 + 0.005, a);
-                seats.push({ x: Math.round(feet.x), y: Math.round(feet.y - 21), facing: d.axis === 'u' ? 'down-right' : 'down-left', label });
+                const feet = d.axis === 'u' ? isoToScreen(a, front) : isoToScreen(front, a);
+                seats.push({ x: Math.round(feet.x), y: Math.round(feet.y - 21), facing, label });
             });
         });
         return seats;

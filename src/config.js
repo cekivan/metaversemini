@@ -45,6 +45,7 @@ module.exports = {
 
     // Sunucu satın alımları ve tarayıcı katalogları ortak fiyat kaynağını kullanır.
     WARDROBE_ITEM_PRICES: economyPrices.WARDROBE_ITEM_PRICES,
+    HAIR_DYE_PRICES: economyPrices.HAIR_DYE_PRICES,
     DAILY_QUEST_REWARDS: economyPrices.DAILY_QUEST_REWARDS,
 
     // Konut Fiyatları & İsimleri

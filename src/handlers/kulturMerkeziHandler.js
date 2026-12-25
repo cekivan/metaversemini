@@ -10,11 +10,16 @@ const BUFFET_ITEMS = {
     chips: { id: 'chips', name: 'Tırtıklı Patates Cipsi', price: 15, icon: '🍟' }
 };
 
+const HALL = 'kultur_merkezi_sahne';
+const INTERMISSION_MS = 30000; // İki sanatçı arasındaki hazırlık süresi
+const ARRIVAL_MS = 30000;      // Sırası gelip salonda olmayan sanatçının gelmesi için tanınan süre
+
 // Global Kültür Merkezi Durumu
 const kulturState = {
     stageMode: 'standup', // 'standup' | 'music' | 'rap' | 'talkshow' | 'poetry'
     currentPerformance: null, // { performerId, username, mode, startedAt, durationSec, timerId, invitedGuests: [] }
     queue: [], // [ { socketId, username, mode, durationSec, joinedAt } ]
+    intermission: null, // { endsAt, timerId, announcedTo } -> sıradaki sanatçı sahneye çıkana kadar geri sayım
     tomatoCount: 0, // 0..20 (20 olunca auto-kick)
     unmutedAudienceMembers: [], // Komedyenin söz verdiği seyirciler
     raisedHands: [], // Soru sormak/laf atmak için el kaldıran seyirciler
@@ -60,6 +65,10 @@ function getPublicKulturState() {
         } : null,
         queue: kulturState.queue.map(q => ({ username: q.username, mode: q.mode })),
         queueLength: kulturState.queue.length,
+        intermission: (kulturState.intermission && kulturState.queue[0]) ? {
+            username: kulturState.queue[0].username,
+            leftMs: Math.max(0, kulturState.intermission.endsAt - Date.now())
+        } : null,
         tomatoCount: kulturState.tomatoCount,
         unmutedAudienceMembers: kulturState.unmutedAudienceMembers,
         raisedHands: kulturState.raisedHands,
@@ -84,10 +93,58 @@ function broadcastKulturState(io) {
     io.to('cadde2').emit('kulturStateUpdate', pub);
 }
 
-function startNextPerformance(io, players) {
-    if (kulturState.currentPerformance && kulturState.currentPerformance.timerId) {
-        clearTimeout(kulturState.currentPerformance.timerId);
+function clearIntermission() {
+    if (kulturState.intermission) clearTimeout(kulturState.intermission.timerId);
+    kulturState.intermission = null;
+}
+
+// Sahne boşaldı: sırada biri varsa 30 sn geri sayım başlar, yoksa sahne boş kalır
+function startIntermission(io, players) {
+    clearIntermission();
+    if (kulturState.queue.length === 0) {
+        startNextPerformance(io, players);
+        return;
     }
+    kulturState.tomatoCount = 0;
+    kulturState.unmutedAudienceMembers = [];
+    kulturState.raisedHands = [];
+    kulturState.activeLighters.clear();
+    kulturState.intermission = {
+        endsAt: Date.now() + INTERMISSION_MS,
+        timerId: setTimeout(() => {
+            kulturState.intermission = null;
+            startNextPerformance(io, players);
+        }, INTERMISSION_MS),
+        announcedTo: null
+    };
+    onQueueChanged(io, players);
+}
+
+// Sıra değişince geri sayımı günceller; sıradaki sanatçı salonda olmasa da kendi sayacını görür
+function onQueueChanged(io, players) {
+    const brk = kulturState.intermission;
+    if (brk) {
+        const next = kulturState.queue[0];
+        if (brk.announcedTo && brk.announcedTo !== next?.socketId) io.to(brk.announcedTo).emit('stageCallCancelled');
+        if (!next) {
+            clearIntermission();
+            startNextPerformance(io, players);
+            return;
+        }
+        if (brk.announcedTo !== next.socketId) {
+            brk.announcedTo = next.socketId;
+            io.to(next.socketId).emit('stageCall', { leftMs: Math.max(0, brk.endsAt - Date.now()) });
+        }
+    }
+    broadcastKulturState(io);
+}
+
+function startNextPerformance(io, players) {
+    if (kulturState.currentPerformance) {
+        clearTimeout(kulturState.currentPerformance.timerId);
+        clearTimeout(kulturState.currentPerformance.arrivalTimerId);
+    }
+    clearIntermission();
 
     kulturState.tomatoCount = 0;
     kulturState.unmutedAudienceMembers = [];
@@ -120,6 +177,17 @@ function startNextPerformance(io, players) {
         invitedGuests: []
     };
 
+    // Sırası geldiğinde salonda değilse kısa süre beklenir, gelmezse sahne sıradakine geçer
+    if (players[next.socketId]?.room !== HALL) {
+        const perf = kulturState.currentPerformance;
+        perf.arrivalTimerId = setTimeout(() => {
+            if (kulturState.currentPerformance === perf && players[next.socketId]?.room !== HALL) {
+                finishPerformance(io, players, 'left_hall');
+            }
+        }, ARRIVAL_MS);
+        io.to(next.socketId).emit('systemMessage', '🎤 Sıra sende! 30 saniye içinde sahne salonuna gel, yoksa sıran geçer.');
+    }
+
     // Sahnedekini sahneye taşı (eğer sahne odasındaysa sahne koordinatına al)
     if (players[next.socketId] && players[next.socketId].room === 'kultur_merkezi_sahne') {
         players[next.socketId].x = 500;
@@ -146,6 +214,7 @@ function finishPerformance(io, players, reason = 'manual') {
 
     const perf = kulturState.currentPerformance;
     if (perf.timerId) clearTimeout(perf.timerId);
+    clearTimeout(perf.arrivalTimerId);
 
     const username = perf.username;
     const socketId = perf.performerId;
@@ -163,7 +232,9 @@ function finishPerformance(io, players, reason = 'manual') {
             dataManager.recordGamePlayed(username, 'standup', 1);
         }
 
-        if (reason === 'time_expired') {
+        if (reason === 'left_hall' || reason === 'disconnect') {
+            io.to('kultur_merkezi_sahne').emit('systemMessage', `🚪 ${username} salondan ayrıldığı için gösterisi sona erdi.`);
+        } else if (reason === 'time_expired') {
             io.to('kultur_merkezi_sahne').emit('systemMessage', `⏱️ Süre doldu! ${username} harika performansı için alkışlandı ve sahneden indi.`);
         } else {
             io.to('kultur_merkezi_sahne').emit('systemMessage', `👏 ${username} performansını tamamlayarak sahneden indi.`);
@@ -171,7 +242,7 @@ function finishPerformance(io, players, reason = 'manual') {
     }
 
     // Sahnedeki oyuncuyu seyirci koltuklarına veya sahne önüne al
-    if (players[socketId] && players[socketId].room === 'kultur_merkezi_sahne') {
+    if (reason !== 'left_hall' && players[socketId] && players[socketId].room === 'kultur_merkezi_sahne') {
         players[socketId].x = 500;
         players[socketId].y = 380;
         io.to('kultur_merkezi_sahne').emit('playerMoved', {
@@ -182,7 +253,14 @@ function finishPerformance(io, players, reason = 'manual') {
     }
 
     kulturState.currentPerformance = null;
-    startNextPerformance(io, players);
+    startIntermission(io, players);
+}
+
+// Oyuncu sahne salonundan çıkarken çağrılır (roomRegistry): sahnedeyse gösterisi biter
+function handleHallExit(io, players, socketId) {
+    if (kulturState.currentPerformance && kulturState.currentPerformance.performerId === socketId) {
+        finishPerformance(io, players, 'left_hall');
+    }
 }
 
 function findOnlinePlayer(players, name) {
@@ -235,10 +313,10 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
         socket.emit('systemMessage', `📋 Açık Mikrofon Kayıt Defterine yazıldınız! Sıranız: ${kulturState.queue.length}. [${mode.toUpperCase()} - ${durationSec / 60} Dk]`);
 
         // Eğer sahne boşsa hemen başlat
-        if (!kulturState.currentPerformance) {
+        if (!kulturState.currentPerformance && !kulturState.intermission) {
             startNextPerformance(io, players);
         } else {
-            broadcastKulturState(io);
+            onQueueChanged(io, players);
         }
     });
 
@@ -250,7 +328,7 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
         if (idx !== -1) {
             kulturState.queue.splice(idx, 1);
             socket.emit('systemMessage', '❌ Sahne sırasından ayrıldınız.');
-            broadcastKulturState(io);
+            onQueueChanged(io, players);
         }
     });
 
@@ -624,7 +702,10 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
             const username = players[socket.id].name;
             // Sıradaysa çıkar
             const qIdx = kulturState.queue.findIndex(q => q.socketId === socket.id);
-            if (qIdx !== -1) kulturState.queue.splice(qIdx, 1);
+            if (qIdx !== -1) {
+                kulturState.queue.splice(qIdx, 1);
+                onQueueChanged(io, players);
+            }
 
             // Sahnedeyse bitir
             if (kulturState.currentPerformance && kulturState.currentPerformance.performerId === socket.id) {
@@ -642,6 +723,8 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
 
 module.exports = {
     registerKulturMerkeziHandlers,
+    handleHallExit,
+    INTERMISSION_MS,
     kulturState,
     BUFFET_ITEMS,
     getPublicKulturState

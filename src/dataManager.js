@@ -451,9 +451,9 @@ async function loadPersistentData() {
     }
 }
 
-// MongoDB'ye ilk bağlantıda data.json'daki kullanıcıları içe aktarma
+// MongoDB'ye ilk bağlantıda data.json'daki kullanıcıları içe aktarma (başarılıysa true)
 async function syncDataJsonToMongo() {
-    if (mongoose.connection.readyState !== 1) return;
+    if (mongoose.connection.readyState !== 1) return false;
     try {
         console.log('🍃 [MONGODB]: data.json ve MongoDB iki yönlü senkronize ediliyor...');
 
@@ -522,8 +522,10 @@ async function syncDataJsonToMongo() {
         // 3. Yerel data.json dosyasını da MongoDB'deki gerçek verilerle güncelle (MongoDB öncelikli tam senkronizasyon)
         flushNowSync();
         console.log(`🍃 [MONGODB]: Canlı veriler MongoDB ile senkronize edildi (${allUsers.length} kullanıcı aktif, MongoDB öncelikli).`);
+        return true;
     } catch (err) {
         console.error('❌ [MONGODB]: Senkronizasyon hatası:', err.message);
+        return false;
     }
 }
 

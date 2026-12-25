@@ -634,7 +634,7 @@
 
     // Akıllı Yapay Zeka ("Kaptan Barbaros") Sırası
     function executeAiTurn() {
-        if (phase !== 'BATTLE' || turn !== 'ai') return;
+        if (serverAmiralData || phase !== 'BATTLE' || turn !== 'ai') return;
 
         let target = getAiTargetCoordinate();
         if (!target) {

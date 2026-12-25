@@ -45,23 +45,23 @@
 
     // Saç Boyaları (Doğal & VIP Neon Renkler)
     const BARBER_HAIR_DYES = [
-        { hex: '#18181b', name: 'Kuzguni Siyah', tag: 'Doğal', price: 50 },
-        { hex: '#3f2e21', name: 'Espresso Koyu Kahve', tag: 'Doğal', price: 50 },
-        { hex: '#654321', name: 'Sıcak Kestane', tag: 'Doğal', price: 50 },
-        { hex: '#8d5524', name: 'Çikolata Kahve', tag: 'Doğal', price: 50 },
-        { hex: '#b45309', name: 'Karamel Kumral', tag: 'Doğal', price: 50 },
-        { hex: '#d97706', name: 'Bakır Kızıl', tag: 'Doğal', price: 50 },
-        { hex: '#eab308', name: 'Altın Sarısı', tag: 'Işıltılı', price: 50 },
-        { hex: '#fef08a', name: 'Platin Sarı', tag: 'Açık Sarı', price: 50 },
-        { hex: '#94a3b8', name: 'Küllü Gümüş Gri', tag: 'Trend Gri', price: 50 },
-        { hex: '#f8fafc', name: 'Buzul Beyazı', tag: 'Platin Beyaz', price: 50 },
-        { hex: '#ef4444', name: 'Ateş Kırmızısı', tag: 'VIP Neon', price: 75 },
-        { hex: '#ec4899', name: 'Barbie Neon Pembe', tag: 'VIP Neon', price: 75 },
-        { hex: '#8b5cf6', name: 'Mistik Mor', tag: 'VIP Neon', price: 75 },
-        { hex: '#3b82f6', name: 'Elektrik Mavisi', tag: 'VIP Neon', price: 75 },
-        { hex: '#06b6d4', name: 'Turkuaz Cyan', tag: 'VIP Neon', price: 75 },
-        { hex: '#10b981', name: 'Zümrüt Yeşili', tag: 'VIP Neon', price: 75 }
-    ];
+        { hex: '#18181b', name: 'Kuzguni Siyah', tag: 'Doğal' },
+        { hex: '#3f2e21', name: 'Espresso Koyu Kahve', tag: 'Doğal' },
+        { hex: '#654321', name: 'Sıcak Kestane', tag: 'Doğal' },
+        { hex: '#8d5524', name: 'Çikolata Kahve', tag: 'Doğal' },
+        { hex: '#b45309', name: 'Karamel Kumral', tag: 'Doğal' },
+        { hex: '#d97706', name: 'Bakır Kızıl', tag: 'Doğal' },
+        { hex: '#eab308', name: 'Altın Sarısı', tag: 'Işıltılı' },
+        { hex: '#fef08a', name: 'Platin Sarı', tag: 'Açık Sarı' },
+        { hex: '#94a3b8', name: 'Küllü Gümüş Gri', tag: 'Trend Gri' },
+        { hex: '#f8fafc', name: 'Buzul Beyazı', tag: 'Platin Beyaz' },
+        { hex: '#ef4444', name: 'Ateş Kırmızısı', tag: 'VIP Neon' },
+        { hex: '#ec4899', name: 'Barbie Neon Pembe', tag: 'VIP Neon' },
+        { hex: '#8b5cf6', name: 'Mistik Mor', tag: 'VIP Neon' },
+        { hex: '#3b82f6', name: 'Elektrik Mavisi', tag: 'VIP Neon' },
+        { hex: '#06b6d4', name: 'Turkuaz Cyan', tag: 'VIP Neon' },
+        { hex: '#10b981', name: 'Zümrüt Yeşili', tag: 'VIP Neon' }
+    ].map(d => ({ ...d, price: window.METAVERSE_PRICES.HAIR_DYE_PRICES[d.hex] })); // Fiyat sunucuyla ortak listeden
 
     /**
      * Web Audio API ile Gerçekçi Berber Ses Efektleri (Sıfır Bağımlılık)
@@ -794,7 +794,7 @@
         // Saç boyası kontrolü
         if (previewAvatar.hairColor !== initialAvatar.hairColor) {
             let dye = BARBER_HAIR_DYES.find(x => x.hex === previewAvatar.hairColor);
-            cost += (dye ? dye.price : 50);
+            if (dye) cost += dye.price;
         }
 
         return cost;
@@ -922,9 +922,8 @@
             }
         }
 
-        // 3. Saç Boyası Değişimi (yeni saç modeli sunucuda rengi sıfırlar; boyalı saç rengini korusun)
-        const keepDye = curHair !== initHair && previewAvatar.hairColor && previewAvatar.hairColor !== 'original' && initialAvatar.hairColor;
-        if (previewAvatar.hairColor !== initialAvatar.hairColor || keepDye) {
+        // 3. Saç Boyası Değişimi (ücreti sunucu keser; yeni saç modeli boyayı bozmaz)
+        if (previewAvatar.hairColor !== initialAvatar.hairColor) {
             if (window.socket) {
                 window.socket.emit('setAvatarHairColor', { hairColor: previewAvatar.hairColor });
             }

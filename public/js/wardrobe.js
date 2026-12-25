@@ -1004,7 +1004,7 @@ function previewWardrobeItem(category, id) {
         if (category === 'hats') {
             previewAvatar.hatColor = 'original';
         } else if (category === 'hair') {
-            previewAvatar.hairColor = 'original';
+            previewAvatar.hairColor = (myAvatar && myAvatar.hairColor) || 'original'; // Boya yeni modelde de kalır
         } else if (category === 'faces') {
             previewAvatar.faceColor = 'original';
         } else if (category === 'outfits') {
@@ -1316,8 +1316,7 @@ function renderWardrobeActiveGrid() {
                 const curCol = myAvatar.hatColor || 'original';
                 isEquippedActive = (myAvatar.hat === item.id || (!myAvatar.hat && item.id === 'none')) && (curCol === activeColorHex || (curCol === 'original' && selectedWardrobeColor === 'original'));
             } else if (currentWardrobeTab === 'hair') {
-                const curCol = myAvatar.hairColor || 'original';
-                isEquippedActive = (myAvatar.hair === item.id || (!myAvatar.hair && item.id === 'none')) && (curCol === activeColorHex || (curCol === 'original' && selectedWardrobeColor === 'original'));
+                isEquippedActive = (myAvatar.hair === item.id || (!myAvatar.hair && item.id === 'none'));
             } else if (currentWardrobeTab === 'faces') {
                 const curCol = myAvatar.faceColor || 'original';
                 isEquippedActive = (myAvatar.face === item.id) && (curCol === activeColorHex || (curCol === 'original' && selectedWardrobeColor === 'original'));
@@ -1577,34 +1576,6 @@ function unequipWardrobeItem(category, itemId) {
     if (typeof updateDressingCategoryCounts === 'function') updateDressingCategoryCounts();
 }
 window.unequipWardrobeItem = unequipWardrobeItem;
-
-function selectK2HairColor(hex, itemId, event) {
-    if (event) event.stopPropagation();
-
-    if (!previewAvatar) previewAvatar = { ...myAvatar };
-    if (itemId) {
-        if (itemId.startsWith('hair_')) {
-            previewAvatar.hair = itemId;
-        } else {
-            previewAvatar.hat = itemId;
-        }
-    }
-    previewAvatar.hairColor = hex;
-
-    // Eğer item zaten üzerindeyse, sunucuya bildir ve anında senkronize et
-    if (myAvatar && (myAvatar.hair === itemId || myAvatar.hat === itemId || (!itemId && myAvatar.hair && myAvatar.hair.startsWith('hair_')))) {
-        myAvatar.hairColor = hex;
-        if (players[myId]) players[myId].hairColor = hex;
-        socket.emit('setAvatarHairColor', { hairColor: hex });
-    }
-
-    updateK2HairColorPickerUI();
-    renderWardrobeActiveGrid();
-    if (typeof drawAvatarPreview === 'function') {
-        drawAvatarPreview();
-    }
-}
-window.selectK2HairColor = selectK2HairColor;
 
 function updateWardrobeColorPickerUI() {
     const container = document.getElementById('wardrobeColorPickerContainer');
@@ -2187,12 +2158,7 @@ function selectWardrobeItemColor(category, colorHex, itemId, evt) {
     }
 
     if (category === 'hair') {
-        previewAvatar.hairColor = colorHex;
-        if (myAvatar) {
-            myAvatar.hairColor = colorHex;
-            if (typeof players !== 'undefined' && players[myId]) players[myId].hairColor = colorHex;
-            if (typeof socket !== 'undefined' && socket.emit) socket.emit('setAvatarHairColor', { hairColor: colorHex });
-        }
+        previewAvatar.hairColor = colorHex; // Yalnız önizleme; saç berberde boyanır
     } else if (category === 'hats') {
         previewAvatar.hatColor = colorHex;
     } else if (category === 'faces') {

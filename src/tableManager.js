@@ -312,9 +312,10 @@ function addBotToTable(tableId, activeGames = {}, players = {}) {
     };
 }
 
-function removePlayerFromLobbies(socketId) {
+function removePlayerFromLobbies(socketId, exceptTableId = null) {
     let affectedTables = [];
     for (let tid in tables) {
+        if (tid === exceptTableId) continue; // Bağlantısı kopan oyuncunun koltuğu tutuluyor
         let t = tables[tid];
         if (t.players && t.players.includes(socketId)) {
             t.players = t.players.filter(pid => pid !== socketId);

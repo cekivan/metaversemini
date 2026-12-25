@@ -12,6 +12,9 @@ const dataManager = require('./src/dataManager');
 const tableManager = require('./src/tableManager');
 const gameCoordinator = require('./src/gameCoordinator');
 const fatherPetManager = require('./src/fatherPetManager');
+const { startTurnClocks } = require('./src/coordinators/turnClock');
+const guestSessions = require('./src/guestSessions');
+const databaseGate = require('./src/databaseGate');
 const petManager = require('./src/petManager');
 const { getRoomSpawn } = require('./src/config/roomSpawns');
 const { canEnterRoom, handleRoomExitCleanup, syncHouseRoomOnEnter } = require('./src/rooms/roomRegistry');
@@ -34,7 +37,7 @@ const { initGanyanEngine, registerGanyanHandlers } = require('./src/handlers/gan
 const { initNargileLounge, registerNargileLoungeHandlers, handlePlayerDisconnect: handleNargileDisconnect } = require('./src/handlers/nargileLoungeHandler');
 const { registerPetShopHandlers } = require('./src/handlers/petShopHandler');
 const { registerVipClubHandlers } = require('./src/handlers/vipClubHandler');
-const { registerKulturMerkeziHandlers } = require('./src/handlers/kulturMerkeziHandler');
+const { registerKulturMerkeziHandlers, handleHallExit } = require('./src/handlers/kulturMerkeziHandler');
 const { startBotanicEngine, registerBotanicHandlers } = require('./src/handlers/botanicHandler');
 const { startMiningEngine, registerMiningHandlers } = require('./src/handlers/miningHandler');
 const { registerZeusHandlers } = require('./src/handlers/zeusHandler');
@@ -175,7 +178,8 @@ const helpers = {
         clearKiraathaneDrinkForPlayer,
         handlePlayerLeaveTable,
         removePlayerFromBlackjack,
-        handleNargileDisconnect
+        handleNargileDisconnect,
+        handleHallExit
     }),
     playerFishingTimers,
     playerTeaTimers
@@ -217,16 +221,15 @@ async function connectToDatabase() {
         return;
     }
 
-    try {
+    // Bağlantı kurulup veriler yüklenene kadar girişler kapalıdır; aksi hâlde o sıradaki kazançlar kaybolabilir
+    await databaseGate.connectUntilReady(async () => {
         console.log('🍃 MongoDB veritabanına bağlanılıyor...');
         await mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 2500 });
         console.log('✅ [MONGODB]: MongoDB veritabanı bağlantısı başarıyla kuruldu!');
-        
-        // İlk bağlantıda verileri eşitle / aktar
-        await dataManager.syncDataJsonToMongo();
-    } catch (err) {
-        console.warn('⚠️ [MONGODB]: Bağlantı sağlanamadı (' + err.message + '). Yerel data.json ile kesintisiz devam ediliyor.');
-    }
+        return dataManager.syncDataJsonToMongo();
+    }, {
+        onRetry: (attempt, err) => console.warn(`⚠️ [MONGODB]: ${attempt}. deneme başarısız${err ? ' (' + err.message + ')' : ''}. Girişler kapalı, ${databaseGate.RETRY_MS / 1000} sn sonra yeniden denenecek.`)
+    });
 }
 
 connectToDatabase();
@@ -392,7 +395,8 @@ io.on('connection', (socket) => {
             clearKiraathaneDrinkForPlayer,
             handlePlayerLeaveTable,
             removePlayerFromBlackjack,
-            handleNargileDisconnect
+            handleNargileDisconnect,
+            handleHallExit
         });
 
         socket.leave(oldRoom);
@@ -453,11 +457,11 @@ io.on('connection', (socket) => {
             let wasGuest = !!players[socket.id].isGuest;
             console.log(`${pName} oyundan ayrıldı.`);
 
-            step('masa', () => handlePlayerLeaveTable(io, players, socket, true));
+            step('masa', () => handlePlayerLeaveTable(io, players, socket, true, { dropped: true }));
             step('blackjack', () => removePlayerFromBlackjack(io, socket.id, players));
 
             if (wasGuest) {
-                dataManager.cleanupGuestUser(pName);
+                guestSessions.hold(pName, () => dataManager.cleanupGuestUser(pName)); // 5 dk içinde dönerse sürer
             } else {
                 dataManager.saveUserData(pName);
             }
@@ -474,6 +478,9 @@ io.on('connection', (socket) => {
 
 // Bilardo Fizik Motorunu Başlat
 gameCoordinator.startBilliardPhysicsLoop(io, players);
+
+// Tavla, XOX, Amiral Battı ve bilardoda hamle süresi
+startTurnClocks(io);
 
 // Global Güvenlik Katmanı (Uncaught Exception & Unhandled Rejection Koruması)
 process.on('uncaughtException', (err) => {

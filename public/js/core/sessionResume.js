@@ -11,6 +11,7 @@
 
     let pending = null;     // Gönderilen, henüz onaylanmayan ad/şifre
     let creds = null;       // Onaylanan ad/şifre
+    let resumedAt = 0;      // Oturum en son ne zaman geri açıldı
     let loggedIn = false;
     let lost = null;        // { room, x, y, giveUpAt }
     let retryTimer = null;
@@ -18,6 +19,17 @@
     let leavingPage = false;
 
     function remember(name, pass) { pending = { name, pass }; }
+
+    // Misafir anahtarı: şifre değildir, 5 dakika içinde aynı sekmeden dönmeye yarar. Yalnız bu sekmede durur.
+    function guestToken() {
+        try { return sessionStorage.getItem('mm_guestToken') || null; } catch (_) { return null; }
+    }
+    function setGuestToken(token) {
+        try {
+            if (token) sessionStorage.setItem('mm_guestToken', token);
+            else sessionStorage.removeItem('mm_guestToken');
+        } catch (_) { }
+    }
 
     function confirmPending(name) {
         if (pending) creds = { name: name || pending.name, pass: pending.pass };
@@ -65,12 +77,13 @@
 
     function tryLogin() {
         clearTimeout(retryTimer);
-        if (!lost || lost.failed || !creds || !socket.connected) return;
+        if (!lost || lost.failed || !socket.connected || !(creds || guestToken())) return;
         if (Date.now() > lost.giveUpAt) {
             giveUp('Yeniden bağlanılamadı', 'Oturumun geri açılamadı. Giriş ekranından tekrar girebilirsin.');
             return;
         }
-        socket.emit('login', { name: creds.name, pass: creds.pass });
+        if (creds) socket.emit('login', { name: creds.name, pass: creds.pass });
+        else socket.emit('guestResume', { token: guestToken() });
         retryTimer = setTimeout(tryLogin, RETRY_MS);
     }
 
@@ -112,10 +125,10 @@
     socket.on('connect', () => {
         if (!lost || lost.failed) return;
         lost.giveUpAt = Date.now() + GIVE_UP_MS;
-        if (creds) {
+        if (creds || guestToken()) {
             tryLogin();
         } else {
-            giveUp('Misafir oturumu kapandı', 'Bağlantı koptuğu için misafir oturumun sona erdi. Kaldığın yerden sürdürebilmek için kalıcı hesap açabilirsin.');
+            giveUp('Oturum kapandı', 'Bağlantı koptuğu için oturumun sona erdi. Giriş ekranından tekrar girebilirsin.');
         }
     });
 
@@ -123,11 +136,13 @@
         loggedIn = true;
         confirmPending(data && data.username);
         if (data && data.isGuest) creds = null;
+        setGuestToken(data && data.isGuest ? data.guestToken : null);
         if (!lost) return;
         const place = lost;
         clearTimeout(retryTimer);
         socket.once('currentPlayers', () => {
             lost = null;
+            resumedAt = Date.now();
             window._sessionResuming = false;
             hideOverlay();
             restorePlace(place);
@@ -138,15 +153,23 @@
         pending = null;
         if (!lost || lost.failed) return;
         // Eski bağlantı düşene kadar ya da geçici hatada zamanlayıcı yeniden dener; ban ve yanlış şifrede durulur
-        if (/oyunda aktif|Çok fazla|sunucu hatası|devam eden/i.test(String(reason))) return;
+        if (/oyunda aktif|Çok fazla|sunucu hatası|devam eden|Sunucu hazırlanıyor/i.test(String(reason))) return;
+        if (!creds) {
+            setGuestToken(null);
+            giveUp('Misafir oturumu kapandı', 'Uzun süre bağlanılamadığı için misafir oturumun sona erdi. Kazandıklarını korumak için kalıcı hesap açabilirsin.');
+            return;
+        }
         giveUp('Yeniden giriş yapılamadı', String(reason || 'Giriş başarısız.'));
     });
     socket.on('registerFailed', () => { pending = null; });
-    socket.on('guestClaimResult', (data) => { if (data && data.success) confirmPending(data.username); else pending = null; });
+    socket.on('guestClaimResult', (data) => { if (data && data.success) { confirmPending(data.username); setGuestToken(null); } else pending = null; });
     socket.on('passwordChangeResult', (data) => { if (data && data.success) confirmPending(creds && creds.name); else pending = null; });
 
     window.addEventListener('pagehide', () => { leavingPage = true; });
     window.addEventListener('pageshow', () => { leavingPage = false; });
 
-    window.SessionResume = { remember };
+    // Kopmadan hemen sonra mı? (Bekleyen masaya sormadan dönmek için)
+    const justResumed = () => !!lost || Date.now() - resumedAt < 5000;
+
+    window.SessionResume = { remember, guestToken, justResumed };
 })();

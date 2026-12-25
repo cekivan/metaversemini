@@ -339,7 +339,9 @@ function renderDressingCategoryUI() {
                 isEquipped = (dressingAvatar.hat === item.id || (!dressingAvatar.hat && item.id === 'none')) && (curCol === item.colorHex || (curCol === 'original' && item.colorId === 'original'));
             } else if (dressingCategory === 'hair') {
                 const curCol = dressingAvatar.hairColor || 'original';
-                isEquipped = (dressingAvatar.hair === item.id || (!dressingAvatar.hair && item.id === 'none')) && (curCol === item.colorHex || (curCol === 'original' && item.colorId === 'original'));
+                // Berberde boyanmış renk hiçbir renkli karta uymaz; o zaman saçın asıl kartı seçili görünür
+                const isVariantColor = ownedItems.some(o => o.id === item.id && o.colorId !== 'original' && o.colorHex === curCol);
+                isEquipped = (dressingAvatar.hair === item.id || (!dressingAvatar.hair && item.id === 'none')) && (item.colorId === 'original' || !item.colorId ? !isVariantColor : curCol === item.colorHex);
             } else if (dressingCategory === 'faces') {
                 const curCol = dressingAvatar.faceColor || 'original';
                 isEquipped = (dressingAvatar.face === item.id) && (curCol === item.colorHex || (curCol === 'original' && item.colorId === 'original'));
@@ -439,7 +441,7 @@ function equipDressingItem(category, id, colorHex = 'original', colorId = 'origi
         dressingAvatar.hatColor = colorHex;
     } else if (category === 'hair') {
         dressingAvatar.hair = id;
-        dressingAvatar.hairColor = colorHex;
+        if (colorHex !== 'original') dressingAvatar.hairColor = colorHex; // Saç boyası yeni modelde de kalır
     } else if (category === 'faces') {
         dressingAvatar.face = id;
         dressingAvatar.faceColor = colorHex;
@@ -516,7 +518,6 @@ function unequipDressingItem(category, id) {
         dressingAvatar.hatColor = 'original';
     } else if (category === 'hair') {
         dressingAvatar.hair = 'none';
-        dressingAvatar.hairColor = 'original';
     } else if (category === 'faces') {
         dressingAvatar.face = 'none';
         dressingAvatar.faceColor = 'original';

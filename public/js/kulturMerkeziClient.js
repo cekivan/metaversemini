@@ -19,6 +19,9 @@
             t.style.cssText = `position:fixed; top:24px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.95); border:1.5px solid ${color}; color:#fff; padding:10px 20px; border-radius:10px; font-weight:800; font-size:13px; z-index:999999; box-shadow:0 8px 24px rgba(0,0,0,0.5); pointer-events:none; transition:opacity 0.4s;`;
             t.innerText = msg;
             document.body.appendChild(t);
+            // Üstte geri sayım varsa onun altına in
+            const banners = document.getElementById('countdownBannerStack');
+            if (banners && banners.childElementCount) t.style.top = `${Math.round(banners.getBoundingClientRect().bottom) + 10}px`;
             setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, 3500);
         } catch (e) { console.log(msg); }
     }
@@ -386,6 +389,8 @@
         if (perfBadge) {
             if (clientKulturState.currentPerformer) {
                 perfBadge.innerText = `Sahnede: 🎤 ${clientKulturState.currentPerformer.username} [${modeName(clientKulturState.currentPerformer.mode)}]`;
+            } else if (clientKulturState.intermission) {
+                perfBadge.innerText = `Birazdan: 🎤 ${clientKulturState.intermission.username}`;
             } else {
                 perfBadge.innerText = 'Sahnede: Boş (İlk Çıkan Sen Ol!)';
             }
@@ -470,6 +475,10 @@
         const performerBar = document.getElementById('kulturPerformerControlBar');
 
         const inStage = (typeof currentRoom !== 'undefined' && currentRoom === 'kultur_merkezi_sahne');
+        updateNextShowBanner();
+        // Salona yeni girildi: süren gösteri ya da geri sayım sunucudan istenir
+        if (inStage && !wasInHall && window.socket) window.socket.emit('getKulturState');
+        wasInHall = inStage;
 
         if (!inStage) {
             if (audienceBar) audienceBar.style.display = 'none';
@@ -520,6 +529,26 @@
     }
     window.updateKulturBarsUI = updateKulturBarsUI;
 
+    // --- SAHNE ARASI GERİ SAYIMI ---
+    let wasInHall = false;
+    let nextShowEndsAt = 0;
+    let nextShowArtist = '';
+    let myCallEndsAt = 0;
+
+    function updateNextShowBanner() {
+        if (!window.CountdownBanner) return;
+        const now = Date.now();
+        const inHall = (typeof currentRoom !== 'undefined' && currentRoom === 'kultur_merkezi_sahne');
+        if (myCallEndsAt > now) {
+            window.CountdownBanner.show('stage', myCallEndsAt - now, sec => `🎤 Sahneye çıkmana ${sec} sn${inHall ? '' : ' — sahne salonuna gel!'}`);
+        } else if (inHall && nextShowEndsAt > now) {
+            window.CountdownBanner.show('stage', nextShowEndsAt - now, sec => `🎭 Sıradaki sanatçı ${nextShowArtist}: ${sec} sn`);
+        } else {
+            window.CountdownBanner.hide('stage');
+        }
+    }
+    window.updateNextShowBanner = updateNextShowBanner;
+
     // --- SOKET DİNLEYİCİLERİ ---
     (function initKulturSockets() {
         const s = window.socket || (typeof io !== 'undefined' ? io() : null);
@@ -538,7 +567,18 @@
             renderGiseModalUI();
             renderBillboardModalUI();
             updateKulturBarsUI();
+            nextShowEndsAt = state.intermission ? Date.now() + state.intermission.leftMs : 0;
+            nextShowArtist = state.intermission ? state.intermission.username : '';
+            updateNextShowBanner();
         });
+
+        // Sıradaki sanatçıya özel sayaç (salonda olmasa da görünür)
+        s.on('stageCall', (data) => {
+            myCallEndsAt = data ? Date.now() + data.leftMs : 0;
+            updateNextShowBanner();
+            if (window.playSound) window.playSound('notification');
+        });
+        s.on('stageCallCancelled', () => { myCallEndsAt = 0; updateNextShowBanner(); });
 
         s.on('stageModeChanged', (data) => {
             if (data && data.mode) {

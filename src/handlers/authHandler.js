@@ -6,12 +6,14 @@ const petManager = require('../petManager');
 const { givePlayerHorseWithTimer } = require('./ganyanHandler');
 const { calculateLevel, getRequiredTotalXP, getDeltaXP } = require('../utils/levelSystem');
 const { checkRateLimit } = require('../utils/securityUtils');
+const guestSessions = require('../guestSessions');
+const databaseGate = require('../databaseGate');
 
 function registerAuthHandlers(io, socket, players, helpers) {
     const { getPlayersInRoom, givePlayerTeaWithTimer, broadcastOnlineCount } = helpers;
 
     // Ortak Giriş Başarılı İşlemi
-    function onLoginSuccess(uData, username) {
+    function onLoginSuccess(uData, username, extra = {}) {
         const previousModel = uData.avatar && uData.avatar.model;
         if (!uData.avatar) uData.avatar = {};
         if (!uData.avatar.model) uData.avatar.model = 'karakter_2';
@@ -144,6 +146,7 @@ function registerAuthHandlers(io, socket, players, helpers) {
         const pProgress = Math.max(0, pTotalXP - pBaseXP);
 
         socket.emit('loginSuccess', {
+            ...extra,
             money: uData.money,
             diamonds: uData.diamonds || 0,
             avatar: uData.avatar,
@@ -231,7 +234,8 @@ function registerAuthHandlers(io, socket, players, helpers) {
         if (ongoingGame) {
             let table = tableManager.getTable(ongoingGame.tableId);
             let tName = table ? table.name : "Masa";
-            socket.emit('promptReconnect', { tableId: ongoingGame.tableId, tableName: tName });
+            const hold = ongoingGame.game.duelHold;
+            socket.emit('promptReconnect', { tableId: ongoingGame.tableId, tableName: tName, waitMs: hold ? Math.max(0, hold.until - Date.now()) : 0 });
         }
     }
 
@@ -251,6 +255,10 @@ function registerAuthHandlers(io, socket, players, helpers) {
     socket.on('login', async (data) => {
         if (!checkRateLimit(socket, 'auth_login', 8, 30000)) {
             socket.emit('loginFailed', "Çok fazla giriş denemesi yaptınız! Lütfen 30 saniye bekleyin.");
+            return;
+        }
+        if (!databaseGate.isReady()) {
+            socket.emit('loginFailed', databaseGate.NOT_READY_MESSAGE);
             return;
         }
         if (!data) {
@@ -316,6 +324,10 @@ function registerAuthHandlers(io, socket, players, helpers) {
             socket.emit('registerFailed', "Çok sık kayıt işlemi yapıyorsunuz! Lütfen 1 dakika bekleyin.");
             return;
         }
+        if (!databaseGate.isReady()) {
+            socket.emit('registerFailed', databaseGate.NOT_READY_MESSAGE);
+            return;
+        }
         if (!data) {
             socket.emit('registerFailed', "Kayıt bilgileri eksik!");
             return;
@@ -361,10 +373,54 @@ function registerAuthHandlers(io, socket, players, helpers) {
         }
     });
 
+    // Kopan misafirin hesabı 5 dakika tutulur; anahtar geçerliyse o hesabı döndürür
+    function findResumableGuest(token) {
+        const name = guestSessions.nameOf(token);
+        const uData = name ? dataManager.persistentData.users[name] : null;
+        if (!uData || !uData.isGuest) return null;
+        if (uData.banExpiresAt && Date.now() < uData.banExpiresAt) return null;
+        const online = Object.values(players).some(p => p && p.name === name);
+        return { name, uData, online };
+    }
+
+    function resumeGuest(guest, token) {
+        guestSessions.resume(token);
+        onLoginSuccess(guest.uData, guest.name, { guestToken: token });
+        socket.emit('systemMessage', `⚡ Tekrar hoş geldin ${guest.name}! Kaldığın yerden devam ediyorsun.`);
+    }
+
+    // 2.4 MİSAFİRİN GERİ DÖNÜŞÜ (bağlantı koptuktan sonra aynı sekmeden)
+    socket.on('guestResume', (data) => {
+        if (!checkRateLimit(socket, 'auth_guestResume', 8, 30000)) {
+            socket.emit('loginFailed', "Çok fazla deneme yaptınız! Lütfen 30 saniye bekleyin.");
+            return;
+        }
+        if (!databaseGate.isReady()) {
+            socket.emit('loginFailed', databaseGate.NOT_READY_MESSAGE);
+            return;
+        }
+        if (players[socket.id] || socket._isAuthPending) return;
+        const token = data && data.token;
+        const guest = findResumableGuest(token);
+        if (!guest) {
+            socket.emit('loginFailed', "Misafir oturumunun süresi doldu. Yeni bir misafir olarak girebilirsin.");
+            return;
+        }
+        if (guest.online) { // Sunucu eski bağlantının koptuğunu henüz fark etmedi; istemci yeniden dener
+            socket.emit('loginFailed', "⚠️ Bu misafir şu anda oyunda aktif! Birkaç saniye bekleyin.");
+            return;
+        }
+        resumeGuest(guest, token);
+    });
+
     // 2.5 TEK TIK MİSAFİR GİRİŞİ (PAKET D: Şifresiz Hızlı Keşif)
     socket.on('guestLogin', (data) => {
         if (!checkRateLimit(socket, 'auth_guest', 5, 60000)) {
             socket.emit('loginFailed', "Çok sık misafir girişi denediniz! Lütfen 1 dakika bekleyin.");
+            return;
+        }
+        if (!databaseGate.isReady()) {
+            socket.emit('loginFailed', databaseGate.NOT_READY_MESSAGE);
             return;
         }
         if (players[socket.id] || socket._isAuthPending) {
@@ -373,6 +429,12 @@ function registerAuthHandlers(io, socket, players, helpers) {
         }
         socket._isAuthPending = true;
         try {
+            // Sayfayı yenileyen misafir aynı sekmede kaldığı hesaba döner
+            const previous = findResumableGuest(data && data.token);
+            if (previous && !previous.online) {
+                resumeGuest(previous, data.token);
+                return;
+            }
             const chosenGender = (data && data.gender === 'female') ? 'female' : 'male';
             const styleOpts = {
                 skinColor: (data && typeof data.skinColor === 'string') ? data.skinColor : undefined,
@@ -383,7 +445,7 @@ function registerAuthHandlers(io, socket, players, helpers) {
                 socket.emit('loginFailed', res.message || "Misafir oturumu açılamadı!");
                 return;
             }
-            onLoginSuccess(res.userData, res.username);
+            onLoginSuccess(res.userData, res.username, { guestToken: guestSessions.open(res.username) });
             socket.emit('systemMessage', `⚡ Hoş geldin ${res.username}! Misafir olarak keşfedesin — kazandıklarını korumak için üstten "💾 Hesabı Kaydet" ile nick & şifre belirleyebilirsin.`);
         } catch (err) {
             console.error('[AUTH GUEST ERROR]', err);
@@ -421,6 +483,7 @@ function registerAuthHandlers(io, socket, players, helpers) {
             }
 
             const newUsername = res.username;
+            guestSessions.close(oldName);
             // Kayıt sürerken bağlantı koptuysa hesap kaydedilmiştir; oturum artık yok
             if (!players[socket.id]) return;
             players[socket.id].name = newUsername;

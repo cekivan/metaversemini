@@ -209,8 +209,16 @@
         ])
     );
 
+    // Berberdeki saç boyaları (renk -> TL). Sunucu parayı bu listeden keser, listede olmayan renk boyanamaz.
+    const hairDyePrices = {
+        '#18181b': 50, '#3f2e21': 50, '#654321': 50, '#8d5524': 50, '#b45309': 50,
+        '#d97706': 50, '#eab308': 50, '#fef08a': 50, '#94a3b8': 50, '#f8fafc': 50,
+        '#ef4444': 75, '#ec4899': 75, '#8b5cf6': 75, '#3b82f6': 75, '#06b6d4': 75, '#10b981': 75
+    };
+
     const priceBook = {
         PRICE_RULES,
+        HAIR_DYE_PRICES: hairDyePrices,
         WARDROBE_ITEM_PRICES: wardrobeItemPrices,
         HOUSE_PRICES: housePrices,
         FURNITURE_PRICES: furniturePrices,

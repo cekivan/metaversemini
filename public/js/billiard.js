@@ -25,7 +25,6 @@ function clearPocketGlows() {
     }
 }
 
-let lastBilliardTurnIndex = -1;
 let lastBilliardBalls = {};
 
 // Masadaki herhangi bir topun hareket edip etmediğini kontrol eden yardımcı fonksiyon
@@ -62,11 +61,6 @@ socket.on('billiardUpdate', (state) => {
     isMyTurnBilliard = !state.isSpectator && !isMoving && (state.players[state.turnIndex] === socket.id);
     isBallInHand = !state.isSpectator && state.ballInHand && !isMoving;
     billiardWhitePos = state.balls.white || { x: 150, y: 150 };
-
-    if (window.startTurnTimer && state.turnIndex !== lastBilliardTurnIndex) {
-        lastBilliardTurnIndex = state.turnIndex;
-        window.startTurnTimer(state.turnTimeout || 30);
-    }
 
     let discKeys = Object.keys(state.disconnectedPlayers || {});
     let hasVacant = discKeys.length > 0;

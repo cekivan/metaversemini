@@ -102,6 +102,11 @@
         socket.on('promptReconnect', (data) => {
             if (!data || !data.tableId) return;
             pendingReconnectTableId = data.tableId;
+            // Koltuk kısa süre tutuluyorsa ve oturum az önce kopmadan döndüyse sormadan masaya geç
+            if (data.waitMs && window.SessionResume && window.SessionResume.justResumed()) {
+                confirmReconnect();
+                return;
+            }
             let modal = document.getElementById('reconnectPromptModal');
             let tNameEl = document.getElementById('reconnectPromptTableName');
             if (tNameEl) tNameEl.innerText = data.tableName || "Masa";

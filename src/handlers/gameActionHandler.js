@@ -84,9 +84,98 @@ function handleTableGameEndXP(io, players, gameType, playerParticipants, winnerI
     dataManager.savePersistentData();
 }
 
+// Ücretsiz iki kişilik oyunu bitirir ve masayı kapatır
+function closeFreeDuel(io, players, gid, g, sid, pName) {
+    const activeGames = gameCoordinator.getActiveGames();
+    clearDuelHold(g);
+    if (g.voidHandVote) {
+        gameCoordinator.cancelVoidHandVote(g, `⚠️ ${pName} masadan ayrıldığı için oylama iptal edildi.`, io, players);
+    }
+
+    // Zamanlayıcıları temizle
+    if (gameCoordinator.billiardBotTimers && gameCoordinator.billiardBotTimers[gid]) {
+        clearTimeout(gameCoordinator.billiardBotTimers[gid]);
+        delete gameCoordinator.billiardBotTimers[gid];
+    }
+    if (gameCoordinator.xoxBotTimers && gameCoordinator.xoxBotTimers[gid]) {
+        clearTimeout(gameCoordinator.xoxBotTimers[gid]);
+        delete gameCoordinator.xoxBotTimers[gid];
+    }
+    if (gameCoordinator.amiralBotTimers && gameCoordinator.amiralBotTimers[gid]) {
+        clearTimeout(gameCoordinator.amiralBotTimers[gid]);
+        delete gameCoordinator.amiralBotTimers[gid];
+    }
+    if (gameCoordinator.tavlaBotTimers && gameCoordinator.tavlaBotTimers[gid]) {
+        clearTimeout(gameCoordinator.tavlaBotTimers[gid]);
+        delete gameCoordinator.tavlaBotTimers[gid];
+    }
+    if (gameCoordinator.clearChessTimers) {
+        gameCoordinator.clearChessTimers(gid);
+    }
+    if (gameCoordinator.tableCleanupTimers && gameCoordinator.tableCleanupTimers[gid]) {
+        clearTimeout(gameCoordinator.tableCleanupTimers[gid]);
+        delete gameCoordinator.tableCleanupTimers[gid];
+    }
+
+    // Kalan rakibe bildirim gönder ve masasını sıfırla
+    g.players.forEach(pid => {
+        if (pid !== sid && !pid.startsWith('bot_')) {
+            io.to(pid).emit('opponentLeft', { message: "Rakip masadan ayrıldı", tableId: gid });
+            io.to(pid).emit('systemMessage', `⚠️ Rakip masadan ayrıldı.`);
+            io.to(pid).emit('tableLeft');
+        }
+    });
+
+    if (g.spectators) {
+        g.spectators.forEach(specId => {
+            io.to(specId).emit('systemMessage', `⚠️ Oyunculardan biri masadan ayrıldığı için oyun sonlandırıldı.`);
+            io.to(specId).emit('tableLeft');
+        });
+    }
+
+    if (g && g.players) {
+        g.players.forEach(pid => {
+            if (typeof pid === 'string' && pid.startsWith('bot_') && players[pid]) {
+                delete players[pid];
+            }
+        });
+    }
+    delete activeGames[gid];
+    tableManager.closeTable(gid, players);
+    io.emit('tableClosed', { tableId: gid });
+}
+
+const DUEL_RECONNECT_MS = 30000;
+
+function clearDuelHold(g) {
+    if (!g || !g.duelHold) return;
+    clearTimeout(g.duelHold.timer);
+    delete g.duelHold;
+}
+
+// Ücretsiz iki kişilik oyunda bağlantı kopunca koltuğu 30 sn tutar; dönüş acceptReconnect ile olur
+function holdDuelForReconnect(io, players, gid, g, sid, pName) {
+    if (g.voidHandVote) {
+        gameCoordinator.cancelVoidHandVote(g, `⚠️ ${pName} bağlantısı koptuğu için oylama iptal edildi.`, io, players);
+    }
+    if (!g.disconnectedPlayers) g.disconnectedPlayers = {};
+    g.disconnectedPlayers[sid] = { name: pName, seatIndex: g.players.indexOf(sid) };
+
+    const timer = setTimeout(() => {
+        if (gameCoordinator.getActiveGame(gid) === g && g.duelHold) closeFreeDuel(io, players, gid, g, sid, pName);
+    }, DUEL_RECONNECT_MS);
+    if (timer.unref) timer.unref();
+    g.duelHold = { timer, name: pName, until: Date.now() + DUEL_RECONNECT_MS };
+
+    [...g.players.filter(pid => pid !== sid && !pid.startsWith('bot_')), ...(g.spectators || [])].forEach(id => {
+        io.to(id).emit('duelHold', { tableId: gid, name: pName, waitMs: DUEL_RECONNECT_MS });
+    });
+}
+
 // YARDIMCI: Oyuncuyu mevcut tüm lobi ve masalardan temizce çıkarma (Aynı anda 2 masaya girmeyi 100% önler)
-function handlePlayerLeaveTable(io, players, targetSocket, silent = false) {
+function handlePlayerLeaveTable(io, players, targetSocket, silent = false, { dropped = false } = {}) {
     if (!targetSocket) return;
+    let heldTableId = null;
     let sid = targetSocket.id;
     let pName = players[sid] ? players[sid].name : "Oyuncu";
     let activeGames = gameCoordinator.getActiveGames();
@@ -100,62 +189,13 @@ function handlePlayerLeaveTable(io, players, targetSocket, silent = false) {
             let isPaidGame = (g.bet && g.bet > 0) || (g.pot && g.pot > 0);
 
             if (isDuel && !isPaidGame) {
-                // Ücretsiz 2 kişilik düello veya mini oyunlarda biri ayrıldığında oyun sonlanır:
-                if (g.voidHandVote) {
-                    gameCoordinator.cancelVoidHandVote(g, `⚠️ ${pName} masadan ayrıldığı için oylama iptal edildi.`, io, players);
+                // Bağlantısı kopan oyuncu dönebilsin diye oyun kısa süre bekletilir; bilerek ayrılan için oyun hemen biter
+                if (dropped && !g.gameOver && g.phase !== 'game_over' && !g.duelHold) {
+                    holdDuelForReconnect(io, players, gid, g, sid, pName);
+                    heldTableId = gid;
+                } else {
+                    closeFreeDuel(io, players, gid, g, sid, pName);
                 }
-
-                // Zamanlayıcıları temizle
-                if (gameCoordinator.billiardBotTimers && gameCoordinator.billiardBotTimers[gid]) {
-                    clearTimeout(gameCoordinator.billiardBotTimers[gid]);
-                    delete gameCoordinator.billiardBotTimers[gid];
-                }
-                if (gameCoordinator.xoxBotTimers && gameCoordinator.xoxBotTimers[gid]) {
-                    clearTimeout(gameCoordinator.xoxBotTimers[gid]);
-                    delete gameCoordinator.xoxBotTimers[gid];
-                }
-                if (gameCoordinator.amiralBotTimers && gameCoordinator.amiralBotTimers[gid]) {
-                    clearTimeout(gameCoordinator.amiralBotTimers[gid]);
-                    delete gameCoordinator.amiralBotTimers[gid];
-                }
-                if (gameCoordinator.tavlaBotTimers && gameCoordinator.tavlaBotTimers[gid]) {
-                    clearTimeout(gameCoordinator.tavlaBotTimers[gid]);
-                    delete gameCoordinator.tavlaBotTimers[gid];
-                }
-                if (gameCoordinator.clearChessTimers) {
-                    gameCoordinator.clearChessTimers(gid);
-                }
-                if (gameCoordinator.tableCleanupTimers && gameCoordinator.tableCleanupTimers[gid]) {
-                    clearTimeout(gameCoordinator.tableCleanupTimers[gid]);
-                    delete gameCoordinator.tableCleanupTimers[gid];
-                }
-
-                // Kalan rakibe bildirim gönder ve masasını sıfırla
-                g.players.forEach(pid => {
-                    if (pid !== sid && !pid.startsWith('bot_')) {
-                        io.to(pid).emit('opponentLeft', { message: "Rakip masadan ayrıldı", tableId: gid });
-                        io.to(pid).emit('systemMessage', `⚠️ Rakip masadan ayrıldı.`);
-                        io.to(pid).emit('tableLeft');
-                    }
-                });
-
-                if (g.spectators) {
-                    g.spectators.forEach(specId => {
-                        io.to(specId).emit('systemMessage', `⚠️ Oyunculardan biri masadan ayrıldığı için oyun sonlandırıldı.`);
-                        io.to(specId).emit('tableLeft');
-                    });
-                }
-
-                if (g && g.players) {
-                    g.players.forEach(pid => {
-                        if (typeof pid === 'string' && pid.startsWith('bot_') && players[pid]) {
-                            delete players[pid];
-                        }
-                    });
-                }
-                delete activeGames[gid];
-                tableManager.closeTable(gid, players);
-                io.emit('tableClosed', { tableId: gid });
             } else {
                 // ÜCRETLİ OYUNLAR (2, 3 veya 4 kişilik) ve 3-4 KİŞİLİK OYUNLAR:
                 // Bir oyuncu çıktığında para ödenmiş olduğu için oyun bitmez, yerini anında bota devreder!
@@ -319,7 +359,7 @@ function handlePlayerLeaveTable(io, players, targetSocket, silent = false) {
     }
 
     // Lobiden çıkış
-    let affected = tableManager.removePlayerFromLobbies(sid);
+    let affected = tableManager.removePlayerFromLobbies(sid, heldTableId);
     affected.forEach(t => {
         let isDuelTable = t.min === 2 || ['xox', 'amiral', 'chess', 'tavla', 'billiard'].includes(t.baseType);
         if (isDuelTable) {
@@ -706,7 +746,11 @@ function registerGameActionHandlers(io, socket, players) {
     socket.on('acceptReconnect', (tableId) => {
         if (typeof tableId === 'object' && tableId !== null) tableId = tableId.tableId;
         let game = gameCoordinator.getActiveGame(tableId);
-        if (!game || !players[socket.id]) return;
+        if (!players[socket.id]) return;
+        if (!game) {
+            socket.emit('gameError', 'Bu masa artık açık değil.');
+            return;
+        }
 
         if (game.players.includes(socket.id)) return; // Zaten koltuğunda
 
@@ -739,6 +783,10 @@ function registerGameActionHandlers(io, socket, players) {
             isBot: false
         }, tableManager.getTable(tableId));
         if (oldPid.startsWith('bot_')) delete players[oldPid];
+        if (game.duelHold && Object.keys(game.disconnectedPlayers || {}).length === 0) {
+            clearDuelHold(game);
+            [...game.players, ...(game.spectators || [])].forEach(id => io.to(id).emit('duelHoldEnd', { tableId }));
+        }
         restartTurnTimer(game, tableId);
 
         let gameType = tableId.startsWith('billiard') ? 'billiard' : (tableId.startsWith('chess') ? 'chess' : (tableId.startsWith('tavla') ? 'tavla' : (tableId.startsWith('okey101') ? 'okey101' : (tableId.startsWith('xox') ? 'xox' : (tableId.startsWith('amiral') ? 'amiral' : (tableId.startsWith('dost_kazigi') ? 'dost_kazigi' : 'batak'))))));
@@ -786,6 +834,8 @@ function registerGameActionHandlers(io, socket, players) {
             game.players.forEach(pid => {
                 if (pid !== socket.id) io.to(pid).emit('systemMessage', `ℹ️ ${myName} masaya dönmedi.`);
             });
+            const heldPid = game.duelHold && Object.keys(game.disconnectedPlayers || {}).find(pid => game.disconnectedPlayers[pid]?.name === myName);
+            if (heldPid) closeFreeDuel(io, players, tableId, game, heldPid, myName);
         }
     });
 
@@ -794,6 +844,11 @@ function registerGameActionHandlers(io, socket, players) {
         if (!data || !data.tableId || !players[socket.id]) return;
         let tableId = data.tableId;
         let game = gameCoordinator.getActiveGame(tableId);
+
+        if (game && game.duelHold) {
+            socket.emit('gameError', `${game.duelHold.name} masaya dönebilir, koltuğu kısa süre tutuluyor.`);
+            return;
+        }
 
         // Henüz başlamamış, lobide bekleyen masada bot yerine oturma:
         if (!game) {

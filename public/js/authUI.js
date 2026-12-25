@@ -260,7 +260,8 @@ function attemptGuestLogin() {
         window.socket.emit('guestLogin', {
             gender: window.selectedRegisterGender || 'male',
             skinColor: window.selectedQuickSkin || '#ffd1a4',
-            hairColor: window.selectedQuickHair || '#1e1b18'
+            hairColor: window.selectedQuickHair || '#1e1b18',
+            token: window.SessionResume ? window.SessionResume.guestToken() : null
         });
     }
 }
@@ -350,7 +351,7 @@ if (typeof window !== 'undefined') {
     window.addEventListener('beforeunload', (e) => {
         if (window.isGuestSession) {
             e.preventDefault();
-            e.returnValue = 'Misafir oturumundasın! Çıkarsan kazandığın para ve eşyalar silinecek.';
+            e.returnValue = 'Misafir oturumundasın! 5 dakika içinde dönmezsen kazandığın para ve eşyalar silinir.';
         }
     });
 }

@@ -990,7 +990,7 @@ socket.on('zombieAnimationUpdate', (data) => {
 
 // --- 5.7 TUR SÜRESİ GERİ SAYIM ÇUBUĞU ---
 let turnTimerInterval = null;
-function startTurnTimer(durationSec) {
+function startTurnTimer(durationSec, leftSec = durationSec) {
     const container = document.getElementById('turnTimerContainer');
     const bar = document.getElementById('turnTimerBar');
     if (!container || !bar) return;
@@ -1003,8 +1003,8 @@ function startTurnTimer(durationSec) {
 
     if (turnTimerInterval) clearInterval(turnTimerInterval);
 
-    let start = Date.now();
     let totalMs = (durationSec || 30) * 1000;
+    let start = Date.now() - Math.max(0, totalMs - (leftSec || durationSec || 30) * 1000);
     let lastTickSec = -1;
 
     turnTimerInterval = setInterval(() => {
@@ -1037,6 +1037,12 @@ function startTurnTimer(durationSec) {
             turnTimerInterval = null;
         }
     }, 100);
+}
+
+function stopTurnTimer() {
+    if (turnTimerInterval) { clearInterval(turnTimerInterval); turnTimerInterval = null; }
+    const container = document.getElementById('turnTimerContainer');
+    if (container) container.style.display = 'none';
 }
 
 // --- 6. OYUN BAŞLATMA VE LOBİ ---

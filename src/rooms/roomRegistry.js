@@ -120,7 +120,8 @@ function handleRoomExitCleanup(oldRoom, newRoom, ctx) {
         clearKiraathaneDrinkForPlayer,
         handlePlayerLeaveTable,
         removePlayerFromBlackjack,
-        handleNargileDisconnect
+        handleNargileDisconnect,
+        handleHallExit
     } = ctx;
 
     const pObj = players[socket.id];
@@ -154,6 +155,10 @@ function handleRoomExitCleanup(oldRoom, newRoom, ctx) {
         if (typeof handleNargileDisconnect === 'function') {
             handleNargileDisconnect(socket.id);
         }
+    }
+
+    if (oldRoom === 'kultur_merkezi_sahne' && newRoom !== oldRoom && typeof handleHallExit === 'function') {
+        handleHallExit(io, players, socket.id);
     }
 
     if (newRoom !== oldRoom) {
