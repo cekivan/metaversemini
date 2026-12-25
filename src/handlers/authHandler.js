@@ -235,6 +235,18 @@ function registerAuthHandlers(io, socket, players, helpers) {
         }
     }
 
+    // Şifre kontrolü sürerken bağlantı kopmuş ya da aynı hesap başka sekmeden girmiş olabilir.
+    // Kopmuş bağlantıya oyuncu kaydı açılırsa hesap "oyunda aktif" görünüp kilitli kalır.
+    function isSessionStale(username, failEvent) {
+        if (socket.connected === false) return true;
+        const lower = username.toLowerCase();
+        if (Object.values(players).some(p => p && p.name && p.name.toLowerCase() === lower)) {
+            socket.emit(failEvent, "⚠️ Bu hesap şu anda oyunda aktif! Eğer bu sizseniz diğer sekmeyi kapatın veya birkaç saniye bekleyin.");
+            return true;
+        }
+        return false;
+    }
+
     // 1. MEVCUT HESAP İLE GİRİŞ
     socket.on('login', async (data) => {
         if (!checkRateLimit(socket, 'auth_login', 8, 30000)) {
@@ -283,6 +295,7 @@ function registerAuthHandlers(io, socket, players, helpers) {
                 }
             }
 
+            if (isSessionStale(username, 'loginFailed')) return;
             onLoginSuccess(uData, username);
 
             // Eski kısa şifreli hesaplar giriş yapabilir ama şifre güçlendirme uyarısı alır
@@ -337,6 +350,7 @@ function registerAuthHandlers(io, socket, players, helpers) {
 
             const username = regResult.username;
             const uData = regResult.userData;
+            if (isSessionStale(username, 'registerFailed')) return;
             onLoginSuccess(uData, username);
             socket.emit('systemMessage', `🎉 Hoş geldiniz ${username}! Hesabınız başarıyla oluşturuldu. Başlangıç hediyesi: 1000 TL!`);
         } catch (err) {

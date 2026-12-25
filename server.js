@@ -45,14 +45,16 @@ const server = http.createServer(app);
 const io = new Server(server);
 
 app.use(express.static('public'));
-app.use(express.json({ limit: '10mb' }));
-
 // Geliştirici Varlık Kaydetme Uç Noktası (Yalnızca açıkça ALLOW_DEV_ASSET_UPLOAD=true iken yerel geliştirme için)
-app.post('/api/dev/save-pet-asset', (req, res) => {
+// Büyük gövde yalnızca bu uç noktada ve izin denetiminden sonra okunur
+function requireLocalDev(req, res, next) {
     const isLocal = req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1';
     if (process.env.ALLOW_DEV_ASSET_UPLOAD !== 'true' || !isLocal) {
         return res.status(403).json({ error: 'Bu geliştirici endpointi güvenlik nedeniyle devre dışıdır.' });
     }
+    next();
+}
+app.post('/api/dev/save-pet-asset', requireLocalDev, express.json({ limit: '10mb' }), (req, res) => {
     try {
         const { filename, base64 } = req.body;
         if (!filename || !base64) return res.status(400).json({ error: 'Missing filename or base64' });
@@ -376,9 +378,14 @@ io.on('connection', (socket) => {
         if (curCount <= 1) activeIpSockets.delete(clientIp);
         else activeIpSockets.set(clientIp, curCount - 1);
 
-        handleNargileDisconnect(socket.id);
-        fatherPetManager.handleDisconnect(socket.id);
-        petManager.handleDisconnect(socket.id);
+        // Bir temizlik adımı hata verse bile oyuncu kaydı mutlaka silinmeli; yoksa hesap "oyunda aktif" kalır
+        const step = (label, fn) => {
+            try { fn(); } catch (err) { console.error(`⚠️ [ÇIKIŞ TEMİZLİĞİ]: ${label} hatası:`, err); }
+        };
+
+        step('nargile', () => handleNargileDisconnect(socket.id));
+        step('baba', () => fatherPetManager.handleDisconnect(socket.id));
+        step('evcil hayvan', () => petManager.handleDisconnect(socket.id));
         if (playerFishingTimers[socket.id]) {
             clearTimeout(playerFishingTimers[socket.id]);
             delete playerFishingTimers[socket.id];
@@ -392,7 +399,7 @@ io.on('connection', (socket) => {
             delete playerSwanTimers[socket.id];
         }
 
-        cleanupSocketVoice(socket);
+        step('ses', () => cleanupSocketVoice(socket));
 
         if (players[socket.id]) {
             let pName = players[socket.id].name;
@@ -400,8 +407,8 @@ io.on('connection', (socket) => {
             let wasGuest = !!players[socket.id].isGuest;
             console.log(`${pName} oyundan ayrıldı.`);
 
-            handlePlayerLeaveTable(io, players, socket, true);
-            removePlayerFromBlackjack(io, socket.id, players);
+            step('masa', () => handlePlayerLeaveTable(io, players, socket, true));
+            step('blackjack', () => removePlayerFromBlackjack(io, socket.id, players));
 
             if (wasGuest) {
                 dataManager.cleanupGuestUser(pName);
@@ -412,8 +419,8 @@ io.on('connection', (socket) => {
             io.to(room).emit('playerDisconnected', socket.id);
             broadcastOnlineCount();
         } else {
-            handlePlayerLeaveTable(io, players, socket, true);
-            removePlayerFromBlackjack(io, socket.id, players);
+            step('masa', () => handlePlayerLeaveTable(io, players, socket, true));
+            step('blackjack', () => removePlayerFromBlackjack(io, socket.id, players));
         }
     });
 });

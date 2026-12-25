@@ -26,13 +26,12 @@ function getDeltaXP(level) {
  */
 function getRequiredTotalXP(level) {
     level = Math.max(1, Math.min(MAX_LEVEL, Number(level) || 1));
-    if (level <= 1) return 0;
-    let total = 0;
-    for (let l = 2; l <= level; l++) {
-        total += getDeltaXP(l);
-    }
-    return total;
+    return REQUIRED_TOTAL_XP[Math.floor(level)];
 }
+
+// [seviye] -> kümülatif XP (her çağrıda baştan toplanmasın diye bir kez hesaplanır)
+const REQUIRED_TOTAL_XP = [0, 0];
+for (let l = 2; l <= MAX_LEVEL; l++) REQUIRED_TOTAL_XP[l] = REQUIRED_TOTAL_XP[l - 1] + getDeltaXP(l);
 
 /**
  * Birikimli toplam XP'ye göre oyuncunun mevcut seviyesini hesaplar (1-100).
@@ -167,9 +166,6 @@ function addPlayerXP(io, players, socketId, uData, xpAmount, source = 'genel') {
     if (typeof dataManager !== 'undefined') {
         if (typeof dataManager.savePersistentData === 'function') {
             dataManager.savePersistentData();
-        }
-        if (newLevel > oldLevel && typeof dataManager.flushNowSync === 'function') {
-            dataManager.flushNowSync();
         }
     }
 }

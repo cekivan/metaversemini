@@ -40,6 +40,8 @@ function givePlayerTeaWithTimer(io, players, targetSocketId, targetUsername, dur
     playerTeaTimers[targetSocketId] = setTimeout(() => {
         delete playerTeaTimers[targetSocketId];
         let currentTarget = players[targetSocketId];
+        // Misafir bu arada hesabını kaydedip ad değiştirmiş olabilir
+        if (currentTarget && currentTarget.name) targetUsername = currentTarget.name;
         if (currentTarget && (currentTarget.heldItem === 'cay' || currentTarget.hasTea)) {
             currentTarget.heldItem = 'none';
             currentTarget.hasTea = false;

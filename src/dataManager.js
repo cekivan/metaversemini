@@ -312,12 +312,32 @@ async function saveUserData(username, updateFields = null) {
     } catch (_) { }
 }
 
+// Toplu kayıtlar sırayla yazılır: biri sürerken gelen istekler tek bir sonraki kayıtta birleşir.
+// (Eşzamanlı yazımlar veritabanına ters sırayla ulaşıp eski bakiyeyi geri getirebiliyordu.)
+let activeBulkSave = null;
+let queuedBulkSave = null;
+let lastSystemStateJson = null;
+
 async function savePersistentData(targetUsername = null, forceAll = false) {
     if (targetUsername) {
         await saveUserData(targetUsername);
         return;
     }
+    if (forceAll || mongoose.connection.readyState !== 1) return writeAllPersistentData(forceAll);
+    if (!activeBulkSave) {
+        activeBulkSave = writeAllPersistentData(false).finally(() => { activeBulkSave = null; });
+        return activeBulkSave;
+    }
+    if (!queuedBulkSave) {
+        queuedBulkSave = activeBulkSave.then(() => {
+            queuedBulkSave = null;
+            return savePersistentData();
+        });
+    }
+    return queuedBulkSave;
+}
 
+async function writeAllPersistentData(forceAll) {
     if (mongoose.connection.readyState === 1) {
         try {
             // Yalnızca verisi değişen ("dirty") kullanıcıları kaydet, değişmemiş yüzlerce kullanıcıyı yazma
@@ -328,6 +348,10 @@ async function savePersistentData(targetUsername = null, forceAll = false) {
                 for (const uname of usersToSave) {
                     const uData = persistentData.users[uname];
                     if (!uData) continue;
+                    if (uData.isGuest) { // Misafir hesapları kalıcı değildir, veritabanına yazılmaz
+                        dirtyUsers.delete(uname);
+                        continue;
+                    }
                     versionSnapshots.set(uname, dirtyVersions.get(uname) || 0);
                     const doc = { ...unwrapProxy(uData) };
                     delete doc._id;
@@ -351,8 +375,9 @@ async function savePersistentData(targetUsername = null, forceAll = false) {
                     }
                 }
             }
-            // Global sistem durumunu (leaderboard & botanicMarketStock) MongoDB'de kalıcı tut
-            if (mongoose.connection.db) {
+            // Global sistem durumunu (leaderboard & botanicMarketStock) MongoDB'de kalıcı tut (yalnızca değiştiyse)
+            const systemStateJson = JSON.stringify([persistentData.leaderboard, persistentData.botanicMarketStock]);
+            if (mongoose.connection.db && systemStateJson !== lastSystemStateJson) {
                 await mongoose.connection.db.collection('system_state').updateOne(
                     { _id: 'global_state' },
                     {
@@ -363,7 +388,7 @@ async function savePersistentData(targetUsername = null, forceAll = false) {
                         }
                     },
                     { upsert: true }
-                ).catch(() => { });
+                ).then(() => { lastSystemStateJson = systemStateJson; }).catch(() => { });
             }
         } catch (err) {
             console.error('❌ [MONGODB HATA]: Toplu kayıt hatası:', err.message);
@@ -604,6 +629,8 @@ async function loginUser(rawName, password, playersOnline = {}) {
     let uData = null;
     let existingKey = null;
     let loadedFromMongo = false;
+    const versionOf = (key) => (key && dirtyVersions.get(key)) || 0;
+    const versionBeforeLoad = versionOf(findUserKey(cleanName));
 
     if (mongoose.connection.readyState === 1) {
         try {
@@ -649,7 +676,9 @@ async function loginUser(rawName, password, playersOnline = {}) {
         if (!isValid) {
             return { success: false, message: "❌ Şifre hatalı!" };
         }
-        if (loadedFromMongo && !dirtyUsers.has(existingKey)) {
+        // Şifre doğrulanırken hesaba para vb. geldiyse bellekteki yeni hali eski veritabanı kopyasıyla ezme
+        const changedMeanwhile = !!persistentData.users[existingKey] && versionOf(existingKey) !== versionBeforeLoad;
+        if (loadedFromMongo && !dirtyUsers.has(existingKey) && !changedMeanwhile) {
             persistentData.users[existingKey] = uData;
         }
         const proxiedUser = persistentData.users[existingKey] || uData;
@@ -779,7 +808,7 @@ function cleanupGuestUser(guestName) {
     }
 }
 
-// Sürmekte olan misafir kayıtları: aynı misafir (ya da aynı yeni ad) için ikinci istek beklerken reddedilir.
+// Sürmekte olan kayıtlar: aynı misafir (ya da aynı yeni ad) için ikinci istek beklerken reddedilir.
 // Kilit olmadan eşzamanlı iki istek aynı bakiyeden iki kalıcı hesap üretiyordu.
 const pendingGuestClaims = new Set();
 
@@ -885,6 +914,19 @@ async function claimGuestAccountLocked(oldGuestName, rawNewName, password, playe
 }
 
 async function registerUser(rawName, password, gender = 'male', options = {}) {
+    const nameLock = 'ad:' + (typeof rawName === 'string' ? rawName.toLowerCase().trim() : '');
+    if (pendingGuestClaims.has(nameLock)) {
+        return { success: false, message: "⏳ Bu kullanıcı adı şu anda kaydediliyor, lütfen biraz bekle veya başka bir ad seç." };
+    }
+    pendingGuestClaims.add(nameLock);
+    try {
+        return await registerUserLocked(rawName, password, gender, options);
+    } finally {
+        pendingGuestClaims.delete(nameLock);
+    }
+}
+
+async function registerUserLocked(rawName, password, gender, options) {
     if (!rawName || typeof rawName !== 'string') {
         return { success: false, message: "❌ Kullanıcı adı boş olamaz!" };
     }
@@ -919,6 +961,10 @@ async function registerUser(rawName, password, gender = 'male', options = {}) {
     }
 
     const { hash, salt } = await hashPasswordAsync(password);
+    // Şifre hesaplanırken ad alınmış ya da oyundaki bir misafire ait olabilir; var olan kaydın üzerine yazma
+    if (findUserKey(cleanName)) {
+        return { success: false, message: "❌ Bu kullanıcı adı zaten alınmış! Lütfen başka bir ad seçin." };
+    }
     const newUser = buildStarterUserProfile(cleanName, gender, { hash, salt }, { ...options, isGuest: false });
 
     if (mongoose.connection.readyState === 1) {
