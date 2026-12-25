@@ -13,7 +13,12 @@ function createAndShuffleDeck() {
             deck.push({ suit: s, value: v });
         }
     }
-    return deck.sort(() => Math.random() - 0.5);
+    // Fisher-Yates: sort(() => Math.random() - 0.5) kartları eşit olasılıkla dağıtmıyordu
+    for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
 }
 
 function sortHand(hand) {

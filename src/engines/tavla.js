@@ -97,6 +97,9 @@ function getValidMovesForPoint(gameData, playerId, fromPoint) {
     if (!color || gameData.gameOver || !gameData.hasRolled || gameData.remainingMoves.length === 0) {
         return [];
     }
+    // Kapı numarası sayı olmalı: "2" + 4 = "24" gibi metin birleştirmesiyle taş sıçratılamasın
+    if (typeof fromPoint === 'string' && /^\d{1,2}$/.test(fromPoint)) fromPoint = Number(fromPoint);
+    if (fromPoint !== 'bar' && !(Number.isInteger(fromPoint) && fromPoint >= 1 && fromPoint <= 24)) return [];
 
     let moves = [];
     let uniqueDice = [...new Set(gameData.remainingMoves)];

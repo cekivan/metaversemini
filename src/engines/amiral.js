@@ -140,12 +140,12 @@ function validateClientFleet(ships) {
     const occupied = new Set();
     const normalizedShips = [];
     const normalizedGrid = createEmptyGrid();
+    const freeConfigs = [...SHIPS_CONFIG];
 
     const sortedInput = [...ships].sort((a, b) => (Array.isArray(b?.coords) ? b.coords.length : 0) - (Array.isArray(a?.coords) ? a.coords.length : 0));
 
     for (let i = 0; i < SHIPS_CONFIG.length; i++) {
         const s = sortedInput[i];
-        const cfg = SHIPS_CONFIG[i];
         const expectedSize = expectedSizes[i];
         if (!s || !Array.isArray(s.coords) || s.coords.length !== expectedSize) return null;
 
@@ -168,7 +168,11 @@ function validateClientFleet(ships) {
             if (axisVals[k] !== axisVals[k - 1] + 1) return null;
         }
 
-        const shipId = (typeof s.id === 'string' && s.id.trim()) ? s.id.trim().slice(0, 24) : cfg.id;
+        // Kimlik yalnızca bilinen gemilerden ve her biri bir kez: aynı kimlikli iki gemi batırılamaz hale geliyordu
+        const sameSize = freeConfigs.filter(c => c.size === expectedSize);
+        const cfg = sameSize.find(c => c.id === s.id) || sameSize[0];
+        freeConfigs.splice(freeConfigs.indexOf(cfg), 1);
+        const shipId = cfg.id;
         normalizedShips.push({
             id: shipId,
             name: cfg.name,
