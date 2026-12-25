@@ -2493,8 +2493,14 @@
                 ctx.restore();
 
             } else {
-                ctx.fillStyle = shadowColor;
-                ctx.fillRect(-9.8, -1.0, 19.6, 13.5);
+                // Arkadan omuzlara inen uzun saç: yalnızca yüzün iki yanında (saç yüzden sonra çizildiği için
+                // tek parça dikdörtgen yüzün alt yarısını gri bir lekeyle örtüyordu)
+                for (const x of [-9.8 + fShift * 0.3, 7.2 + fShift * 0.3]) {
+                    ctx.fillStyle = hairColor;
+                    ctx.fillRect(x, 1.0, 2.6, 11.5);
+                    ctx.fillStyle = shadowColor;
+                    ctx.fillRect(x, 2.2, 2.6, 10.3);
+                }
 
                 ctx.fillStyle = hairColor;
                 ctx.beginPath();
