@@ -632,6 +632,7 @@ function changeRoom(newRoom, targetSpawn, skipEmit) {
         return;
     }
     let oldRoom = currentRoom;
+    if (oldRoom !== newRoom) setGameCursor('default'); // önceki mekândan kalan el imleci takılı kalmasın
     if (window.AppEvents) {
         window.AppEvents.emit('room:beforeLeave', { from: oldRoom, to: newRoom });
     }
@@ -1586,6 +1587,10 @@ canvas.addEventListener('mousemove', (e) => {
             || (canvasMouseX >= 40 && canvasMouseX <= 255 && canvasMouseY >= 360 && canvasMouseY <= 505)
             || (canvasMouseX >= 350 && canvasMouseX <= 650 && canvasMouseY >= 570);
         setGameCursor(isInteractive ? 'pointer' : 'default');
+    } else if ((currentRoom === 'avm_kat1' || currentRoom === 'avm_kat2') && typeof window.isAvmMallHover === 'function') {
+        setGameCursor(window.isAvmMallHover(canvasMouseX, canvasMouseY, currentRoom) ? 'pointer' : 'default');
+    } else if (typeof window.isAvmIsoShopHover === 'function' && typeof isAvmIsoShop === 'function' && isAvmIsoShop(currentRoom)) {
+        setGameCursor(window.isAvmIsoShopHover(currentRoom, canvasMouseX, canvasMouseY) ? 'pointer' : 'default');
     }
 });
 

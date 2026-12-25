@@ -184,7 +184,8 @@
     // Sneaker Lab: zemin açıklığı 430 (≈1,5x alan); arka köşe (500,170), sol (70,385), sağ (930,385), ön (500,600).
     const SHOP_GEOMS = {
         avm_magaza_kiyafet: { topY: 85, wallH: 170, spanX: 350, spanY: 175 },
-        avm_magaza_sneaker: { topY: 0, wallH: 170, spanX: 430, spanY: 215 }
+        // topY en az wallThick (8) olmalı: 0 iken üst duvar şapkası ekranın üstünde kalıyordu (zemin aynı, duvar 8 px kısa)
+        avm_magaza_sneaker: { topY: 8, wallH: 162, spanX: 430, spanY: 215 }
     };
     let SD, SD_BACK, SD_LEFT, SD_RIGHT, SD_FRONT, SD_LWT, SD_RWT, SD_TOP;
     let _geomShop = null;
@@ -919,10 +920,6 @@
         const npcX = footX, npcY = footY - 16; // groundY = npcY + 16
         const { mx, my } = getSelinMouse();
         const isHover = mx >= npcX - 30 && mx <= npcX + 30 && my >= npcY - 62 && my <= npcY + 20;
-        if (typeof setGameCursor === 'function' && typeof currentRoom !== 'undefined' && currentRoom === 'avm_magaza_kiyafet') {
-            if (isHover) { setGameCursor('pointer'); ctx._selinHover = true; }
-            else if (ctx._selinHover) { setGameCursor('default'); ctx._selinHover = false; }
-        }
 
         const breathe = Math.sin(now / 480) * 1.1;
         const isBlinking = (now % 4200) < 170;
@@ -1106,40 +1103,46 @@
         return false;
     }
 
+    // "Centilmen Marco" -> 'marco': adın AVM_NPCS'te kayıtlı olan kelimesi
+    function getShopNpcKey(shop) {
+        const words = shop.npc.name.toLowerCase().split(' ');
+        return words.find(w => window.AVM_NPCS && Object.prototype.hasOwnProperty.call(window.AVM_NPCS, w)) || words[0];
+    }
+
     function openIsoShopCatalog(shop) {
-        if (typeof openAvmStore === 'function') openAvmStore(shop.category, shop.npc.name.toLowerCase().split(' ')[0]);
+        if (typeof openAvmStore === 'function') openAvmStore(shop.category, getShopNpcKey(shop));
+    }
+
+    // Noktadaki tıklanabilir hedef: 'exit' | 'catalog' | 'fitting' | null (tıklama ve imleç aynı kuralı kullanır)
+    function getIsoShopTarget(shopId, x, y) {
+        useShopGeom(shopId);
+        if (!SHOPS[shopId]) return null;
+        const ex = sIso(ISO_ENTRANCE.u, ISO_ENTRANCE.v);
+        if (Math.hypot(x - ex.x, y - ex.y) <= 50) return 'exit';
+        const n = isoNpcFeet();
+        if (Math.abs(x - n.x) <= 40 && y >= n.y - 80 && y <= n.y + 12) return 'catalog';
+        if (shopId === 'avm_magaza_kiyafet') {
+            if (isOnFittingOrMirror(x, y)) return 'fitting'; // Prova kabini / boy aynası -> "Kıyafetlerim"
+            if (isOnCounter(x, y)) return 'catalog';         // Kasa tezgâhı
+        }
+        return null;
     }
 
     function handleIsoShopClick(shopId, clickX, clickY) {
-        useShopGeom(shopId);
+        const target = getIsoShopTarget(shopId, clickX, clickY);
+        if (!target) return false;
         const shop = SHOPS[shopId];
-        if (!shop) return false;
-        const ex = sIso(ISO_ENTRANCE.u, ISO_ENTRANCE.v);
-        if (Math.hypot(clickX - ex.x, clickY - ex.y) <= 50) {
+        if (target === 'exit') {
             if (typeof changeRoom === 'function') changeRoom(shop.parentFloor);
-            return true;
-        }
-        const n = isoNpcFeet();
-        if (Math.abs(clickX - n.x) <= 40 && clickY >= n.y - 80 && clickY <= n.y + 12) {
+        } else if (target === 'fitting') {
+            if (typeof openDressingRoomModal === 'function') openDressingRoomModal();
+        } else {
             if (shopId === 'avm_magaza_kiyafet') triggerSelinGreeting();
             openIsoShopCatalog(shop);
-            return true;
         }
-        if (shopId === 'avm_magaza_kiyafet') {
-            // Prova kabini / boy aynası -> "Kıyafetlerim" deneme penceresi
-            if (isOnFittingOrMirror(clickX, clickY)) {
-                if (typeof openDressingRoomModal === 'function') openDressingRoomModal();
-                return true;
-            }
-            // Kasa tezgâhı -> katalog
-            if (isOnCounter(clickX, clickY)) {
-                triggerSelinGreeting();
-                openIsoShopCatalog(shop);
-                return true;
-            }
-        }
-        return false;
+        return true;
     }
+    window.isAvmIsoShopHover = (shopId, x, y) => !!getIsoShopTarget(shopId, x, y);
 
     function handleIsoShopMobileInteract(shopId, p) {
         useShopGeom(shopId);
@@ -2204,7 +2207,7 @@
         let distNpc = Math.hypot(clickX - 500, clickY - 260);
         if (distNpc <= 110 || (clickX >= 350 && clickX <= 650 && clickY >= 180 && clickY <= 320)) {
             if (typeof openAvmStore === 'function') {
-                openAvmStore(shop.category, shop.npc.name.toLowerCase().split(' ')[0]);
+                openAvmStore(shop.category, getShopNpcKey(shop));
             }
             return true;
         }
@@ -2247,7 +2250,7 @@
         // Tezgah önündeyse mağazayı aç
         if (Math.hypot(p.x - 500, p.y - 310) <= 95) {
             if (typeof openAvmStore === 'function') {
-                openAvmStore(shop.category, shop.npc.name.toLowerCase().split(' ')[0]);
+                openAvmStore(shop.category, getShopNpcKey(shop));
             }
             return true;
         }

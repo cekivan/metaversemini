@@ -18,7 +18,7 @@
                 const activeRoom = window.currentRoom;
                 const roomList = activeRoom ? (
                     activeRoom.startsWith('house_') ? ROOM_SCRIPTS.house_
-                    : activeRoom.startsWith('avm_magaza_') ? ['js/renderers/renderAvmMall.js?v=20261201_sneaker1', 'js/renderers/renderAvmShops.js?v=20261201_sneaker1']
+                    : activeRoom.startsWith('avm_magaza_') ? ['js/renderers/renderAvmMall.js?v=20261225_1', 'js/renderers/renderAvmShops.js?v=20261225_1']
                     : (ROOM_SCRIPTS[activeRoom] || [])
                 ) : [];
                 if (roomList.includes(src) && typeof window.invalidateBgCache === 'function') {
@@ -128,8 +128,8 @@
         ganyan: [
             'js/renderers/renderCasino.js?v=1'
         ],
-        avm_kat1: ['js/renderers/renderAvmMall.js?v=20261201_sneaker1'],
-        avm_kat2: ['js/renderers/renderAvmMall.js?v=20261201_sneaker1'],
+        avm_kat1: ['js/renderers/renderAvmMall.js?v=20261225_1'],
+        avm_kat2: ['js/renderers/renderAvmMall.js?v=20261225_1'],
         house_: [
             'js/furnitureDrawers.js?v=2',
             'js/renderers/renderIsometricGardenHouse.js?v=20261108_botanic'
@@ -138,7 +138,7 @@
 
     const ALL_LAZY_SCRIPTS = Array.from(new Set([
         ...Object.values(ROOM_SCRIPTS).flat(),
-        'js/renderers/renderAvmShops.js?v=20261201_sneaker1'
+        'js/renderers/renderAvmShops.js?v=20261225_1'
     ]));
 
     let _idlePreloadStarted = false;
@@ -152,8 +152,8 @@
             }
             if (room.startsWith('avm_magaza_')) {
                 return loadParallel([
-                    'js/renderers/renderAvmMall.js?v=20261201_sneaker1',
-                    'js/renderers/renderAvmShops.js?v=20261201_sneaker1'
+                    'js/renderers/renderAvmMall.js?v=20261225_1',
+                    'js/renderers/renderAvmShops.js?v=20261225_1'
                 ]);
             }
             const list = ROOM_SCRIPTS[room];

@@ -1794,25 +1794,18 @@
     // 4. TIKLAMA, MOBİL ETKİLEŞİM VE KAPI GEÇİŞLERİ
     // =========================================================================
 
-    function handleAvmMallClick(clickX, clickY, curRoom) {
+    // Noktadaki tıklanabilir hedef: 'kiosk', gidilecek oda ya da null (tıklama ve imleç aynı kuralı kullanır)
+    function getAvmMallTarget(clickX, clickY, curRoom) {
         // 0. Dijital AVM Rehberi kioskü
-        if (isOnKiosk(curRoom, clickX, clickY)) {
-            window.openAvmDirectoryModal();
-            return true;
-        }
+        if (isOnKiosk(curRoom, clickX, clickY)) return 'kiosk';
 
         // 1. Kat 1 Ana Giriş / Sahil Yolu Çıkışı
-        if (curRoom === 'avm_kat1' && Math.hypot(clickX - MAIN_ENTRANCE.x, clickY - MAIN_ENTRANCE.y) <= 48) {
-            if (typeof changeRoom === 'function') changeRoom('sahil_yolu');
-            return true;
-        }
+        if (curRoom === 'avm_kat1' && Math.hypot(clickX - MAIN_ENTRANCE.x, clickY - MAIN_ENTRANCE.y) <= 48) return 'sahil_yolu';
 
         // 2. Arka Köşe Kat Geçişi / Yürüyen Merdiven (Kat 1 <-> Kat 2)
         const onEscalator = pointInPolygon(clickX, clickY, getEscalatorHitPolygon(curRoom === 'avm_kat2'));
         if (onEscalator || Math.hypot(clickX - FLOOR_TRANSITION.x, clickY - FLOOR_TRANSITION.y) <= 44) {
-            const targetFloor = (curRoom === 'avm_kat1') ? 'avm_kat2' : 'avm_kat1';
-            if (typeof changeRoom === 'function') changeRoom(targetFloor);
-            return true;
+            return (curRoom === 'avm_kat1') ? 'avm_kat2' : 'avm_kat1';
         }
 
         // 3. Mağaza Kapı Nişleri ve Işıklı Tabelaları
@@ -1821,13 +1814,21 @@
             const base = storeDoorBase(d);
             const onSign = Math.abs(clickX - base.x) <= 56 && Math.abs(clickY - (base.y - SIGN_CENTER_H)) <= 34;
             if (onSign || Math.hypot(clickX - d.doorX, clickY - (d.doorY - 35)) <= 46 || Math.hypot(clickX - d.doorX, clickY - d.doorY) <= 42) {
-                if (typeof changeRoom === 'function') changeRoom(d.id);
-                return true;
+                return d.id;
             }
         }
 
-        return false;
+        return null;
     }
+
+    function handleAvmMallClick(clickX, clickY, curRoom) {
+        const target = getAvmMallTarget(clickX, clickY, curRoom);
+        if (!target) return false;
+        if (target === 'kiosk') window.openAvmDirectoryModal();
+        else if (typeof changeRoom === 'function') changeRoom(target);
+        return true;
+    }
+    window.isAvmMallHover = (x, y, room) => !!getAvmMallTarget(x, y, room);
 
     function handleAvmMallMobileInteract(curRoom) {
         const myP = (typeof myId !== 'undefined' && typeof players !== 'undefined') ? players[myId] : null;
@@ -1877,7 +1878,9 @@
             return true;
         }
 
-        if (iso.u <= 0.13 && iso.v <= 0.13) {
+        // Kat geçişi: arka köşe ya da yürüyen merdivenin basamakları (merdivene basan oyuncu içinden yürüyüp geçmez)
+        const onSteps = iso.u >= 0.05 && iso.u <= ESCALATOR.uRampBot && iso.v >= ESCALATOR.vL && iso.v <= ESCALATOR.vR - 0.01;
+        if ((iso.u <= 0.13 && iso.v <= 0.13) || onSteps) {
             const targetFloor = (curRoom === 'avm_kat1') ? 'avm_kat2' : 'avm_kat1';
             if (typeof changeRoom === 'function') changeRoom(targetFloor);
             return true;
