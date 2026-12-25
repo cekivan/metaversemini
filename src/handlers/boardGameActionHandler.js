@@ -141,44 +141,7 @@ function registerBoardGameActionHandlers(io, socket, players) {
         let instance = gameCoordinator.getTavlaInstance(socket.id);
         if (instance && data && instance.engine.makeMove(instance.game, socket.id, data.fromPoint, data.toPoint, data.usedDie)) {
             gameCoordinator.sendTavlaUpdate(instance.game, io);
-            if (instance.game.gameOver && instance.game.winner && !instance.game.winnerRecorded) {
-                instance.game.winnerRecorded = true;
-                const isBotPlayer = (pid, prof) => !pid || pid.startsWith('bot_') || prof?.isBot || (typeof prof?.name === 'string' && (prof.name.startsWith('🤖') || prof.name.includes('🤖')));
-                const bothHumans = !isBotPlayer(instance.game.players[0], instance.game.playerProfiles?.[instance.game.players[0]]) && !isBotPlayer(instance.game.players[1], instance.game.playerProfiles?.[instance.game.players[1]]);
-                if (bothHumans) {
-                    instance.game.players.forEach(pid => {
-                        let pName = instance.game.playerProfiles?.[pid]?.name;
-                        if (pName) dataManager.recordGamePlayed(pName, 'tavla', 1);
-                    });
-                }
-
-                let wName = instance.game.playerProfiles?.[instance.game.winner]?.name;
-                let isHuman = typeof wName === 'string' && wName.length > 0 && !isBotPlayer(instance.game.winner, instance.game.playerProfiles?.[instance.game.winner]);
-                if (wName) {
-                    if (isHuman) {
-                        dataManager.persistentData.leaderboard.tavla[wName] = (dataManager.persistentData.leaderboard.tavla[wName] || 0) + 1;
-                    }
-                    instance.game.players.forEach(pid => {
-                        let pName = instance.game.playerProfiles[pid]?.name;
-                        if (pName && !isBotPlayer(pid, instance.game.playerProfiles[pid])) {
-                            dataManager.recordQuestProgress(pName, 'tavla_play', 1);
-                        }
-                    });
-                    let winPrize = 20;
-                    if (instance.game.pot && instance.game.pot > 0) {
-                        winPrize += instance.game.pot;
-                        let potMsg = `💰 TEBRİKLER! ${wName} tavla masasındaki ${instance.game.pot} TL'lik potu kazandı!`;
-                        instance.game.players.forEach(pid => io.to(pid).emit('systemMessage', potMsg));
-                        if (instance.game.spectators) instance.game.spectators.forEach(sid => io.to(sid).emit('systemMessage', potMsg));
-                        instance.game.pot = 0;
-                    }
-                    if (isHuman && dataManager.persistentData.users[wName]) {
-                        dataManager.persistentData.users[wName].money = (dataManager.persistentData.users[wName].money || 100) + winPrize;
-                        io.to(instance.game.winner).emit('moneyUpdate', dataManager.persistentData.users[wName].money);
-                    }
-                    dataManager.savePersistentData();
-                }
-            }
+            // Bitiş, ödül ve XP sendTavlaUpdate içinde (recordTavlaWinnerIfNeeded) işlenir
         }
     });
 

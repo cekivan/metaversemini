@@ -530,7 +530,8 @@ function registerVipClubHandlers(io, socket, players, helpers) {
 
         if (hasPausedTime) {
             // Önceden çıkarılmış maskenin duraklatılmış kalan süresini geri yükle
-            userData.anonMaskExpiresAt = now + userData.anonMaskRemainingMs;
+            // (takılıyken yeni maske alındıysa onun süresi de korunur)
+            userData.anonMaskExpiresAt = Math.max(now, userData.anonMaskExpiresAt || 0) + userData.anonMaskRemainingMs;
             delete userData.anonMaskRemainingMs;
         } else {
             // 1 adet tüket ve 30 dakika süre başlat
@@ -584,7 +585,7 @@ function registerVipClubHandlers(io, socket, players, helpers) {
 
         // Kalan süreyi dondur ve sakla (Böylece çıkarınca süresi heba olmaz)
         const remainingMs = userData.anonMaskExpiresAt - now;
-        userData.anonMaskRemainingMs = Math.max(0, remainingMs);
+        userData.anonMaskRemainingMs = Math.max(0, userData.anonMaskRemainingMs || 0) + Math.max(0, remainingMs);
         userData.anonMaskExpiresAt = 0;
         players[socket.id].anonMaskExpiresAt = 0;
 
@@ -756,7 +757,10 @@ function registerVipClubHandlers(io, socket, players, helpers) {
                 const curTargetData = dataManager.persistentData.users[targetKey];
                 if (curTargetData) {
                     curTargetData.jammerExpiresAt = 0;
-                    if (protectorType === 'izbandut') {
+                    // Bu 15 saniyede aynı koruma gasp/yıldırım savunmasında feda olduysa çantadan zaten düşülmüştür
+                    if (sacrificeProtector.isSacrificing) {
+                        // ikinci kez düşme
+                    } else if (protectorType === 'izbandut') {
                         curTargetData.bodyguardsEquipped = Math.max(0, (curTargetData.bodyguardsEquipped || 1) - 1);
                         curTargetData.bodyguardCount = Math.max(0, (curTargetData.bodyguardCount || 1) - 1);
                         curTargetData.propInventory = curTargetData.propInventory || {};

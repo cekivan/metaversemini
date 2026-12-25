@@ -384,6 +384,12 @@ function registerHousingHandlers(io, socket, players) {
             return;
         }
 
+        const standHouse = (ownerData.houses && ownerData.houses[parsedRoom.houseType || ownerData.house?.type]) || ownerData.house;
+        if (!(standHouse && Array.isArray(standHouse.furniture) && standHouse.furniture.some(f => f && f.id === 'meyve_arabasi'))) {
+            socket.emit('gameError', "Bu evde kurulu bir limonata standı yok!");
+            return;
+        }
+
         if (buyerKey.toLowerCase() === ownerKey.toLowerCase()) {
             socket.emit('gameError', "Kendi limonata standınızdan limonata satın alamazsınız!");
             return;

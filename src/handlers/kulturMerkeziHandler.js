@@ -422,6 +422,7 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
     // 10. Yuhala & Domates Atma (20 Domateste Auto-Kick)
     socket.on('throwTomato', () => {
         if (!players[socket.id]) return;
+        if (players[socket.id].room !== 'kultur_merkezi_sahne') return; // yalnızca salondaki seyirci
         if (!checkRateLimit(socket, 'throwTomato', 3, 1000)) return;
 
         if (!kulturState.currentPerformance) {
@@ -459,7 +460,8 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
 
     // 11. Çakmak / Telefon Işığı Yakma
     socket.on('toggleStageLighter', () => {
-        if (!players[socket.id]) return;
+        if (!players[socket.id] || !(players[socket.id].room || '').startsWith('kultur_merkezi_')) return;
+        if (!checkRateLimit(socket, 'toggleStageLighter', 5, 2000)) return;
         const username = players[socket.id].name;
         if (kulturState.activeLighters.has(username)) {
             kulturState.activeLighters.delete(username);
@@ -471,7 +473,8 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
 
     // 12. El Kaldırma
     socket.on('toggleRaiseHand', () => {
-        if (!players[socket.id]) return;
+        if (!players[socket.id] || !(players[socket.id].room || '').startsWith('kultur_merkezi_')) return;
+        if (!checkRateLimit(socket, 'toggleRaiseHand', 5, 2000)) return;
         const username = players[socket.id].name;
         const idx = kulturState.raisedHands.indexOf(username);
         if (idx !== -1) {

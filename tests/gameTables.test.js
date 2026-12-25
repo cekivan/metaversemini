@@ -178,3 +178,120 @@ test('101 Okey: aynı taş iki kez kullanılarak çift açılamaz', () => {
     const pairs = g.hands[pid].slice(0, 5).map(t => [t.id, t.id]);
     assert.ok(!okey.openHand(g, pid, { type: 'pairs', pairs, melds: pairs }).success);
 });
+
+// --- 25.12.2026 gece taraması ---
+
+test('101 Okey: el bittikten sonra tamamlanan el bozma oylaması masayı kilitlemez', async () => {
+    await reset();
+    fire(0, 'createNewTable', { baseType: 'okey101', bet: 0 });
+    const t = Object.keys(tm.getTables()).find(k => tm.getTable(k).players.includes(id(0)));
+    fire(1, 'joinTable', t);
+    fire(0, 'addBotToTable', t);
+    fire(0, 'addBotToTable', t);
+    assert.ok(games[t], '101 başlamadı');
+    const g = games[t];
+    fire(0, 'requestVoidHand', { tableId: t });
+    assert.ok(g.voidHandVote);
+    g.gameOver = true; // el, oylama sürerken bitti
+    gc.checkOkey101RoundEnd(g, server, players);
+    const scores = JSON.stringify(g.scores);
+    fire(1, 'respondVoidHandVote', { tableId: t, accept: true });
+    assert.strictEqual(g.gameOver, true, 'biten el yeniden başlatıldı');
+    assert.strictEqual(JSON.stringify(g.scores), scores);
+    await until(() => games[t] && games[t] !== g, 'yeni el dağıtılmadı');
+    assert.strictEqual(games[t].roundNumber, 2);
+});
+
+test('Kapanmış masada geciken rövanş oyu yeniden bahis kesmez', async () => {
+    await reset();
+    for (const [type, vote] of [['xox', gc.handleXoxVoteRematch], ['amiral', gc.handleAmiralVoteRematch], ['chess', gc.handleChessVoteRematch], ['billiard', gc.handleBilliardVoteRematch]]) {
+        const t = open(type, 500);
+        const g = games[t];
+        fire(1, 'leaveTable'); // yerine bot geçer
+        const bot = g.players.find(p => p.startsWith('bot_'));
+        g.gameOver = true;
+        g.rematchVotes = { [id(0)]: true };
+        fire(0, 'leaveTable'); // masa kapanır
+        assert.ok(!games[t], type + ' kapanmadı');
+        const before = user(0).money;
+        g.players = [id(0), bot];
+        vote(g, bot, true, server, players);
+        assert.strictEqual(user(0).money, before, type + ' kapalı masada bahis kesti');
+        user(0).money = user(1).money = 10000;
+    }
+});
+
+test('Ganyan: yarış sürerken hesabını kaydeden misafir kazancını yeni adıyla alır', async () => {
+    await reset();
+    const { ganyanState } = require('../src/handlers/ganyanHandler');
+    const endRace = () => { ganyanState.raceStartTime = Date.now() - 60000; }; // yarış gerçek saatle 30 sn sürer; beklemeden bitir
+    if (ganyanState.phase === 'RACING') endRace();
+    await until(() => ganyanState.phase === 'BETTING', 'bahis aşaması');
+    fire(2, 'ganyan_place_bet', { horseId: 'sahbatur', amount: 100 });
+    const bet = ganyanState.bets[id(2)];
+    assert.ok(bet, 'bahis alınmadı');
+    assert.strictEqual(user(2).money, 9900);
+    fire(2, 'claimGuestAccount', { name: 'GanyanUstasi', pass: 'deneme12' });
+    await until(() => players[id(2)].name === 'GanyanUstasi', 'hesap kaydı');
+    // Süre beklemeden kazanan atı belirle
+    await until(() => ganyanState.phase === 'RACING', 'yarış');
+    ganyanState.winnerHorse = ganyanState.horses[0];
+    endRace();
+    await until(() => !ganyanState.bets[id(2)], 'yarış sonu');
+    assert.strictEqual(user(2).money, 9900 + 220);
+    assert.strictEqual(players[id(2)].money, user(2).money);
+});
+
+test('Jammer filtrelerken gasp savunmasında feda olan koruma çantadan iki kez düşülmez', async () => {
+    await reset();
+    [0, 1].forEach(i => { players[id(i)].level = 50; });
+    Object.assign(user(1), { bodyguardCount: 0, bodyguardsEquipped: 0 });
+    players[id(1)].room = 'vip_club';
+    user(1).money = 20000;
+    fire(1, 'buyShadyItem', { itemId: 'izbandut' });
+    fire(1, 'buyShadyItem', { itemId: 'izbandut' });
+    assert.strictEqual(user(1).bodyguardCount, 2);
+    players[id(0)].room = 'vip_club';
+    Object.assign(user(0), { jammerCount: 1, mugKnifeCount: 1, muggedTargets: {} });
+    fire(0, 'useJammerOnPlayer', { targetUsername: players[id(1)].name });
+    fire(0, 'useMugKnifeOnPlayer', { targetUsername: players[id(1)].name });
+    assert.strictEqual(user(1).bodyguardCount, 1);
+    await wait(700); // 15 sn'lik filtre (hızlandırılmış) biter
+    assert.strictEqual(user(1).bodyguardCount, 1);
+});
+
+test('Maske çıkarılıp yeniden alınınca saklanan süre kaybolmaz', async () => {
+    await reset();
+    players[id(0)].level = 50;
+    players[id(0)].room = 'vip_club';
+    const min = 60000, left = () => Math.round(((user(0).anonMaskExpiresAt || 0) - Date.now()) / min);
+    fire(0, 'buyShadyItem', { itemId: 'anon_mask' });
+    fire(0, 'removeAnonMask');
+    assert.strictEqual(Math.round(user(0).anonMaskRemainingMs / min), 30);
+    fire(0, 'buyShadyItem', { itemId: 'anon_mask' });
+    assert.strictEqual(left(), 30);
+    fire(0, 'useAnonMask');
+    assert.strictEqual(left(), 60);
+    assert.ok(!user(0).anonMaskRemainingMs);
+    fire(0, 'removeAnonMask');
+    assert.strictEqual(Math.round(user(0).anonMaskRemainingMs / min), 60);
+});
+
+test('Limonata yalnızca standı olan evde satılır; görünmezlik süresiz kuşanılamaz', async () => {
+    await reset();
+    const seller = players[id(1)].name;
+    user(1).houses = { garden: { type: 'garden', furniture: [] } };
+    user(1).house = user(1).houses.garden;
+    players[id(0)].room = `house_${seller}_garden`;
+    fire(0, 'buyLemonadeFromStand', { owner: seller });
+    assert.strictEqual(user(0).money, 10000);
+    user(1).houses.garden.furniture.push({ id: 'meyve_arabasi', x: 1, y: 1, rotation: 0 });
+    fire(0, 'buyLemonadeFromStand', { owner: seller });
+    assert.strictEqual(user(0).money, 9985);
+    assert.strictEqual(user(1).money, 10015);
+
+    user(0).invisibilityExpiresAt = 0;
+    fire(0, 'buyWardrobeItem', { category: 'outfits', id: 'costume_invisibility' });
+    assert.notStrictEqual(user(0).avatar.outfit, 'costume_invisibility');
+    assert.strictEqual(user(0).money, 9985);
+});

@@ -303,7 +303,8 @@ function sendXoxUpdate(game, io) {
 }
 
 function handleXoxVoteRematch(game, pid, vote, io, players = {}) {
-    if (!game || !game.gameOver) return;
+    // Kapanmış masada (ör. rakip ayrıldıktan sonra botun geciken oyu) rövanş başlatıp yeniden bahis kesme
+    if (!game || !game.gameOver || activeGames[game.tableId] !== game || !game.players.includes(pid)) return;
     if (!game.rematchVotes) game.rematchVotes = {};
     game.rematchVotes[pid] = !!vote;
 
@@ -513,7 +514,8 @@ function sendAmiralUpdate(game, io) {
 }
 
 function handleAmiralVoteRematch(game, pid, vote, io, players = {}) {
-    if (!game || !game.gameOver) return;
+    // Kapanmış masada (ör. rakip ayrıldıktan sonra botun geciken oyu) rövanş başlatıp yeniden bahis kesme
+    if (!game || !game.gameOver || activeGames[game.tableId] !== game || !game.players.includes(pid)) return;
     if (!game.rematchVotes) game.rematchVotes = {};
     game.rematchVotes[pid] = !!vote;
 
@@ -869,7 +871,8 @@ function handleChessResign(game, socketId, io) {
 }
 
 function handleChessVoteRematch(game, pid, vote, io, players = {}) {
-    if (!game || !game.gameOver) return;
+    // Kapanmış masada (ör. rakip ayrıldıktan sonra botun geciken oyu) rövanş başlatıp yeniden bahis kesme
+    if (!game || !game.gameOver || activeGames[game.tableId] !== game || !game.players.includes(pid)) return;
     if (!game.rematchVotes) game.rematchVotes = {};
     game.rematchVotes[pid] = !!vote;
 

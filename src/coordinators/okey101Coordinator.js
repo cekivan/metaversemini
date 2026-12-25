@@ -209,7 +209,7 @@ function sendOkey101Update(game, io, players) {
 }
 
 function startOkey101AfkTimer(game, io, players) {
-    if (!game || game.gameOver) return;
+    if (!game || game.gameOver || activeGames[game.tableId] !== game) return;
     let gid = game.tableId;
     if (okey101AfkTimers[gid]) {
         clearTimeout(okey101AfkTimers[gid]);
@@ -288,6 +288,11 @@ function checkOkey101RoundEnd(game, io, players) {
 }
 
 function executeVoidHandOkey101(game, io, players) {
+    if (!game || game.gameOver || activeGames[game.tableId] !== game) {
+        // Oylama sürerken el kendiliğinden bitti: puanlar işlendi, yeni el zaten dağıtılacak
+        if (game && game.players) game.players.forEach(pid => io.to(pid).emit('systemMessage', 'ℹ️ El bu sırada tamamlandığı için el bozma uygulanmadı.'));
+        return;
+    }
     if (okey101AfkTimers[game.tableId]) {
         clearTimeout(okey101AfkTimers[game.tableId]);
         delete okey101AfkTimers[game.tableId];

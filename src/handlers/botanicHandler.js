@@ -297,6 +297,8 @@ function registerBotanicHandlers(io, socket, players, helpers) {
         }
 
         let plots = getUserFarmPlots(uData);
+        // Misafirken ekip sonra hesabını kaydeden oyuncunun tarlası yeni adıyla da büyümeye devam etsin
+        if (hasActiveTimedPlot(plots)) activeFarmOwners.add(uKey);
         socket.emit('farmPlotsData', {
             owner: targetOwner,
             plots: plots,
@@ -364,7 +366,7 @@ function registerBotanicHandlers(io, socket, players, helpers) {
 
         socket.emit('propInventoryUpdate', uData.propInventory);
         emitFarmPlotsUpdate(io, p.name, plots, now);
-        socket.emit('systemMessage', `🌱 Parsel #${plotIndex + 1}'e ${seedType.toUpperCase()} tohumu başarıyla ekildi! (1 Saat sonra fide olacak)`);
+        socket.emit('systemMessage', `🌱 Parsel #${plotIndex + 1}'e ${seedType.toUpperCase()} tohumu başarıyla ekildi! (${Math.round(CROP_DURATIONS[seedType].seedGrowthMs / 60000)} dakika sonra fide olacak)`);
         socket.emit('farmActionSuccess', { type: 'plant', plotIndex: plotIndex, seedType: seedType });
     });
 
@@ -416,7 +418,7 @@ function registerBotanicHandlers(io, socket, players, helpers) {
 
         socket.emit('propInventoryUpdate', uData.propInventory);
         emitFarmPlotsUpdate(io, p.name, plots, now);
-        socket.emit('systemMessage', `💧🌿 Parsel #${plotIndex + 1}'deki fideye can suyu ve gübre verildi! Çiçek açmaya başladı (2 Saat sürecek).`);
+        socket.emit('systemMessage', `💧🌿 Parsel #${plotIndex + 1}'deki fideye can suyu ve gübre verildi! Çiçek açmaya başladı (${Math.round((CROP_DURATIONS[targetPlot.seedType] || CROP_DURATIONS.papatya).flowerGrowthMs / 60000)} dakika sürecek).`);
         socket.emit('farmActionSuccess', { type: 'water_fertilize', plotIndex: plotIndex });
     });
 

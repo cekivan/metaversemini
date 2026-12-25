@@ -146,7 +146,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
                 let targetSid = null;
                 // 1. @sid veya direkt sid ile fısıldama desteği
                 let cleanSid = targetNick.startsWith('@') ? targetNick.slice(1) : targetNick;
-                if (players[cleanSid]) {
+                if (getOwn(players, cleanSid)) {
                     targetSid = cleanSid;
                 }
                 // 2. '???' veya 'maskeli' yazılmışsa odadaki maskeli oyuncuyu hedef al
@@ -1178,7 +1178,8 @@ function registerSocialHandlers(io, socket, players, helpers) {
                 unlockOrder.push(s.k);
             }
         });
-        tData.badgeUnlockOrder = unlockOrder;
+        // Yalnızca gerçekten değiştiyse yaz (her profil bakışında hesap yeniden kaydedilmesin)
+        if (JSON.stringify(rawUnlockOrder) !== JSON.stringify(unlockOrder)) tData.badgeUnlockOrder = unlockOrder;
 
         // 3. Yeni Seviye ve Barem Cetveli (Oyunbaz Rozeti)
         // 1-9: Lv1, 10-24: Lv2, 25-49: Lv3, 50-99: Lv4, 100-199: Lv5,

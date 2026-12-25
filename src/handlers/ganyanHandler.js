@@ -100,8 +100,8 @@ function tickGanyanEngine() {
         // 100ms'de bir milimetrik, pürüzsüz ve daima ileri koşan (strictly monotonic) at simülasyonu
         updateRaceSimulation(elapsedSec);
 
-        // İstemcilere kesintisiz, akıcı konum akışı sağla
-        broadcastGanyanState();
+        // İstemcilere kesintisiz, akıcı konum akışı sağla (yalnızca değişen alanlar; istemci öncekiyle birleştirir)
+        broadcastRaceProgress();
 
         if (elapsedSec >= RACING_DURATION_SEC) {
             finishRace();
@@ -212,6 +212,8 @@ function finishRace() {
             const winAmount = Math.floor(bet.amount * winner.odds);
             totalPayout += winAmount;
 
+            // Misafir yarış sırasında hesabını kaydedip ad değiştirmiş olabilir: güncel adı kullan
+            if (serverPlayersRef && serverPlayersRef[sId]?.name) bet.username = serverPlayersRef[sId].name;
             const newBal = addPlayerMoney(bet.username, winAmount);
             winnersList.push({ username: bet.username, winAmount, horseName: winner.name });
 
@@ -275,8 +277,30 @@ function prepareNextRace() {
     ganyanState.raceProgress = {};
 }
 
+// Salonda kimse yokken paket hazırlama
+function isGanyanRoomEmpty() {
+    const rooms = ioInstance.sockets?.adapter?.rooms;
+    return !!rooms && !rooms.has(GANYAN_ROOM);
+}
+
+function broadcastRaceProgress() {
+    if (!ioInstance || isGanyanRoomEmpty()) return;
+    const raceProgress = {};
+    for (const id in ganyanState.raceProgress) {
+        const item = ganyanState.raceProgress[id];
+        raceProgress[id] = { pos: Math.round(item.pos * 100) / 100, isWinner: item.isWinner };
+    }
+    ioInstance.to(GANYAN_ROOM).emit('ganyan_state_update', {
+        phase: ganyanState.phase,
+        secondsLeft: ganyanState.secondsLeft,
+        raceStartTime: ganyanState.raceStartTime || null,
+        durationSeconds: RACING_DURATION_SEC,
+        raceProgress
+    });
+}
+
 function broadcastGanyanState() {
-    if (!ioInstance) return;
+    if (!ioInstance || isGanyanRoomEmpty()) return;
     ioInstance.to(GANYAN_ROOM).emit('ganyan_state_update', {
         raceNumber: ganyanState.raceNumber,
         phase: ganyanState.phase,

@@ -583,18 +583,20 @@ function registerNargileLoungeHandlers(io, socket, players) {
 }
 
 function handlePlayerDisconnect(socketId) {
+    let changed = false;
     for (const table of Object.values(loungeTables)) {
         if (table.puffsThisMinute && table.puffsThisMinute[socketId]) {
             delete table.puffsThisMinute[socketId];
         }
         if (table.seatedPlayers[socketId]) {
             delete table.seatedPlayers[socketId];
+            changed = true;
             if (table.currentHoseHolder === socketId) {
                 rotateHoseHolder(table);
             }
         }
     }
-    broadcastLoungeState();
+    if (changed) broadcastLoungeState();
 }
 
 module.exports = {

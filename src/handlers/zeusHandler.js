@@ -118,6 +118,7 @@ function registerZeusHandlers(io, socket, players, helpers) {
         dataManager.savePersistentData(callerName);
         socket.emit('propInventoryUpdate', callerData.propInventory);
 
+        let intercepted = false; // yalnızca bu yıldırıma ait (sonraki bir yıldırımı etkilemez)
         const strikeId = 'zeus_' + now + '_' + Math.random().toString(36).slice(2, 6);
         const startTime = now;
         const ashedUntil = startTime + TOTAL_STRIKE_TIME_MS;
@@ -173,9 +174,9 @@ function registerZeusHandlers(io, socket, players, helpers) {
         // B) AŞAMA 2: 10. Saniyede Yıldırım Çarpması (1 Saniye İskelet Şoku)
         setTimeout(() => {
             if (!players[targetSocketId] || players[targetSocketId].room !== callerRoom) {
+                intercepted = true;
                 if (players[targetSocketId]) {
                     players[targetSocketId].strikeInProgress = false;
-                    players[targetSocketId].strikeIntercepted = true;
                     players[targetSocketId].ashedUntil = 0;
                     players[targetSocketId].isAshed = false;
                     players[targetSocketId].isElectrocuted = false;
@@ -199,11 +200,12 @@ function registerZeusHandlers(io, socket, players, helpers) {
             if (sacrificeProtector) {
                 sacrificeProtector.isSacrificing = true;
                 // PARATONER SAVUNMASI: Yıldırım fedaiye saplanır! Patron KURTULUR!
+                intercepted = true;
                 if (players[targetSocketId]) {
                     players[targetSocketId].strikeInProgress = false;
-                    players[targetSocketId].strikeIntercepted = true;
                     players[targetSocketId].isElectrocuted = false;
                     players[targetSocketId].isAshed = false;
+                    players[targetSocketId].ashedUntil = 0;
                 }
 
                 const protectorInfo = {
@@ -315,7 +317,7 @@ function registerZeusHandlers(io, socket, players, helpers) {
 
         // C) AŞAMA 3: 11. Saniyede Kül Olma (30 Saniye Boyunca Hareketsiz ve Konuşamaz Kül Yığını)
         setTimeout(() => {
-            if (!players[targetSocketId] || players[targetSocketId].room !== callerRoom || players[targetSocketId].strikeIntercepted) {
+            if (!players[targetSocketId] || players[targetSocketId].room !== callerRoom || intercepted) {
                 // Paratoner fedai darbeyi göğüsledi veya hedef odayı terk etti; hedef patron kül olmaz!
                 return;
             }
@@ -353,10 +355,7 @@ function registerZeusHandlers(io, socket, players, helpers) {
 
         // D) AŞAMA 4: 41. Saniyede Küllerinden Yeniden Doğuş (Phoenix Rebirth)
         setTimeout(() => {
-            if (players[targetSocketId] && players[targetSocketId].strikeIntercepted) {
-                delete players[targetSocketId].strikeIntercepted;
-                return;
-            }
+            if (intercepted) return;
 
             if (players[targetSocketId]) {
                 players[targetSocketId].isElectrocuted = false;

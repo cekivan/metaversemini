@@ -164,12 +164,18 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         };
 
         const rawColor = data.color || (singleCat === 'hat' ? data.hairColor : (singleCat === 'face' ? data.faceColor : null)) || 'original';
-        const colorId = COLOR_TO_ID[rawColor] || 'original';
-        const colorHex = COLOR_MAP[rawColor] || 'original';
+        const colorId = getOwn(COLOR_TO_ID, rawColor) || 'original';
+        const colorHex = getOwn(COLOR_MAP, rawColor) || 'original';
 
         // Renk varyantı destekleyen giyim kategorileri (props, skins ve kostümler hariç)
         const supportsVariants = !['props', 'skins', 'costumes'].includes(normCat) && !itemId.startsWith('costume_');
         const variantKey = (supportsVariants && colorId !== 'original') ? `${itemKey}__${colorId}` : itemKey;
+
+        // Görünmezlik süreli bir güçtür: aktif süre yoksa mağazadan süresiz kuşanılamaz (saveDressingOutfit ile aynı kural)
+        if ((itemId === 'costume_invisibility' || itemId === 'invisibility') && !(userData.invisibilityExpiresAt > Date.now())) {
+            socket.emit('gameError', '👻 Görünmezlik Kostümü süreniz dolmuş veya satın alınmamış! VİP CLUB\'dan satın alabilirsiniz.');
+            return;
+        }
 
         let isAlreadyOwned = isFree || (userData.inventory && (
             userData.inventory.includes(variantKey) ||
@@ -518,7 +524,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         io.to(players[socket.id].room).emit('playerAvatarChange', {
             id: socket.id,
             avatar: userData.avatar,
-            hairColor: data.hairColor
+            hairColor: safeHair
         });
     });
 
@@ -978,8 +984,8 @@ function registerEconomyHandlers(io, socket, players, helpers) {
             shoes: userOwnsAvatarPart(userData, ['shoes'], chosenSet.shoes) ? (chosenSet.shoes || 'sneakers') : (baseAv.shoes || 'sneakers')
         };
 
-        players[socket.id] = {
-            ...players[socket.id],
+        // Nesneyi yenisiyle değiştirme: diğer modüller aynı oyuncu nesnesini tutuyor olabilir
+        Object.assign(players[socket.id], {
             model: userData.avatar.model,
             hat: userData.avatar.hat,
             hair: userData.avatar.hair,
@@ -993,7 +999,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
             costume: userData.avatar.costume,
             heldItem: userData.avatar.heldItem,
             shoes: userData.avatar.shoes
-        };
+        });
 
         dataManager.savePersistentData();
 

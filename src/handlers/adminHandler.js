@@ -488,7 +488,7 @@ function registerAdminHandlers(io, socket, players, helpers) {
             }
         }
 
-        const xpAmount = Math.max(1, Number(data.xp) || 1);
+        const xpAmount = Math.max(1, Math.min(10000000, Number(data.xp) || 1));
         const { addPlayerXP } = require('../utils/levelSystem');
         addPlayerXP(io, players, targetSocketId, uData, xpAmount, data.source || 'admin');
     });

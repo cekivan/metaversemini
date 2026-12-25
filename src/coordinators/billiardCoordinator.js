@@ -108,7 +108,8 @@ function makeBilliardBotShot(game, botId) {
 }
 
 function handleBilliardVoteRematch(game, pid, vote, io, players) {
-    if (!game || !game.gameOver) return;
+    // Kapanmış masada (ör. rakip ayrıldıktan sonra botun geciken oyu) rövanş başlatıp yeniden bahis kesme
+    if (!game || !game.gameOver || activeGames[game.tableId] !== game || !game.players.includes(pid)) return;
     if (!game.rematchVotes) game.rematchVotes = {};
     game.rematchVotes[pid] = !!vote;
 
