@@ -16,6 +16,9 @@ let dragOffsetX = 0;
 let dragOffsetY = 0;
 let isFurnitureDragging = false;
 let canvasInteractionSetupDone = false;
+// Bahçeli evin çizicisi (ayrı dosya) seçim çerçevesi için bu değerleri window üzerinden okur
+Object.defineProperty(window, 'hoveredFurnitureIndex', { get: () => hoveredFurnitureIndex, configurable: true });
+Object.defineProperty(window, 'draggedFurnitureIndex', { get: () => draggedFurnitureIndex, configurable: true });
 
 function getMyHouses() {
     let houses = window.myHouses || {};
@@ -388,6 +391,15 @@ const FURNITURE_CATALOG = {
     'roulette_table': { name: 'VIP Rulet Masası', price: SHARED_PRICES.FURNITURE_PRICES.roulette_table, emoji: '🎡', w: 88, h: 64, desc: 'Evinize özel lüks Avrupa Rulet Masası! Tıklayarak arkadaşlarınızla veya tek başınıza rulet oynayabilirsiniz.' }
 };
 window.FURNITURE_CATALOG = FURNITURE_CATALOG;
+
+// Eşyanın zeminde kapladığı ölçü: 90°/270° döndürülen eşyanın eni ve boyu yer değiştirir (çizimle aynı kural)
+function getFurnitureFootprint(item) {
+    const cat = FURNITURE_CATALOG[item.id] || { w: 60, h: 50 };
+    const rot = (((item.rotation !== undefined ? item.rotation : item.rot) || 0) % 4 + 4) % 4;
+    if (cat.isIsometric || item.id === 'sedir') return { w: cat.w, h: cat.isoH || 64 };
+    return (rot === 1 || rot === 3) ? { w: cat.h, h: cat.w } : { w: cat.w, h: cat.h };
+}
+window.getFurnitureFootprint = getFurnitureFootprint;
 
 function getFurnitureRotationInfo(rot) {
     let r = ((rot || 0) % 4 + 4) % 4;
@@ -951,16 +963,14 @@ function setupFurnitureCanvasInteractions() {
     let hasActuallyMoved = false;
 
     function findFurnitureAt(x, y) {
+        // Son bakılan ev, evden çıkınca da bellekte kalır; eşyaları yalnız ev içindeyken tıklanabilir
+        let room = (typeof currentRoom !== 'undefined' ? currentRoom : window.currentRoom) || '';
+        if (!room.startsWith('house_')) return null;
         let house = getCurrentViewingHouse();
         if (!house || !house.furniture || house.furniture.length === 0) return null;
         for (let i = house.furniture.length - 1; i >= 0; i--) {
             let item = house.furniture[i];
-            let cat = FURNITURE_CATALOG[item.id] || { w: 60, h: 50 };
-            let rot = (((item.rotation !== undefined ? item.rotation : item.rot) || 0) % 4 + 4) % 4;
-            let isIso = (cat.isIsometric || item.id === 'sedir');
-            let isTransposed = !isIso && (rot === 1 || rot === 3);
-            let w = isTransposed ? cat.h : cat.w;
-            let h = isTransposed ? cat.w : (isIso ? (cat.isoH || 64) : cat.h);
+            let { w, h } = getFurnitureFootprint(item);
             let hw = Math.max(26, w / 2 + 6);
             let hh = Math.max(26, h / 2 + 6);
             if (x >= item.x - hw && x <= item.x + hw && y >= item.y - hh && y <= item.y + hh) {
@@ -1094,9 +1104,7 @@ function setupFurnitureCanvasInteractions() {
 
                 // KATI MADDE ÇARPIŞMASI:
                 if (draggedItem.id !== 'hali') {
-                    let cat1 = FURNITURE_CATALOG[draggedItem.id] || { w: 60, h: 50 };
-                    let w1 = cat1.w;
-                    let h1 = cat1.h;
+                    let { w: w1, h: h1 } = getFurnitureFootprint(draggedItem);
 
                     let canMoveX = true;
                     let canMoveY = true;
@@ -1106,9 +1114,7 @@ function setupFurnitureCanvasInteractions() {
                         let other = house.furniture[i];
                         if (other.id === 'hali') continue;
 
-                        let cat2 = FURNITURE_CATALOG[other.id] || { w: 60, h: 50 };
-                        let w2 = cat2.w;
-                        let h2 = cat2.h;
+                        let { w: w2, h: h2 } = getFurnitureFootprint(other);
 
                         let minDx = (w1 + w2) / 2 - 8;
                         let minDy = (h1 + h2) / 2 - 8;

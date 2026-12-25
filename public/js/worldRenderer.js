@@ -1658,9 +1658,9 @@ if (currentRoom === "sanalika_cadde") {
                 if (item.id === 'hali') continue;
 
                 // Diğer tüm mobilyalar (piyano, sedir, kitaplık, şömine vb.) KATIDIR!
-                let cat = catTable[item.id] || { w: 60, h: 50 };
-                let effW = cat.w;
-                let effH = cat.h;
+                let size = (typeof window.getFurnitureFootprint === 'function') ? window.getFurnitureFootprint(item) : (catTable[item.id] || { w: 60, h: 50 });
+                let effW = size.w;
+                let effH = size.h;
 
                 let fLeft = item.x - effW / 2 + 5;
                 let fRight = item.x + effW / 2 - 5;

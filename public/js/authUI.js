@@ -202,6 +202,7 @@ function attemptLogin() {
         return;
     }
     if (err) err.style.display = 'none';
+    if (window.SessionResume) window.SessionResume.remember(name, pass);
     if (window.socket) window.socket.emit('login', { name: name, pass: pass });
 }
 
@@ -240,6 +241,7 @@ function attemptRegister() {
         return;
     }
     if (err) err.style.display = 'none';
+    if (window.SessionResume) window.SessionResume.remember(name, pass);
     if (window.socket) {
         window.socket.emit('register', {
             name: name,
@@ -320,6 +322,7 @@ function submitClaimGuestAccount() {
         return;
     }
     showClaimGuestFeedback(true, '⏳ Hesabın kontrol edilip kaydediliyor...');
+    if (window.SessionResume) window.SessionResume.remember(name, pass);
     if (window.socket) {
         window.socket.emit('claimGuestAccount', { name, pass });
     }
@@ -410,6 +413,7 @@ function submitChangePassword() {
         status.innerHTML = '⏳ Şifre güncelleniyor...';
     }
 
+    if (window.SessionResume) window.SessionResume.remember(window.myUsername, newP);
     if (window.socket) window.socket.emit('changePassword', { oldPass: oldP, newPass: newP });
 }
 

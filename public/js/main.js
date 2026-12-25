@@ -168,9 +168,11 @@ socket.on('loginSuccess', (data) => {
             }
         }
 
+        // Kopan bağlantı kaldığı yerden sürüyorsa açılış pencereleri yeniden çıkmaz
+        const isResuming = !!window._sessionResuming;
         // Yeni Güncellemeler (Beta v1.3) Panelini Aç (misafir girişinde veya zayıf şifre uyarısı açıkken üzerine binme)
         setTimeout(() => {
-            if (window.isGuestSession) return;
+            if (window.isGuestSession || isResuming) return;
             const alertEl = document.getElementById('inGameAlertModal');
             const alertOpen = !!(alertEl && alertEl.style.display !== 'none' && alertEl.style.display !== '');
             if (!window._weakPasswordWarningActive && !alertOpen && typeof openUpdatesModal === 'function') {
@@ -180,7 +182,7 @@ socket.on('loginSuccess', (data) => {
 
         // 5 Saniye Sonra Günlük Ödül Kontrolü ve Açılışı (Misafirde otomatik patlatma — sol şeritten kendisi açabilir)
         setTimeout(() => {
-            if (window.isGuestSession) {
+            if (window.isGuestSession || isResuming) {
                 if (window.socket && window.socket.connected) window.socket.emit('dailyReward:getStatus');
                 return;
             }
@@ -772,15 +774,7 @@ function changeRoom(newRoom, targetSpawn, skipEmit) {
                 }
             }
         }
-        // Kıraathane İçecekleri Sadece O Mekana Özeldir
-        if (oldRoom === 'dostlar_kiraathanesi' && newRoom !== 'dostlar_kiraathanesi') {
-            if (p.heldItem && p.heldItem !== 'none') {
-                p.heldItem = 'none';
-            }
-            if (typeof showFloatingToast === 'function') {
-                showFloatingToast('☕ Kıraathane içeceği mekana özeldir, masada bırakıldı.');
-            }
-        }
+        // Kıraathane içeceği mekâna özeldir: çıkışta sunucu yalnız içeceği bırakır ve haber verir (kiraathaneDrinkCleared)
 
         // Oyun Masalarından Ayrılma: Kafe veya Kıraathaneden çıkan oyuncu masadan temizce ayrılır
         if ((oldRoom === 'kafe' || oldRoom === 'dostlar_kiraathanesi') && newRoom !== oldRoom) {
@@ -1300,6 +1294,10 @@ function closeTopmostGeneralModal() {
         return el && el.style.display !== 'none' && el.style.display !== '';
     };
 
+    // Başka pencerenin üstüne açılanlar önce kapanır
+    if (isVisible('houseBuyConfirmModal')) { if (typeof closeHouseConfirmModal === 'function') closeHouseConfirmModal(); return true; }
+    if (isVisible('slotPaytableModal')) { if (typeof toggleSlotPaytable === 'function') toggleSlotPaytable(); return true; }
+    if (isVisible('miningShopModal')) { if (window.miningClient) window.miningClient.closeMiningShopModal(); return true; }
     if (isVisible('wardrobeModal')) { if (typeof closeWardrobe === 'function') closeWardrobe(); return true; }
     if (isVisible('itemInventoryModal')) { if (typeof closeItemInventoryModal === 'function') closeItemInventoryModal(); return true; }
     if (isVisible('playerInteractionModal')) { if (typeof closePlayerInteractionModal === 'function') closePlayerInteractionModal(); return true; }
@@ -1310,19 +1308,11 @@ function closeTopmostGeneralModal() {
     if (isVisible('dailyQuestsModal')) { if (typeof closeDailyQuestsModal === 'function') closeDailyQuestsModal(); return true; }
     if (isVisible('realEstateModal')) { if (typeof closeRealEstateModal === 'function') closeRealEstateModal(); return true; }
     if (isVisible('maketInspectModal')) { if (typeof closeMaketInspectModal === 'function') closeMaketInspectModal(); return true; }
-    if (isVisible('houseConfirmModal')) { if (typeof closeHouseConfirmModal === 'function') closeHouseConfirmModal(); return true; }
     if (isVisible('furnitureMarketModal')) { if (typeof closeFurnitureMarketModal === 'function') closeFurnitureMarketModal(); return true; }
     if (isVisible('housingPortalModal')) { if (typeof closeHousingPortalModal === 'function') closeHousingPortalModal(); return true; }
     if (isVisible('tableSelectModal')) { if (typeof closeTableSelectModal === 'function') closeTableSelectModal(); return true; }
     if (isVisible('leaderboardModal')) { if (typeof closeLeaderboard === 'function') closeLeaderboard(); return true; }
     if (isVisible('petShopModal')) { if (typeof closePetShopModal === 'function') closePetShopModal(); return true; }
-    if (isVisible('petNurseryModal')) { if (typeof closePetNurseryModal === 'function') closePetNurseryModal(); return true; }
-    if (isVisible('petPolaroidModal')) { if (typeof closePetPolaroidModal === 'function') closePetPolaroidModal(); return true; }
-    if (isVisible('petWardrobeModal')) { if (typeof closePetWardrobeModal === 'function') closePetWardrobeModal(); return true; }
-    if (isVisible('petVetModal')) { if (typeof closePetVetModal === 'function') closePetVetModal(); return true; }
-    if (isVisible('petBreedingModal')) { if (typeof closePetBreedingModal === 'function') closePetBreedingModal(); return true; }
-    if (isVisible('petDerbyModal')) { if (typeof closePetDerbyModal === 'function') closePetDerbyModal(); return true; }
-    if (isVisible('petGardenModal')) { if (typeof closePetGardenModal === 'function') closePetGardenModal(); return true; }
     if (isVisible('adminPanelModal')) { if (typeof closeAdminPanel === 'function') closeAdminPanel(); return true; }
     if (isVisible('claimGuestModal')) { if (typeof closeClaimGuestModal === 'function') closeClaimGuestModal(); return true; }
     if (isVisible('changePasswordModal')) { if (typeof closeChangePasswordModal === 'function') closeChangePasswordModal(); return true; }
@@ -1335,7 +1325,6 @@ function closeTopmostGeneralModal() {
     if (isVisible('kiraathaneBarModal')) { if (typeof closeKiraathaneBarModal === 'function') closeKiraathaneBarModal(); return true; }
     if (isVisible('cocktailBarModal')) { if (typeof closeCocktailBarModal === 'function') closeCocktailBarModal(); return true; }
     if (isVisible('nargileMenuModal')) { if (typeof closeNargileMenuModal === 'function') closeNargileMenuModal(); return true; }
-    if (isVisible('nargileCoalsModal')) { if (typeof closeNargileCoalsModal === 'function') closeNargileCoalsModal(); return true; }
     if (isVisible('batakYazbozModal')) { if (typeof closeBatakYazbozModal === 'function') closeBatakYazbozModal(); return true; }
     if (isVisible('okey101YazbozModal')) { if (typeof closeYazbozModal === 'function') closeYazbozModal(); return true; }
     if (isVisible('vipClubEntryModal')) { if (typeof closeVipClubEntryModal === 'function') closeVipClubEntryModal(); return true; }
@@ -1344,8 +1333,8 @@ function closeTopmostGeneralModal() {
     // Diğer pencereler: kimliği "xyzModal", kapatma işlevi "closeXyzModal" olanlar
     const others = ['animalCostumeBoutiqueModal', 'avmDirectoryModal', 'avmElevatorModal', 'badgeLevelSystemModal',
         'barberStudioModal', 'billboardAdModal', 'botanicMarketModal', 'botanicSupplierModal', 'dressingRoomModal',
-        'editMottoModal', 'grantMicModal', 'horseRentalModal', 'isgSafetyShopModal', 'kulturBillboardModal',
-        'kulturBufeModal', 'kulturGiseModal', 'moodPickerModal', 'stageInviteModal', 'stageQueueModal',
+        'editMottoModal', 'fishingResultModal', 'furniturePlacementModal', 'ganyanWinModal', 'grantMicModal', 'horseRentalModal', 'isgSafetyShopModal', 'kulturBillboardModal',
+        'kulturBufeModal', 'kulturGiseModal', 'lemonadeStandModal', 'moodPickerModal', 'stageInviteModal', 'starCaddeInspectModal', 'stageQueueModal',
         'tavlaOrientationModal', 'updatesModal'];
     for (const id of others) {
         const closeFn = window['close' + id.charAt(0).toUpperCase() + id.slice(1)];

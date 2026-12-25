@@ -132,7 +132,9 @@
         avm_kat2: ['js/renderers/renderAvmMall.js?v=20261225_1'],
         house_: [
             'js/furnitureDrawers.js?v=2',
-            'js/renderers/renderIsometricGardenHouse.js?v=20261108_botanic'
+            'js/renderers/renderIsometricGardenHouse.js?v=20261108_botanic',
+            'js/slotMachine.js?v=2', // evdeki slot makinesi ve rulet masası
+            'js/roulette.js?v=2'
         ]
     };
 
