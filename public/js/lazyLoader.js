@@ -8,7 +8,10 @@
 
         const promise = new Promise((resolve) => {
             const script = document.createElement('script');
-            script.src = src;
+            // Sunucu içerik özetini verdiyse onu kullan (tarayıcı önbelleği dosya değişene dek geçerli kalır)
+            const file = src.split('?')[0];
+            const version = window.__ASSET_V && window.__ASSET_V[file];
+            script.src = version ? `${file}?v=${version}` : src;
             script.async = true;
             script.onload = () => {
                 // Yalnızca aktif odanın kendi renderer scripti yüklendiyse zemin önbelleğini tazele (açılışta ~25 gereksiz wipe'ı önler)

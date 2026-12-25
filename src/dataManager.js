@@ -171,7 +171,7 @@ function flushNowSync() {
     }
     try {
         const tempFile = `${DATA_FILE}.sync.${process.pid}.${Date.now()}.tmp`;
-        fs.writeFileSync(tempFile, JSON.stringify(buildSavePayload(), null, 2), 'utf-8');
+        fs.writeFileSync(tempFile, JSON.stringify(buildSavePayload()), 'utf-8');
         fs.renameSync(tempFile, DATA_FILE);
     } catch (e) {
         console.warn('Disk backup sync hatası:', e.message);
@@ -186,7 +186,7 @@ async function flushAsync() {
     isAsyncFlushing = true;
     try {
         const tempFile = `${DATA_FILE}.async.${process.pid}.${Date.now()}.tmp`;
-        const serialized = JSON.stringify(buildSavePayload(), null, 2);
+        const serialized = JSON.stringify(buildSavePayload());
         await fs.promises.writeFile(tempFile, serialized, 'utf-8');
         await fs.promises.rename(tempFile, DATA_FILE);
     } catch (e) {

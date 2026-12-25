@@ -364,7 +364,20 @@ socket.on('playerDisconnected', (id) => {
     delete activeChatBubbles[id];
     delete activePlayerEmojis[id];
 });
-socket.on('playerMoved', (data) => {
+// Toplu yürüyüş paketi: [kimlik, x, y, bayraklar (1: yürüyor, 2: koşuyor), yön, ...]
+socket.on('playersMoved', (moves) => {
+    if (!Array.isArray(moves)) return;
+    for (let i = 0; i + 4 < moves.length; i += 5) {
+        if (moves[i] === myId) continue; // kendi konumumu ben belirliyorum
+        applyPlayerMoved({
+            id: moves[i], x: moves[i + 1], y: moves[i + 2],
+            isMoving: (moves[i + 3] & 1) !== 0, isSprinting: (moves[i + 3] & 2) !== 0,
+            facing: moves[i + 4]
+        });
+    }
+});
+socket.on('playerMoved', applyPlayerMoved);
+function applyPlayerMoved(data) {
     if (players[data.id]) {
         if (players[data.id].action === 'sitting' && (data.x !== players[data.id].x || data.y !== players[data.id].y)) {
             players[data.id].action = null;
@@ -390,7 +403,7 @@ socket.on('playerMoved', (data) => {
             }
         }
     }
-});
+}
 socket.on('systemMessage', (msg) => { console.log("[Sistem]:", msg); });
 
 // Girişte şifresi yeni alt sınırdan kısa olan oyuncuya şifre güçlendirme uyarısı

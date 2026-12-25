@@ -295,3 +295,33 @@ test('Limonata yalnızca standı olan evde satılır; görünmezlik süresiz ku�
     assert.notStrictEqual(user(0).avatar.outfit, 'costume_invisibility');
     assert.strictEqual(user(0).money, 9985);
 });
+
+test('Yürüyüş toplu paketle, durma tekil paketle gider; odadan çıkanın bekleyen adımı yayılmaz', async () => {
+    await reset();
+    [0, 1].forEach(i => fire(i, 'changeRoom', 'cadde'));
+    await wait(80);
+    const got = [];
+    const onBatch = m => got.push(['toplu', m]), onSingle = m => got.push(['tek', m]);
+    clients[1].on('playersMoved', onBatch);
+    clients[1].on('playerMoved', onSingle);
+    for (const x of [301, 302, 303]) fire(0, 'playerMovement', { x, y: 250, isMoving: true, isSprinting: true, facing: 'left' });
+    await wait(120);
+    assert.deepStrictEqual(got, [['toplu', [id(0), 303, 250, 3, 'left']]], 'üç adım tek pakette, son haliyle gitmeli');
+
+    got.length = 0;
+    fire(0, 'playerMovement', { x: 310, y: 250, isMoving: true, facing: 'left' });
+    fire(0, 'playerMovement', { x: 311, y: 250, isMoving: false, facing: 'left' });
+    await wait(120);
+    assert.strictEqual(got.length, 1);
+    assert.strictEqual(got[0][0], 'tek');
+    assert.strictEqual(got[0][1].x, 311);
+    assert.strictEqual(got[0][1].isMoving, false);
+
+    got.length = 0;
+    fire(0, 'playerMovement', { x: 320, y: 250, isMoving: true, facing: 'left' });
+    fire(0, 'changeRoom', 'sokak');
+    await wait(120);
+    assert.deepStrictEqual(got, []);
+    clients[1].off('playersMoved', onBatch);
+    clients[1].off('playerMoved', onSingle);
+});

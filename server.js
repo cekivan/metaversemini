@@ -16,6 +16,7 @@ const petManager = require('./src/petManager');
 const { getRoomSpawn } = require('./src/config/roomSpawns');
 const { canEnterRoom, handleRoomExitCleanup, syncHouseRoomOnEnter } = require('./src/rooms/roomRegistry');
 const { checkRateLimit, getClientIp } = require('./src/utils/securityUtils');
+const { createStaticAssets } = require('./src/utils/staticAssets');
 
 // Handler Modülleri
 const { registerAuthHandlers } = require('./src/handlers/authHandler');
@@ -44,7 +45,9 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.use(express.static('public'));
+// Metin dosyaları sıkıştırılmış ve içerik özetli sürümle; görseller ve diğer her şey express.static ile
+app.use(createStaticAssets(path.join(__dirname, 'public'), { versionSources: ['js/lazyLoader.js'] }));
+app.use(express.static(path.join(__dirname, 'public')));
 // Geliştirici Varlık Kaydetme Uç Noktası (Yalnızca açıkça ALLOW_DEV_ASSET_UPLOAD=true iken yerel geliştirme için)
 // Büyük gövde yalnızca bu uç noktada ve izin denetiminden sonra okunur
 function requireLocalDev(req, res, next) {
@@ -107,13 +110,51 @@ function getRoomPlayerCounts() {
     return counts;
 }
 
+// Oda doluluğu herkese gider: art arda oda değişimleri tek yayında birleşir
+let roomCountsTimer = null;
+function broadcastRoomCounts() {
+    if (roomCountsTimer) return;
+    roomCountsTimer = setTimeout(() => {
+        roomCountsTimer = null;
+        io.emit('roomCountsUpdate', getRoomPlayerCounts());
+    }, 200);
+}
+
+// Yürüyüş yayını: aynı odadaki adımlar tek pakette toplanır (N oyuncuda N² yerine N paket).
+// Durma, oturma ve ışınlanma beklemeden 'playerMoved' ile gider; sıraları bu yüzden bozulmaz.
+const MOVE_FLUSH_MS = 33;
+const pendingMoves = new Map(); // socketId -> oda
+let moveFlushTimer = null;
+
+function queueMove(socketId, room) {
+    pendingMoves.set(socketId, room);
+    if (!moveFlushTimer) moveFlushTimer = setTimeout(flushMoves, MOVE_FLUSH_MS);
+}
+
+function flushMoves() {
+    moveFlushTimer = null;
+    const byRoom = new Map();
+    for (const [sid, room] of pendingMoves) {
+        const p = players[sid];
+        if (!p || p.room !== room) continue; // bu arada odadan ayrıldı
+        if (!byRoom.has(room)) byRoom.set(room, []);
+        // [kimlik, x, y, 1: yürüyor + 2: koşuyor, yön]
+        byRoom.get(room).push(sid, p.x, p.y, (p.isMoving ? 1 : 0) + (p.isSprinting ? 2 : 0), p.facing || 'down');
+    }
+    pendingMoves.clear();
+    for (const [room, moves] of byRoom) {
+        const members = io.sockets.adapter.rooms.get(room);
+        if (members && members.size > 1) io.to(room).emit('playersMoved', moves);
+    }
+}
+
 function broadcastOnlineCount() {
     let count = Object.keys(players).filter(sid => {
         let p = players[sid];
         return p && p.name && !sid.startsWith('bot_') && !p.isBot && !p.name.startsWith('🤖');
     }).length;
     io.emit('onlineCountUpdate', count);
-    io.emit('roomCountsUpdate', getRoomPlayerCounts());
+    broadcastRoomCounts();
 }
 
 const helpers = {
@@ -123,7 +164,7 @@ const helpers = {
     getAdminOnlineUsers: () => getAdminOnlineUsers(players),
     getAdminSanctionsList: () => getAdminSanctionsList(),
     broadcastOnlineCount: () => broadcastOnlineCount(),
-    broadcastRoomCounts: () => io.emit('roomCountsUpdate', getRoomPlayerCounts()),
+    broadcastRoomCounts: () => broadcastRoomCounts(),
     cleanupRoomBeforeLeave: (oldRoom, newRoom, socket) => handleRoomExitCleanup(oldRoom, newRoom, {
         io,
         players,
@@ -301,14 +342,19 @@ io.on('connection', (socket) => {
             if (hasMoved || stateChanged || sprintChanged || facingChanged) {
                 players[socket.id]._lastBroadcastMoving = movementData.isMoving;
                 players[socket.id]._lastBroadcastSprinting = movementData.isSprinting;
-                socket.to(players[socket.id].room).emit('playerMoved', { 
-                    id: socket.id, 
-                    x: movementData.x, 
-                    y: movementData.y,
-                    isMoving: movementData.isMoving,
-                    isSprinting: movementData.isSprinting || false,
-                    facing: movementData.facing || players[socket.id].facing || 'down'
-                });
+                if (movementData.isMoving === true) {
+                    queueMove(socket.id, players[socket.id].room);
+                } else {
+                    pendingMoves.delete(socket.id);
+                    socket.to(players[socket.id].room).emit('playerMoved', {
+                        id: socket.id,
+                        x: movementData.x,
+                        y: movementData.y,
+                        isMoving: movementData.isMoving,
+                        isSprinting: movementData.isSprinting || false,
+                        facing: movementData.facing || players[socket.id].facing || 'down'
+                    });
+                }
                 fatherPetManager.updateOwnerPosition(socket.id, movementData.x, movementData.y);
                 petManager.updateOwnerPosition(socket.id, movementData.x, movementData.y);
             }
@@ -369,7 +415,7 @@ io.on('connection', (socket) => {
         socket.emit('activeFatherPets', fatherPetManager.getPetsInRoom(newRoom));
         socket.emit('activeCompanionPets', petManager.getPetsInRoom(newRoom));
         socket.to(newRoom).emit('newPlayer', { id: socket.id, player: players[socket.id] });
-        io.emit('roomCountsUpdate', getRoomPlayerCounts());
+        broadcastRoomCounts();
     });
 
     // 4. Bağlantı Kopması
@@ -416,6 +462,7 @@ io.on('connection', (socket) => {
                 dataManager.saveUserData(pName);
             }
             delete players[socket.id];
+            pendingMoves.delete(socket.id);
             io.to(room).emit('playerDisconnected', socket.id);
             broadcastOnlineCount();
         } else {
