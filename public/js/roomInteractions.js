@@ -1816,7 +1816,7 @@
                 let house = getCurrentViewingHouse();
                 if (house && house.furniture) {
                     let stand = house.furniture.find(f => f.id === 'meyve_arabasi');
-                    if (stand && Math.hypot(p.x - stand.x, p.y - stand.y) < 110) {
+                    if (stand && !window.isHouseEditMode && Math.hypot(p.x - stand.x, p.y - stand.y) < 110) {
                         if (typeof openLemonadeStandModal === 'function') {
                             openLemonadeStandModal(house);
                             return true;

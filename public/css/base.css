@@ -3,7 +3,7 @@
    Temel stiller, reset, fontlar, üst navigasyon, zoom kontrolleri, oyun canvası
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+/* Yazı tipi index.html'den yüklenir; @import tüm stil dosyalarını sırada bekletiyordu */
 
 * {
     box-sizing: border-box;

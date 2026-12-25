@@ -354,6 +354,18 @@ const STATIC_ROOM_SEATS = {
 const MAX_SIT_DIST = 62;
 const MAX_SIT_DIST_SQ = MAX_SIT_DIST * MAX_SIT_DIST; // 3844
 
+// Sedirde (izometrik) oturulacak nokta; E tuşu ve tıklama aynı yeri verir
+function getSedirSeat(item, rot, px, py) {
+    const along = (rot === 1 || rot === 3) ? -1 : 1;
+    const t = Math.max(-0.7, Math.min(0.7, ((px - item.x) + along * (py - item.y) * 2) / 48));
+    return {
+        x: Math.round(item.x + t * 20),
+        y: Math.round(item.y + (rot < 2 ? 4 : -4) + along * t * 10),
+        facing: ['down-right', 'down-left', 'up-left', 'up-right'][rot],
+        label: 'Otantik Şark Sediri'
+    };
+}
+
 /**
  * 60 FPS Animasyon Döngüsünde Sıfır-Tahsis (Zero Garbage Collection) çalışan en yakın koltuğu bulma fonksiyonu.
  * Bellekte gereksiz dizi açmaz, sort çalıştırmaz; O(N) tek geçişte minimum kare mesafeyi bulur.
@@ -408,24 +420,7 @@ function findNearestSittableSeat() {
             let label = 'Mobilya';
 
             if (item.id === 'sedir') {
-                if (rot === 0) {
-                    sitX = Math.max(left + 16, Math.min(right - 16, p.x));
-                    sitY = Math.round(item.y - 2);
-                    facing = 'down';
-                } else if (rot === 1) {
-                    sitX = Math.round(item.x + 8);
-                    sitY = Math.max(top + 16, Math.min(bottom - 16, p.y));
-                    facing = 'right';
-                } else if (rot === 2) {
-                    sitX = Math.max(left + 16, Math.min(right - 16, p.x));
-                    sitY = Math.round(item.y + 12);
-                    facing = 'up';
-                } else if (rot === 3) {
-                    sitX = Math.round(item.x - 8);
-                    sitY = Math.max(top + 16, Math.min(bottom - 16, p.y));
-                    facing = 'left';
-                }
-                label = 'Sedir';
+                ({ x: sitX, y: sitY, facing, label } = getSedirSeat(item, rot, p.x, p.y));
             } else if (item.id === 'berjer') {
                 let dirs = ['down', 'right', 'up', 'left'];
                 facing = dirs[rot];
@@ -568,28 +563,7 @@ function findSeatAtCoordinates(worldX, worldY, maxRadius = 36) {
             let label = 'Mobilya';
 
             if (item.id === 'sedir') {
-                if (rot === 0) {
-                    let t = Math.max(-0.7, Math.min(0.7, ((worldX - item.x) + (worldY - item.y) * 2) / 48));
-                    sitX = Math.round(item.x + t * 20);
-                    sitY = Math.round(item.y + 4 + t * 10);
-                    facing = 'down-right';
-                } else if (rot === 1) {
-                    let t = Math.max(-0.7, Math.min(0.7, ((worldX - item.x) - (worldY - item.y) * 2) / 48));
-                    sitX = Math.round(item.x + t * 20);
-                    sitY = Math.round(item.y + 4 - t * 10);
-                    facing = 'down-left';
-                } else if (rot === 2) {
-                    let t = Math.max(-0.7, Math.min(0.7, ((worldX - item.x) + (worldY - item.y) * 2) / 48));
-                    sitX = Math.round(item.x + t * 20);
-                    sitY = Math.round(item.y - 4 + t * 10);
-                    facing = 'up-left';
-                } else if (rot === 3) {
-                    let t = Math.max(-0.7, Math.min(0.7, ((worldX - item.x) - (worldY - item.y) * 2) / 48));
-                    sitX = Math.round(item.x + t * 20);
-                    sitY = Math.round(item.y - 4 - t * 10);
-                    facing = 'up-right';
-                }
-                label = 'Otantik Şark Sediri';
+                ({ x: sitX, y: sitY, facing, label } = getSedirSeat(item, rot, worldX, worldY));
             } else if (item.id === 'berjer') {
                 let dirs = ['down', 'right', 'up', 'left'];
                 facing = dirs[rot];
