@@ -88,7 +88,7 @@ function setOnlineRoomFilter(roomKey, btnElement) {
 
 // 3. ARAMA VE FİLTRELEME
 function filterOnlinePlayersList() {
-    const searchVal = (document.getElementById('onlinePlayerSearchInput')?.value || '').toLowerCase().trim();
+    const searchVal = window.foldSearchText(document.getElementById('onlinePlayerSearchInput')?.value);
 
     let filtered = cachedOnlinePlayers.filter(p => {
         // Botları kesinlikle gösterme
@@ -103,8 +103,8 @@ function filterOnlinePlayersList() {
 
         // Metin araması
         if (searchVal) {
-            let uMatch = (p.username || '').toLowerCase().includes(searchVal);
-            let locMatch = (p.location || '').toLowerCase().includes(searchVal);
+            let uMatch = window.foldSearchText(p.username).includes(searchVal);
+            let locMatch = window.foldSearchText(p.location).includes(searchVal);
             return uMatch || locMatch;
         }
 

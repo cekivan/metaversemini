@@ -170,6 +170,11 @@
         document.addEventListener('touchcancel', endDrag);
     }
 
+    // Arama kutuları için sadeleştirme: "İzbandut" / "izbandut", "Çay" / "cay" aynı sayılır
+    window.foldSearchText = function (text) {
+        return String(text || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').trim();
+    };
+
     // 5. Paylaşımlı XSS Kaçış (Escape) & Standart Hata/Bildirim Yardımcıları
     function escapeHtml(str) {
         return String(str == null ? '' : str).replace(/[&<>"']/g, (ch) => ({

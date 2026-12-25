@@ -260,8 +260,9 @@
         ],
         sahilv2: [
             {
+                // Tabeladaki yön, tıklama ve E tuşu ile aynı: Sahil Yolu
                 check: (p, w, h) => p.x >= 920 && p.y >= 540,
-                target: 'meydanv2'
+                target: 'sahil_yolu'
             }
         ],
         sahil_yolu: [

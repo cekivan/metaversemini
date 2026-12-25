@@ -2347,7 +2347,7 @@ function setBagFilter(filter) {
 window.setBagFilter = setBagFilter;
 
 function handleBagSearch(val) {
-    bagSearchQuery = (val || '').toLowerCase().trim();
+    bagSearchQuery = window.foldSearchText(val);
     bagPage = 1;
     renderItemInventoryUI();
 }
@@ -2460,12 +2460,16 @@ function renderItemInventoryUI() {
     if (typeof window !== 'undefined' && window.miningClient && window.miningClient.state) {
         const ores = window.miningClient.state.ores;
         if (ores) {
-            if (ores.komur > 0) propInv['props_ore_komur'] = ores.komur;
-            if (ores.bakir > 0) propInv['props_ore_bakir'] = ores.bakir;
-            if (ores.demir > 0) propInv['props_ore_demir'] = ores.demir;
+            // Satılan cevher (0) çantadan da düşer
+            for (const ore of ['komur', 'bakir', 'demir']) {
+                if (ores[ore] > 0) propInv['props_ore_' + ore] = ores[ore];
+                else delete propInv['props_ore_' + ore];
+            }
         }
         if (window.miningClient.state.pickaxeExpiresAt && window.miningClient.state.pickaxeExpiresAt > Date.now()) {
             propInv['props_kazma'] = 1;
+        } else {
+            delete propInv['props_kazma'];
         }
     }
 
@@ -2480,7 +2484,7 @@ function renderItemInventoryUI() {
         // Filtreleme (Tümü, Yiyecek, Botanik, Petler, Madenler)
         let filteredKeys = ownedKeys.filter(k => {
             let info = getPropInfo(k);
-            if (bagSearchQuery && !info.name.toLowerCase().includes(bagSearchQuery)) {
+            if (bagSearchQuery && !window.foldSearchText(info.name).includes(bagSearchQuery)) {
                 return false;
             }
             const keyLower = k.toLowerCase();

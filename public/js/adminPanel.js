@@ -200,12 +200,12 @@ function showAdminReportBanner(report) {
 }
 
 function filterAdminUsers() {
-    const searchVal = (document.getElementById('adminUserSearchInput')?.value || '').toLowerCase().trim();
+    const searchVal = window.foldSearchText(document.getElementById('adminUserSearchInput')?.value);
     if (!searchVal) {
         renderAdminUsers(allAdminUsers);
         return;
     }
-    let filtered = allAdminUsers.filter(u => u.username.toLowerCase().includes(searchVal));
+    let filtered = allAdminUsers.filter(u => window.foldSearchText(u.username).includes(searchVal));
     renderAdminUsers(filtered);
 }
 

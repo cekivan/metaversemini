@@ -2201,8 +2201,7 @@ window.addEventListener('keydown', (e) => {
     // Aktif oyun masası veya tam ekran pencereler açıkken arka planda karakterin yürümesini engelle
     let alertModal = document.getElementById('inGameAlertModal');
     if (alertModal && alertModal.style.display === 'flex') return;
-    let gameModal = document.getElementById('gameModal');
-    if (gameModal && gameModal.style.display === 'flex') return;
+    if (getOpenGameModal()) return; // gameModal, XOX, Amiral Battı, Satranç
     let wardrobeModal = document.getElementById('wardrobeModal');
     if (wardrobeModal && wardrobeModal.style.display === 'flex') return;
     let ganyanModal = document.getElementById('ganyanKuponModal');
@@ -2215,20 +2214,6 @@ window.addEventListener('keydown', (e) => {
     if (slotModal && slotModal.style.display === 'flex') return;
     let petShopMod = document.getElementById('petShopModal');
     if (petShopMod && petShopMod.style.display === 'flex') return;
-    let petNursery = document.getElementById('petNurseryModal');
-    if (petNursery && petNursery.style.display === 'flex') return;
-    let petPolaroid = document.getElementById('petPolaroidModal');
-    if (petPolaroid && petPolaroid.style.display === 'flex') return;
-    let petWardrobe = document.getElementById('petWardrobeModal');
-    if (petWardrobe && petWardrobe.style.display === 'flex') return;
-    let petVet = document.getElementById('petVetModal');
-    if (petVet && petVet.style.display === 'flex') return;
-    let petBreeding = document.getElementById('petBreedingModal');
-    if (petBreeding && petBreeding.style.display === 'flex') return;
-    let petDerby = document.getElementById('petDerbyModal');
-    if (petDerby && petDerby.style.display === 'flex') return;
-    let petGarden = document.getElementById('petGardenModal');
-    if (petGarden && petGarden.style.display === 'flex') return;
 
     if (e.key.toLowerCase() === 'f' && isWearingZombieCostume(players[myId])) {
         e.preventDefault();
@@ -3058,14 +3043,17 @@ window.openAndFocusChat = openAndFocusChat;
 window.alert = function (msg) {
     let icon = '⚠️';
     let title = 'Oyun Bildirimi';
-    let str = String(msg || '');
-    if (str.includes('🐎') || str.toLowerCase().includes('at') || str.toLowerCase().includes('binek') || str.toLowerCase().includes('seyis')) {
+    const str = String(msg || '');
+    // Tam sözcük aranır: "satın", "hata", "saat" içindeki "at" binek uyarısı sayılmasın
+    const words = str.toLocaleLowerCase('tr-TR').split(/[^a-zçğıöşü]+/);
+    const has = (...list) => list.some(w => words.includes(w));
+    if (str.includes('🐎') || has('at', 'ata', 'attan', 'atınız', 'atınızı', 'binek', 'seyis')) {
         icon = '🐎';
         title = 'Seyis Dursun';
-    } else if (str.includes('🦢') || str.toLowerCase().includes('kuğu')) {
+    } else if (str.includes('🦢') || words.some(w => w.startsWith('kuğu'))) {
         icon = '🦢';
         title = 'Sahil Görevlisi';
-    } else if (str.includes('💰') || str.toLowerCase().includes('para') || str.toLowerCase().includes('tl') || str.toLowerCase().includes('bakiye')) {
+    } else if (str.includes('💰') || has('para', 'paran', 'paranız', 'tl') || words.some(w => w.startsWith('bakiye'))) {
         icon = '💰';
         title = 'Bakiye Bilgisi';
     }
