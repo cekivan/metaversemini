@@ -13,6 +13,7 @@ socket.on('dostKazigiUpdate', (data) => {
         return;
     }
     currentDostKazigiData = data;
+    if (!data.myTurn) closeDostKazigiActionModal(); // Süre dolup sıra geçtiyse eski kart seçimi ekranda kalmasın
     window.currentActiveTableId = data.tableId;
 
     // Modalleri Aç/Kapat
@@ -564,7 +565,7 @@ function checkModalsState(data) {
             }
         } else {
             const winName = data.playerInfos[data.finalWinner]?.name || "Kazanan";
-            winText = `🎉 TEBRİKLER! ${winName.toUpperCase()} EN AZ CEZAYLA KAZANDI!`;
+            winText = `🎉 TEBRİKLER! ${winName.toLocaleUpperCase('tr-TR')} EN AZ CEZAYLA KAZANDI!`;
         }
 
         let gameSummaryHtml = `

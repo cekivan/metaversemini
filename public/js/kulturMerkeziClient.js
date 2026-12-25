@@ -24,6 +24,9 @@
     }
     window.showKulturToast = showKulturToast;
 
+    const MODE_NAMES = { standup: 'Stand-Up', music: 'Akustik Müzik', rap: 'Şarkı / Rap', talkshow: 'Talk Show', poetry: 'Şiir Dinletisi' };
+    const modeName = (mode) => MODE_NAMES[mode] || 'Gösteri';
+
     let selectedQueueMode = 'standup';
     let selectedQueueDuration = 180;
     let perfTimerInterval = null;
@@ -382,7 +385,7 @@
         if (countBadge) countBadge.innerText = clientKulturState.queue.length;
         if (perfBadge) {
             if (clientKulturState.currentPerformer) {
-                perfBadge.innerText = `Sahnede: 🎤 ${clientKulturState.currentPerformer.username} [${clientKulturState.currentPerformer.mode.toUpperCase()}]`;
+                perfBadge.innerText = `Sahnede: 🎤 ${clientKulturState.currentPerformer.username} [${modeName(clientKulturState.currentPerformer.mode)}]`;
             } else {
                 perfBadge.innerText = 'Sahnede: Boş (İlk Çıkan Sen Ol!)';
             }
@@ -401,7 +404,7 @@
                 list.innerHTML = clientKulturState.queue.map((q, idx) => `
                     <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(30,41,59,0.7); padding:4px 8px; border-radius:6px;">
                         <span style="font-weight:700; color:#f8fafc;">#${idx + 1} ${q.username}</span>
-                        <span style="font-size:10px; color:#fbbf24; font-weight:800; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:4px;">${q.mode.toUpperCase()}</span>
+                        <span style="font-size:10px; color:#fbbf24; font-weight:800; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:4px;">${modeName(q.mode)}</span>
                     </div>
                 `).join('');
             }
@@ -555,7 +558,7 @@
         });
 
         s.on('stageInvitationReceived', (data) => {
-            showKulturToast(`👥 ${data.host} sizi ${data.mode.toUpperCase()} performansı için sahneye davet etti!`, '#a855f7');
+            showKulturToast(`👥 ${data.host} sizi ${modeName(data.mode)} performansı için sahneye davet etti!`, '#a855f7');
         });
 
         s.on('micGranted', (data) => {
@@ -567,7 +570,7 @@
 
         s.on('performerStarted', (data) => {
             if (!data) return;
-            showKulturToast(`🎤 Alkışlar! ${data.username} sahneye çıktı! [${(data.mode || '').toUpperCase()}]`, '#ec4899');
+            showKulturToast(`🎤 Alkışlar! ${data.username} sahneye çıktı! [${modeName(data.mode)}]`, '#ec4899');
             if (window.playSound) window.playSound('cheer');
         });
 

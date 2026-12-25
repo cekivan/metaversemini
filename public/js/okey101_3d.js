@@ -376,7 +376,7 @@
     let camGoal = { ...CAM_PRESETS.normal, yaw: 0 };
     let camCur = { ...camGoal };
     let camPunchOffset = 0;
-    let turnRemaining = 40.0, turnDuration = 40.0, lastTickSec = 11;
+    let turnRemaining = 40.0, turnDuration = 40.0, turnDeadline = 0, lastTickSec = 11;
     let activeSeatKey = 'bottom';
 
     let pointerDrag = null;
@@ -1074,7 +1074,7 @@
         if (miniOkey && data.okeyDef) {
             miniOkey.className = 'ok3d-mini-okey ' + (data.okeyDef.color || 'mavi');
             miniOkey.textContent = data.okeyDef.value;
-            document.getElementById('ok3dOkeyBadge').title = `Bu elin Okey taşı: ${(data.okeyDef.color || '').toUpperCase()} ${data.okeyDef.value}`;
+            document.getElementById('ok3dOkeyBadge').title = `Bu elin Okey taşı: ${typeof window.getOkeyTileName === 'function' ? window.getOkeyTileName(data.okeyDef) : data.okeyDef.value}`;
         }
         const rPill = document.getElementById('ok3dRoundPill');
         if (rPill) rPill.textContent = `${data.roundNumber || 1}. El · ${data.mode === 'esli' ? 'Eşli' : 'Tekli'}`;
@@ -1858,13 +1858,6 @@
         const infos = data.playerInfos || {};
         const isSameRound = (prevSnap.round === data.roundNumber);
 
-        // Tur veya el değiştiyse 40sn sayacını sıfırla
-        if (!isSameRound || prevSnap.turnIndex !== data.turnIndex) {
-            turnDuration = data.turnTimeout || 40;
-            turnRemaining = turnDuration;
-            lastTickSec = 11;
-        }
-
         const myPers = (data.tableOpenedPers || []).filter(p => p.ownerId === seats.myPid);
         if (isSameRound) {
             // 1) Yeni çekilen taş (desteden veya yandan)
@@ -1958,7 +1951,7 @@
             }
 
             if (currentData && !currentData.gameOver) {
-                turnRemaining = Math.max(0, turnRemaining - dt);
+                turnRemaining = Math.max(0, (turnDeadline - Date.now()) / 1000);
                 const sec = Math.ceil(turnRemaining);
                 if (sec <= 10 && sec > 0 && sec < lastTickSec && currentData.myTurn) {
                     lastTickSec = sec; SFX.tick(sec <= 5);
@@ -2122,6 +2115,11 @@
         update: async (data) => {
             if (!data) return;
             currentData = data;
+            // Sunucu süreyi her güncellemede baştan başlatır; bitiş anı tutulur ki pencere gizliyken de işlesin
+            turnDuration = data.turnTimeout || 40;
+            turnDeadline = Date.now() + turnDuration * 1000;
+            lastTickSec = 11;
+            if (window.activeMinimizedGame) return; // Alta alınmış: "Büyüt" denince son durum çizilir
             if (userPrefs.viewMode === '2d') {
                 if (isVisible) hide();
                 return;

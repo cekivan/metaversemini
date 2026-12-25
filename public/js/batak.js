@@ -44,6 +44,13 @@ socket.on('batakUpdate', (data) => {
 
     // 1. SKOR TABLOSUNU DOLDURMA
     window.lastBatakData = data;
+
+    // Gömme sırası bittiyse (süre dolup bot oynadıysa da) seçim ve sayaç sonraki ele taşınmasın
+    if (data.phase !== 'gomme' || !data.myTurn) selectedForDiscard = [];
+    const selectedCountEl = document.getElementById('selectedCount');
+    if (selectedCountEl) selectedCountEl.innerText = selectedForDiscard.length;
+    const discardBtnEl = document.getElementById('discardBtn');
+    if (discardBtnEl) discardBtnEl.disabled = (selectedForDiscard.length !== 4);
     const roundDisp = document.getElementById('roundDisplay');
     if (roundDisp) {
         if (data.isTieBreaker) {

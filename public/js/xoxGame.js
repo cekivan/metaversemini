@@ -66,7 +66,7 @@
             }
         });
 
-        socket.on('opponentLeft', (data) => {
+        socket.on('opponentLeft', () => {
             serverXoxData = null;
             gameActive = false;
             const modal = document.getElementById('xoxModal');
@@ -74,12 +74,7 @@
             if (typeof window.resetAllTableUIs === 'function') {
                 window.resetAllTableUIs();
             }
-            let msg = (data && data.message) ? data.message : "Rakip masadan ayrıldı";
-            if (typeof showSocialNotificationToast === 'function') {
-                showSocialNotificationToast('⚠️', 'Masa Kapatıldı', msg);
-            } else if (typeof showFloatingToast === 'function') {
-                showFloatingToast(`⚠️ ${msg}`);
-            }
+            // Bildirimi main.js gösterir (tüm masa oyunları için tek yer)
         });
 
         socket.on('tableLeft', () => {

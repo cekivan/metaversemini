@@ -145,6 +145,10 @@ socket.on('billiardUpdate', (state) => {
                 el.className = `ball ${b.type}`;
             }
 
+            if (el.dataset.pocketing) { // Cebe düşen beyaz top hemen geri geldi: kaybolma animasyonunu iptal et
+                delete el.dataset.pocketing;
+                el.style.transition = 'none';
+            }
             el.style.display = 'flex';
             el.style.opacity = '1';
             el.style.transform = `translate3d(${b.x - 9}px, ${b.y - 9}px, 0)`;
@@ -168,6 +172,7 @@ socket.on('billiardUpdate', (state) => {
                     bEl.style.transform = `translate3d(${prevBall.x - 9}px, ${prevBall.y - 9}px, 0) scale(0.2)`;
                     bEl.style.opacity = '0';
                     setTimeout(() => {
+                        if (!bEl.dataset.pocketing) return;
                         bEl.style.display = 'none';
                         bEl.style.transition = 'none';
                         delete bEl.dataset.pocketing;

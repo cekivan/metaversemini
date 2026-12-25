@@ -55,6 +55,7 @@
             const modal = document.getElementById('amiralBattiModal');
             if (modal) modal.style.display = 'flex';
 
+            const isRematchSetup = (phase === 'GAMEOVER' && data.phase === 'SETUP');
             phase = data.phase;
             turn = data.isMyTurn ? 'player' : 'enemy';
 
@@ -84,7 +85,8 @@
             } else {
                 if (data.phase === 'SETUP' && !isReadySent && !data.ready?.[socket.id]) {
                     // Oyuncu donanmasını hazırlarken gelen ara sunucu paketleri yerel dizilimi silmesin
-                    if (!playerShips || playerShips.length === 0) {
+                    // Rövanşta önceki maçın isabet izleri kalmasın: filo sıfırdan dizilir
+                    if (isRematchSetup || !playerShips || playerShips.length === 0) {
                         playerShips = deployRandomFleet(playerGrid);
                     }
                 } else {
@@ -113,7 +115,13 @@
                 lastProcessedShotSeq = data.lastShotResult.seq;
                 let r = data.lastShotResult;
                 let isMe = (r.playerId === socket.id);
-                if (r.hit) {
+                if (data.isSpectator) {
+                    const shooter = data.playerProfiles?.[r.playerId]?.name || 'Oyuncu';
+                    playBattleshipSound(r.hit ? (r.sunkShip ? 'sunk' : 'hit') : 'miss');
+                    showNavalToast(r.hit
+                        ? (r.sunkShip ? `💥 ${shooter}, rakibinin ${r.sunkShip.name} gemisini batırdı!` : `🔥 ${shooter} isabet kaydetti!`)
+                        : `🌊 ${shooter} ıskaladı!`);
+                } else if (r.hit) {
                     playBattleshipSound(r.sunkShip ? 'sunk' : 'hit');
                     if (isMe) {
                         if (r.sunkShip) {
@@ -175,7 +183,7 @@
             }
         });
 
-        socket.on('opponentLeft', (data) => {
+        socket.on('opponentLeft', () => {
             serverAmiralData = null;
             phase = 'SETUP';
             const modal = document.getElementById('amiralBattiModal');
@@ -183,12 +191,7 @@
             if (typeof window.resetAllTableUIs === 'function') {
                 window.resetAllTableUIs();
             }
-            let msg = (data && data.message) ? data.message : "Rakip masadan ayrıldı";
-            if (typeof showSocialNotificationToast === 'function') {
-                showSocialNotificationToast('⚠️', 'Masa Kapatıldı', msg);
-            } else if (typeof showFloatingToast === 'function') {
-                showFloatingToast(`⚠️ ${msg}`);
-            }
+            // Bildirimi main.js gösterir (tüm masa oyunları için tek yer)
         });
 
         socket.on('tableLeft', () => {
@@ -407,7 +410,7 @@
     }
 
     function handlePlayerGridCellClick(r, c) {
-        if (phase !== 'SETUP' || isReadySent) return;
+        if (phase !== 'SETUP' || isReadySent || serverAmiralData?.isSpectator) return;
         let nextShip = getNextShipToPlace();
         if (!nextShip) {
             showNavalToast("Tüm gemiler dizildi! 'Rastgele Diz' veya 'Temizle' ile değiştirebilirsiniz.");
@@ -754,6 +757,13 @@
 
         const banner = document.getElementById('amiralStatusBanner');
         if (serverAmiralData) {
+            if (serverAmiralData.isSpectator) {
+                const winnerName = serverAmiralData.playerProfiles?.[serverAmiralData.winner]?.name || 'Oyuncu';
+                if (banner) banner.innerHTML = `<span style="color:#facc15; font-size:16px;">🏆 Muharebe bitti! Kazanan: ${winnerName}</span>`;
+                const specControls = document.getElementById('amiralSetupControls');
+                if (specControls) specControls.style.display = 'none'; // İzleyici rövanş oyu veremez
+                return;
+            }
             let isWin = (winner === 'player');
             if (isWin) {
                 playBattleshipSound('win');
@@ -871,7 +881,9 @@
             setupControls.style.alignItems = 'center';
             setupControls.style.gap = '10px';
 
-            if (serverAmiralData && isReadySent) {
+            if (serverAmiralData?.isSpectator) {
+                setupControls.innerHTML = `<div style="color:#38bdf8; font-weight:800; font-size:13px;">👁️ Oyuncular donanmalarını yerleştiriyor...</div>`;
+            } else if (serverAmiralData && isReadySent) {
                 setupControls.innerHTML = `
                     <div style="color:#facc15; font-weight:800; font-size:13px; padding:8px 18px; background:rgba(250,204,21,0.15); border:1px solid #facc15; border-radius:8px;">⏳ Hazırsınız! Rakip donanmanın hazırlanması bekleniyor...</div>
                 `;

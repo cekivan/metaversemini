@@ -65,6 +65,7 @@ function recordTavlaWinnerIfNeeded(game, io) {
             if (game.spectators) game.spectators.forEach(sid => io.to(sid).emit('systemMessage', potMsg));
             game.pot = 0;
         }
+        game.winPrize = winPrize;
         if (isHuman && dataManager.persistentData.users[wName]) {
             const curM = Number.isFinite(Number(dataManager.persistentData.users[wName].money)) ? Number(dataManager.persistentData.users[wName].money) : 0;
             dataManager.persistentData.users[wName].money = curM + winPrize;
@@ -98,6 +99,7 @@ function sendTavlaUpdate(game, io) {
         lastAction: game.lastAction || null,
         actionSeq: game.actionSeq || 0,
         winner: game.winner,
+        winPrize: game.winnerRecorded ? game.winPrize : 20 + (Number(game.pot) || 0),
         gameOver: game.gameOver,
         playerProfiles: game.playerProfiles,
         disconnectedPlayers: game.disconnectedPlayers || {}

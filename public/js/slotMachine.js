@@ -353,11 +353,11 @@ function handleSlotOutcome(data) {
         showSlotToast(`Kazanamadınız (-${data.betAmount} TL)`, false);
     }
 
-    // Ev Sahibine %1 Komisyon Ödendi Bilgisi
+    // Ev Sahibine %5 Komisyon Ödendi Bilgisi
     if (data.commissionPaid && data.commissionPaid > 0) {
         let ownerLabel = data.houseOwner ? `${data.houseOwner}'e` : "Ev Sahibine";
         setTimeout(() => {
-            showSlotToast(`🎰 ${ownerLabel} %1 Komisyon Ödendi (+${data.commissionPaid} TL)`);
+            showSlotToast(`🎰 ${ownerLabel} %5 Komisyon Ödendi (+${data.commissionPaid} TL)`);
         }, 1200);
     }
 

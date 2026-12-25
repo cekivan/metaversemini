@@ -1041,6 +1041,7 @@ function startTurnTimer(durationSec) {
 
 // --- 6. OYUN BAŞLATMA VE LOBİ ---
 socket.on('startGame', (gameType) => {
+    clearMinimizedGame();
     closeTableSelectModal();
     const statusEl = document.getElementById('modalStatus');
     if (statusEl) statusEl.innerText = 'Oyun başladı!';
@@ -1178,29 +1179,32 @@ function resetAllTableUIs() {
     if (leaveModal) leaveModal.style.display = 'none';
     const tavlaOrientModal = document.getElementById('tavlaOrientationModal');
     if (tavlaOrientModal) tavlaOrientModal.style.display = 'none';
-    const dock = document.getElementById('minimizedGameDock');
-    if (dock) dock.style.display = 'none';
-    window.activeMinimizedGame = null;
+    clearMinimizedGame();
 }
 window.resetAllTableUIs = resetAllTableUIs;
+
+// Alta alınan pencere "game-minimized" sınıfıyla gizlenir: hamle güncellemeleri display değerini
+// yeniden açsa da oyuncu "Büyüt" diyene kadar pencere geri gelmez.
+function clearMinimizedGame() {
+    document.querySelectorAll('.game-minimized').forEach(el => el.classList.remove('game-minimized'));
+    const dock = document.getElementById('minimizedGameDock');
+    if (dock) {
+        dock.style.display = 'none';
+        dock.classList.remove('my-turn');
+    }
+    window.activeMinimizedGame = null;
+}
+window.clearMinimizedGame = clearMinimizedGame;
 
 window.activeMinimizedGame = null;
 
 function getOpenGameModal() {
-    const xox = document.getElementById('xoxModal');
-    if (xox && xox.style.display !== 'none' && xox.style.display !== '') {
-        return { id: 'xoxModal', type: 'flex', name: '❌ XOX Düellosu' };
-    }
-    const amiral = document.getElementById('amiralBattiModal');
-    if (amiral && amiral.style.display !== 'none' && amiral.style.display !== '') {
-        return { id: 'amiralBattiModal', type: 'flex', name: '⚓ Amiral Battı' };
-    }
-    const chess = document.getElementById('chessModal');
-    if (chess && chess.style.display !== 'none' && chess.style.display !== '') {
-        return { id: 'chessModal', type: 'flex', name: '♟️ Satranç' };
-    }
+    const isOpen = (el) => !!el && el.style.display !== 'none' && el.style.display !== '' && !el.classList.contains('game-minimized');
+    if (isOpen(document.getElementById('xoxModal'))) return { id: 'xoxModal', type: 'flex', name: '❌ XOX Düellosu' };
+    if (isOpen(document.getElementById('amiralBattiModal'))) return { id: 'amiralBattiModal', type: 'flex', name: '⚓ Amiral Battı' };
+    if (isOpen(document.getElementById('chessModal'))) return { id: 'chessModal', type: 'flex', name: '♟️ Satranç' };
     const game = document.getElementById('gameModal');
-    if (game && game.style.display !== 'none' && game.style.display !== '') {
+    if (isOpen(game)) {
         const titleEl = document.getElementById('modalTitle');
         const title = (titleEl && titleEl.innerText) ? titleEl.innerText.trim() : '🎮 Oyun Masası';
         return { id: 'gameModal', type: (game.style.display === 'flex' ? 'flex' : 'block'), name: title };
@@ -1218,7 +1222,7 @@ function minimizeCurrentGame() {
         window.Okey101_3D.hide();
     }
     const modalEl = document.getElementById(openGame.id);
-    if (modalEl) modalEl.style.display = 'none';
+    if (modalEl) modalEl.classList.add('game-minimized');
 
     const dock = document.getElementById('minimizedGameDock');
     const dockTitle = document.getElementById('minimizedGameTitle');
@@ -1232,19 +1236,18 @@ function minimizeCurrentGame() {
 window.minimizeCurrentGame = minimizeCurrentGame;
 
 function restoreMinimizedGame() {
-    const dock = document.getElementById('minimizedGameDock');
-    if (dock) dock.style.display = 'none';
+    const minimized = window.activeMinimizedGame;
+    clearMinimizedGame();
 
-    if (window.activeMinimizedGame) {
-        const modalEl = document.getElementById(window.activeMinimizedGame.id);
+    if (minimized) {
+        const modalEl = document.getElementById(minimized.id);
         if (modalEl) {
-            modalEl.style.display = window.activeMinimizedGame.type || 'flex';
+            modalEl.style.display = minimized.type || 'flex';
         }
         const okeyArea = document.getElementById('okey101Area');
         if (window.Okey101_3D && window.Okey101_3D.isPreferred3D() && okeyArea && okeyArea.style.display !== 'none') {
             window.Okey101_3D.enable3D();
         }
-        window.activeMinimizedGame = null;
     } else {
         const gModal = document.getElementById('gameModal');
         if (gModal && window.currentActiveTableId) {
@@ -1253,6 +1256,27 @@ function restoreMinimizedGame() {
     }
 }
 window.restoreMinimizedGame = restoreMinimizedGame;
+
+// Oyun alttayken sıra oyuncuya gelirse küçük panel bunu söyler
+(function watchMinimizedGameTurn() {
+    const isMine = (d) => {
+        if (d.gameOver || d.isSpectator) return false;
+        if (typeof d.myTurn === 'boolean') return d.myTurn;
+        if (typeof d.isMyTurn === 'boolean') return d.isMyTurn;
+        if (d.turn && d.playerColors) return d.playerColors[socket.id] === d.turn;
+        return !!(d.players && d.players[d.turnIndex] === socket.id);
+    };
+    const TURN_EVENTS = new Set(['okey101Update', 'batakUpdate', 'dostKazigiUpdate', 'tavlaUpdate', 'billiardUpdate', 'xoxUpdate', 'amiralUpdate', 'chessUpdate']);
+    // onAny: XOX, Satranç ve Amiral dosyaları geç yüklenirken socket.off ile bu olayların dinleyicilerini siliyor
+    socket.onAny((ev, data) => {
+        if (!window.activeMinimizedGame || !data || !TURN_EVENTS.has(ev)) return;
+        const dock = document.getElementById('minimizedGameDock');
+        if (!dock) return;
+        const mine = isMine(data);
+        if (mine && !dock.classList.contains('my-turn') && window.playSound) window.playSound('chatPop');
+        dock.classList.toggle('my-turn', mine);
+    });
+})();
 
 function promptLeaveCurrentGame() {
     const leaveModal = document.getElementById('gameLeaveConfirmModal');
@@ -1276,10 +1300,8 @@ function confirmLeaveCurrentGame() {
     if (window.activeMinimizedGame) {
         const modalEl = document.getElementById(window.activeMinimizedGame.id);
         if (modalEl) modalEl.style.display = 'none';
-        window.activeMinimizedGame = null;
     }
-    const dock = document.getElementById('minimizedGameDock');
-    if (dock) dock.style.display = 'none';
+    clearMinimizedGame();
 
     if (typeof closeXoxModal === 'function') closeXoxModal();
     if (typeof closeAmiralBattiModal === 'function') closeAmiralBattiModal();

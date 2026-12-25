@@ -290,8 +290,10 @@ function drawRouletteWheel(canvas, wheelAngle, ballAngle, ballRadius) {
 }
 
 // 4. Çarkı Çevirme (Spin)
+let rouletteSpinRequestedAt = 0;
 function spinRoulette() {
     if (isRouletteSpinning) return;
+    if (Date.now() - rouletteSpinRequestedAt < 3000) return; // Çift tıklama: sonuç gelene kadar ikinci istek gitmesin
     let totalBet = getRouletteTotalBet();
     if (totalBet <= 0) {
         showRouletteToast('Lütfen önce masaya bahis koyun!', true);
@@ -299,6 +301,7 @@ function spinRoulette() {
     }
 
     if (window.socket) {
+        rouletteSpinRequestedAt = Date.now();
         socket.emit('roulette_spin', { bets: rouletteBets });
     }
 }
@@ -394,6 +397,7 @@ if (typeof socket !== 'undefined' && socket) {
     });
 
     socket.on('roulette_result', (data) => {
+        rouletteSpinRequestedAt = 0;
         animateRouletteSpin(data.wheelIndex, () => {
             handleRouletteResult(data);
         });
@@ -401,6 +405,8 @@ if (typeof socket !== 'undefined' && socket) {
 
     socket.on('roulette_error', (msg) => {
         showRouletteToast(msg, true);
+        rouletteSpinRequestedAt = 0;
+        if (isRouletteSpinning) return; // Çark dönüyor: animasyon bitince kendisi açar
         isRouletteSpinning = false;
         updateRouletteBetUI();
         if (window.stopCasinoSound) window.stopCasinoSound('wheel');
@@ -409,8 +415,9 @@ if (typeof socket !== 'undefined' && socket) {
 
     socket.on('roulette_broadcast_result', (data) => {
         if (!data) return;
-        if (data.totalWin > 0 && typeof showFloatingToast === 'function') {
-            showFloatingToast(`🎲 ${data.username} Rulette ${data.winnerNumber} (${(data.color || '').toUpperCase()}) ile +${data.totalWin.toLocaleString()} TL kazandı!`);
+        if (data.netWin > 0 && typeof showFloatingToast === 'function') {
+            const colorName = { red: 'Kırmızı', black: 'Siyah', green: 'Yeşil' }[data.color] || '';
+            showFloatingToast(`🎲 ${data.username} Rulette ${data.winningNumber} ${colorName} ile +${data.netWin.toLocaleString('tr-TR')} TL kazandı!`);
         }
     });
 }

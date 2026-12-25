@@ -144,6 +144,10 @@ socket.on('tableLeft', () => {
     if (window.Okey101_3D) window.Okey101_3D.resetSession();
     if (window.leaveTableVoiceChat) window.leaveTableVoiceChat();
     okey101Data = null;
+    okey101SelectedIds = [];
+    window.okey101RackSlots = null;
+    window.currentOkey101Round = null;
+    window.celebratedRound = null;
     window.currentActiveTableId = null;
     const gameModal = document.getElementById('gameModal');
     if (gameModal) {
@@ -745,10 +749,19 @@ function okey101TileTouchStart(e, tileId, slotIdx) {
         sourceEl: e.currentTarget,
         ghostEl: null
     };
+    // Dinleyiciler taşın kendisinde: sürüklerken rakip hamlesiyle ıstaka yeniden çizilirse sökülen
+    // taşın dokunma olayları window'a ulaşmaz, taş ekranda asılı kalırdı.
+    const el = e.currentTarget;
+    if (el && !el._okeyTouchBound) {
+        el._okeyTouchBound = true;
+        el.addEventListener('touchmove', _handleOkeyTouchMove, { passive: false });
+        el.addEventListener('touchend', (ev) => _finishOkeyTouchDrag(ev, false));
+        el.addEventListener('touchcancel', (ev) => _finishOkeyTouchDrag(ev, true));
+    }
 }
 window.okey101TileTouchStart = okey101TileTouchStart;
 
-window.addEventListener('touchmove', (e) => {
+function _handleOkeyTouchMove(e) {
     if (!_okeyTouchDrag || !e.touches || !e.touches[0]) return;
     const t = e.touches[0];
     const dist = Math.hypot(t.clientX - _okeyTouchDrag.startX, t.clientY - _okeyTouchDrag.startY);
@@ -802,7 +815,7 @@ window.addEventListener('touchmove', (e) => {
             }
         }
     }
-}, { passive: false });
+}
 
 function _finishOkeyTouchDrag(e, isCancel) {
     if (!_okeyTouchDrag) return;
@@ -846,8 +859,6 @@ function _finishOkeyTouchDrag(e, isCancel) {
     }
 }
 
-window.addEventListener('touchend', (e) => _finishOkeyTouchDrag(e, false));
-window.addEventListener('touchcancel', (e) => _finishOkeyTouchDrag(e, true));
 
 // 🗑️ TAŞ ATMA FONKSİYONU (Hem buton hem sürükle-bırak için ortak)
 function okey101DiscardTile(tileId) {
@@ -2674,7 +2685,7 @@ window.okey101RevealGosterge = okey101RevealGosterge;
 socket.on('okey101GostergeRevealed', (payload) => {
     let banner = document.getElementById('gostergeRevealBanner');
     if (banner) {
-        banner.innerHTML = `📢 <b>${payload.playerName}</b> elindeki Göstergeyi (<b style="color:#fde047;">${payload.tile.color.toUpperCase()} ${payload.tile.value}</b>) masaya gösterdi! <span style="font-size:12px; opacity:0.9;">(Çifte giderken tek taşla çift sayılacak)</span>`;
+        banner.innerHTML = `📢 <b>${payload.playerName}</b> elindeki Göstergeyi (<b style="color:#fde047;">${getOkeyTileName(payload.tile)}</b>) masaya gösterdi! <span style="font-size:12px; opacity:0.9;">(Çifte giderken tek taşla çift sayılacak)</span>`;
         banner.classList.add('show');
         if (window.playSound) window.playSound('coin');
         setTimeout(() => {
@@ -2746,17 +2757,22 @@ function triggerVictoryCelebration(winnerName, data) {
 
     // 2. Zafer Tebrik Ekranı
     if (overlay) {
-        let winInfoText = "✨ Eli Başarıyla Bitirdi! (-101 Puan)";
+        // Puan, yazbozda bu el için kazanana yazılan satırdan okunur (-101 / -202 okeyle / -404 kafa vurma)
         let winnerPid = data.winner;
         let pInfo = data.playerInfos ? data.playerInfos[winnerPid] : null;
-        let isCift = pInfo && pInfo.openedType === 'cift';
-        if (isCift) winInfoText = "👥 5 Çift Açarak Bitirdi! (-202 Puan)";
+        let yaz = data.yazboz || {};
+        let winRow = (data.mode === 'esli')
+            ? yaz[(data.players || []).indexOf(winnerPid) % 2 === 0 ? 'team1' : 'team2']
+            : (yaz.players && yaz.players[winnerPid]);
+        let roundRow = ((winRow && winRow.topRounds) || []).find(r => r.round === data.roundNumber);
+        let winInfoText = (pInfo && pInfo.openedType === 'cift') ? "👥 Çift Açarak Bitirdi!" : "✨ Eli Başarıyla Bitirdi!";
+        if (roundRow) winInfoText += ` ${roundRow.text.split(': ').slice(1).join(': ')}`;
 
         overlay.innerHTML = `
             <div class="victory-card">
                 <div style="font-size: 52px; margin-bottom: 8px;">🏆</div>
                 <h2 style="font-size: 24px; font-weight: 900; color: #facc15; margin: 0 0 8px 0; text-shadow: 0 0 15px rgba(250,204,21,0.6);">
-                    TEBRİKLER ${winnerName.toUpperCase()}!
+                    TEBRİKLER ${winnerName.toLocaleUpperCase('tr-TR')}!
                 </h2>
                 <div style="font-size: 14px; font-weight: 800; color: #38bdf8; margin-bottom: 22px;">
                     ${winInfoText}

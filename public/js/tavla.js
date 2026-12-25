@@ -153,7 +153,7 @@ function renderTavlaBoard(state, opts = {}) {
         let winnerName = state.playerProfiles?.[state.winner]?.name || "Rakip";
         let winText = state.isSpectator
             ? `🏆 Maç Bitti! Kazanan: ${winnerName}`
-            : (isWinner ? "🏆 TEBRİKLER KAZANDIN! (+20 TL Kazandın)" : `KAYBETTİN! (${winnerName} kazandı)`);
+            : (isWinner ? `🏆 TEBRİKLER KAZANDIN! (+${(state.winPrize || 20).toLocaleString('tr-TR')} TL Kazandın)` : `KAYBETTİN! (${winnerName} kazandı)`);
         statusEl.innerHTML = `<span style="color:#f1c40f; font-weight:800; font-size:17px;">${winText}</span>`;
         if (rollBtn) rollBtn.style.display = 'none';
     } else if (state.isSpectator) {

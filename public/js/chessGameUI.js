@@ -256,6 +256,8 @@
             selectedSquare = null;
             legalMovesForSelected = [];
             pendingPromotionMove = null;
+            const promoModal = document.getElementById('chessPromotionModal');
+            if (promoModal) promoModal.style.display = 'none';
 
             const modal = document.getElementById('chessModal');
             if (modal) modal.style.display = 'flex';
