@@ -893,6 +893,11 @@
     function applyBarberStyleToPlayer() {
         if (!previewAvatar) return;
         const cost = calculateTotalCost();
+        const money = Number(window.myMoney) || 0;
+        if (cost > money) {
+            showBarberToast(`❌ Yetersiz bakiye! Bu stil ${cost.toLocaleString('tr-TR')} TL, bakiyen ${money.toLocaleString('tr-TR')} TL.`);
+            return;
+        }
 
         playBarberSnipSound();
         playBarberClipperSound();
@@ -902,7 +907,7 @@
         let initHair = initialAvatar.hair || (initialAvatar.hat && initialAvatar.hat.startsWith('hair_') ? initialAvatar.hat : 'none');
         if (curHair !== initHair) {
             if (typeof buyWardrobeItem === 'function') {
-                buyWardrobeItem('hair', curHair);
+                buyWardrobeItem('hair', curHair, 'original');
             } else if (window.socket) {
                 window.socket.emit('buyWardrobeItem', { category: 'hair', id: curHair });
             }
@@ -911,14 +916,15 @@
         // 2. Sakal Değişimi
         if (previewAvatar.face !== initialAvatar.face) {
             if (typeof buyWardrobeItem === 'function') {
-                buyWardrobeItem('faces', previewAvatar.face);
+                buyWardrobeItem('faces', previewAvatar.face, 'original');
             } else if (window.socket) {
                 window.socket.emit('buyWardrobeItem', { category: 'faces', id: previewAvatar.face });
             }
         }
 
-        // 3. Saç Boyası Değişimi
-        if (previewAvatar.hairColor !== initialAvatar.hairColor) {
+        // 3. Saç Boyası Değişimi (yeni saç modeli sunucuda rengi sıfırlar; boyalı saç rengini korusun)
+        const keepDye = curHair !== initHair && previewAvatar.hairColor && previewAvatar.hairColor !== 'original' && initialAvatar.hairColor;
+        if (previewAvatar.hairColor !== initialAvatar.hairColor || keepDye) {
             if (window.socket) {
                 window.socket.emit('setAvatarHairColor', { hairColor: previewAvatar.hairColor });
             }

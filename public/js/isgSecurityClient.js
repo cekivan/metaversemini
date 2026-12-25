@@ -849,13 +849,6 @@
             }, 180);
         }
 
-        setTimeout(() => {
-            updateIsgLiveBadgesAndBubble();
-            renderIsgShopUI();
-            if (typeof showFloatingToast === 'function') {
-                showFloatingToast("🎉 Harika! Seçtiğin İSG kombini başarıyla kuşanıldı.", "success");
-            }
-        }, 400);
     }
     window.buyCurrentIsgCombo = buyCurrentIsgCombo;
 
@@ -988,8 +981,10 @@
     /**
      * İSG Ekipmanı Satın Alır ve Anında Giyer
      */
+    const pendingIsgItems = new Set(); // Sunucu onayı beklenen ekipman; başarı mesajı ancak onayla çıkar
     function buyOrEquipIsgItem(category, itemId) {
         if (category === 'tshirts') category = 'shirts';
+        pendingIsgItems.add(itemId);
         if (typeof buyWardrobeItem === 'function') {
             buyWardrobeItem(category, itemId, 'original');
         } else {
@@ -997,13 +992,6 @@
             if (sock) sock.emit('buyWardrobeItem', { category, id: itemId, color: 'original' });
         }
 
-        setTimeout(() => {
-            renderIsgShopUI();
-            updateIsgLiveBadgesAndBubble(itemId);
-            if (typeof showFloatingToast === 'function') {
-                showFloatingToast("🦺 İSG Ekipmanı kuşanıldı! Güvenlik seviyeniz güncellendi.", "success");
-            }
-        }, 300);
     }
     window.buyOrEquipIsgItem = buyOrEquipIsgItem;
     window.renderIsgShopUI = renderIsgShopUI;
@@ -1020,11 +1008,21 @@
                 renderIsgShopUI();
             }
         });
-        socket.on('wardrobeUpdate', () => {
+        socket.on('wardrobeUpdate', (data) => {
+            const av = (data && data.avatar) || {};
+            const worn = [...pendingIsgItems].find(id => av.hat === id || av.shirt === id);
             if (document.getElementById('isgSafetyShopModal')?.style.display === 'flex') {
                 renderIsgShopUI();
+                if (worn) updateIsgLiveBadgesAndBubble(worn);
+            }
+            if (worn) {
+                pendingIsgItems.delete(worn);
+                if (typeof showFloatingToast === 'function') {
+                    showFloatingToast("🦺 İSG Ekipmanı kuşanıldı! Güvenlik seviyeniz güncellendi.", "success");
+                }
             }
         });
+        socket.on('gameError', () => pendingIsgItems.clear());
     }
 
     /**

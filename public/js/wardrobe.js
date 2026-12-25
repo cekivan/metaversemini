@@ -2155,8 +2155,11 @@ function equipRewardFromBox() {
         return;
     }
     const r = lastBoxReward;
-    if (r.category && r.id) {
-        buyWardrobeItem(r.category, r.id);
+    if (r.category === 'props' && r.id) {
+        // El eşyası çantaya eklendi bile; satın alma isteği aynı eşyayı parayla bir daha alırdı
+        if (typeof equipPropItem === 'function') equipPropItem(`props_${r.id}`);
+    } else if (r.category && r.id) {
+        buyWardrobeItem(r.category, r.id, 'original');
     }
     closeMysteryBoxRewardModal();
 }

@@ -27,7 +27,7 @@
                     targetName: data.targetName,
                     targetX: data.targetX,
                     targetY: data.targetY,
-                    startTime: data.startTime || Date.now(),
+                    startTime: Date.now(), // Olay başladığı an gelir; sunucu saati farklıysa fırtına hiç görünmüyordu
                     gatheringMs: data.gatheringMs || 10000,
                     impactTime: null,
                     phase: 'gathering'
@@ -97,7 +97,7 @@
                     }
 
                     if (typeof myId !== 'undefined' && data.targetId === myId) {
-                        this.showAshedBanner(data.ashedUntil);
+                        this.showAshedBanner(data.durationMs ? Date.now() + data.durationMs : data.ashedUntil);
                     }
 
                     this.createAshExplosion(data.targetId);

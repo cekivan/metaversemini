@@ -78,7 +78,7 @@ function openBillboardAdModal() {
     else if (typeof myId !== 'undefined' && typeof players !== 'undefined' && players[myId]) userMoney = players[myId].money || 0;
 
     const moneyEl = document.getElementById('adModalUserMoney');
-    if (moneyEl) moneyEl.innerText = userMoney;
+    if (moneyEl) moneyEl.innerText = (Number(userMoney) || 0).toLocaleString('tr-TR');
 
     const queueInfoEl = document.getElementById('adModalQueueInfo');
     if (queueInfoEl) {

@@ -433,20 +433,27 @@
         updateToggleUI();
     }
 
-    function stopTrack(fadeDuration = 0.8) {
+    let stopping = false;
+    let transitionTimer = null; // Bekleyen durdurma/başlatma; yeni geçiş öncekini geçersiz kılar
+
+    function stopTrack(fadeDuration = 0.8, onDone = null) {
         const ctx = getAudioCtx();
         if (masterAmbienceGain && ctx) {
             masterAmbienceGain.gain.cancelScheduledValues(ctx.currentTime);
             masterAmbienceGain.gain.linearRampToValueAtTime(0, ctx.currentTime + fadeDuration);
         }
 
-        setTimeout(() => {
+        stopping = true;
+        clearTimeout(transitionTimer);
+        transitionTimer = setTimeout(() => {
+            stopping = false;
             if (schedulerTimer) {
                 clearInterval(schedulerTimer);
                 schedulerTimer = null;
             }
             currentTrackName = null;
             updateToggleUI();
+            if (onDone) onDone();
         }, fadeDuration * 1000);
     }
 
@@ -455,11 +462,10 @@
         const targetTrack = ROOM_TRACK_MAP[newRoom];
 
         if (targetTrack) {
-            if (currentTrackName === newRoom) return; // Zaten çalıyor
+            if (currentTrackName === newRoom && !stopping) return; // Zaten çalıyor
             if (currentTrackName) {
                 // Başka bir mekandan geçiş: Yumuşak geçiş
-                stopTrack(0.4);
-                setTimeout(() => startTrack(newRoom), 450);
+                stopTrack(0.4, () => startTrack(newRoom));
             } else {
                 startTrack(newRoom);
             }

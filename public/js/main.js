@@ -2212,13 +2212,11 @@ window.addEventListener('keydown', (e) => {
     let activeTag = document.activeElement ? document.activeElement.tagName : '';
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) || document.activeElement?.isContentEditable) return;
 
-    // 'C' Tuşu ile Oyun İçi veya Oyun Dışı Sesli Sohbeti Aç / Kapat / Konuş
-    if (e.key === 'c' || e.key === 'C') {
-        if (typeof toggleGlobalVoiceChat === 'function') {
-            toggleGlobalVoiceChat();
-        }
-        return;
-    }
+    // Tarayıcı kısayolları (Ctrl+C, Ctrl+D...) oyun tuşu sayılmaz
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    // 'C' tuşunu yalnız voiceChat.js dinler; burada da çağrılınca mikrofon aynı anda açılıp kapanıyordu
+    if (e.key === 'c' || e.key === 'C') return;
 
     // Aktif oyun masası veya tam ekran pencereler açıkken arka planda karakterin yürümesini engelle
     let alertModal = document.getElementById('inGameAlertModal');

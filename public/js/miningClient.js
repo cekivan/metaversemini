@@ -2,7 +2,7 @@
 
 (function () {
     const MINING_SWEET_SPOT_WIDTH = 0.35; // %35 Genişlik (Kolaylaştırılmış Hedef Bölgesi)
-    const MINING_CURSOR_SPEED = 0.020;    // Rahat takip edilebilir akıcı kayma hızı
+    const MINING_CURSOR_SPEED = 1.2;      // Saniyede bar oranı (60 fps'te kare başına 0.020); ekran hızından bağımsız
 
     
     const DEFAULT_NODES = [
@@ -93,6 +93,7 @@
         state.miniGame.stunUntil = 0;
         state.miniGame.shakeOffset = 0;
         state.miniGame.openedAt = Date.now();
+        state.miniGame.lastDrawAt = 0;
         randomizeSweetSpot();
 
         // Karakteri mining eylemine al
@@ -227,8 +228,10 @@
 
         // İmleç Hareketi
         const now = Date.now();
+        const dtSec = Math.min(0.1, Math.max(0, (now - (mg.lastDrawAt || now)) / 1000));
+        mg.lastDrawAt = now;
         if (now >= mg.stunUntil) {
-            mg.cursor += mg.cursorDir * MINING_CURSOR_SPEED;
+            mg.cursor += mg.cursorDir * MINING_CURSOR_SPEED * dtSec;
             if (mg.cursor >= 1.0) {
                 mg.cursor = 1.0;
                 mg.cursorDir = -1;
@@ -604,9 +607,6 @@
                 if (data.diamonds !== undefined) state.diamonds = data.diamonds;
                 if (data.ores) state.ores = data.ores;
                 if (data.pickaxeExpiresAt !== undefined) state.pickaxeExpiresAt = data.pickaxeExpiresAt;
-                if (typeof players !== 'undefined' && typeof socket !== 'undefined' && socket && players[socket.id]) {
-                    players[socket.id].heldItem = 'kazma';
-                }
                 if (data.money !== undefined && typeof updateMoneyDisplay === 'function') {
                     updateMoneyDisplay(data.money);
                 }
@@ -695,6 +695,13 @@
             });
         }
     }
+
+    // Mağaradan çıkınca açık kalan mini oyun sonraki tıklamayı/boşluk tuşunu yutmasın
+    window.addEventListener('load', () => { // AppEvents bu dosyadan sonra yüklenir
+        if (window.AppEvents) window.AppEvents.on('room:beforeLeave', (d) => {
+            if (d && d.from !== d.to && state.miniGame.active) stopMiniGame();
+        });
+    });
 
     // Odaya girildiğinde maden durumunu iste
     window.requestMineState = function () {

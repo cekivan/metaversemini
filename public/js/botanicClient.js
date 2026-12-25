@@ -274,7 +274,19 @@
     /**
      * 3. TARLA PARSELİ DOĞRUDAN ETKİLEŞİM MOTORU (POP-UP OLMADAN DİREKT İŞLEM)
      */
+    // Sunucu ekim/sulama/hasadı her zaman tıklayanın kendi tarlasında yapar; misafirken işlem başlatılmaz
+    function isVisitingOthersFarm() {
+        const house = (typeof window.getCurrentViewingHouse === 'function') ? window.getCurrentViewingHouse() : null;
+        const myName = (typeof players !== 'undefined' && players[myId]?.name) ? players[myId].name : '';
+        return !!(house && house.owner && myName && String(house.owner).toLowerCase() !== myName.toLowerCase());
+    }
+
+    function warnOthersFarm() {
+        if (typeof showFloatingToast === 'function') showFloatingToast('🌱 Bu tarla ev sahibine ait. Yalnızca kendi bahçende ekim yapabilirsin.');
+    }
+
     function handleFarmPlotDirectClick(plotIndex) {
+        if (isVisitingOthersFarm()) { warnOthersFarm(); return; }
         let plots = window.userFarmPlots || [];
         let plot = plots[plotIndex] || { plotIndex, state: 'EMPTY' };
         let propInv = window.myPropInventory || {};
@@ -665,6 +677,7 @@
     }
 
     function applyFarmingItemToTargetPlot(plotIndex, itemKey) {
+        if (isVisitingOthersFarm()) { warnOthersFarm(); return; }
         let plots = window.userFarmPlots || [];
         let plot = plots[plotIndex];
         if (!plot) return;
@@ -811,7 +824,9 @@
             let currentViewing = (typeof window.getCurrentViewingHouse === 'function') ? window.getCurrentViewingHouse() : null;
             let myName = (typeof players !== 'undefined' && players[myId]?.name) ? players[myId].name : '';
 
-            if ((currentViewing && currentViewing.owner === data.owner) || data.owner === myName) {
+            // Bir evin içindeyken yalnız o evin tarlası gösterilir; kendi tarlamın verisi misafirlikte üstüne yazılmasın
+            const shownOwner = (currentViewing && currentViewing.owner) ? currentViewing.owner : myName;
+            if (String(data.owner).toLowerCase() === String(shownOwner).toLowerCase()) {
                 window.userFarmPlots = data.plots || [];
                 window.currentFarmOwner = data.owner;
                 if (typeof window.syncIsometricFarmState === 'function') {

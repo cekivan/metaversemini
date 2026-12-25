@@ -546,7 +546,7 @@ function closeGlobalAnnouncement() {
 if (window.socket) {
     window.socket.on('adminUsersList', (users) => {
         allAdminUsers = (users || []).filter(u => u && !u.isBot && !String(u.username).startsWith('bot_') && !String(u.username).startsWith('🤖'));
-        renderAdminUsers(allAdminUsers);
+        filterAdminUsers(); // Liste yenilenince arama kutusundaki süzgeç bozulmasın
     });
 
     window.socket.on('adminSanctionsList', (list) => {

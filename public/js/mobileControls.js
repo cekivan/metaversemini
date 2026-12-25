@@ -380,7 +380,8 @@ function initMobileDpadTracking() {
     const joy = document.getElementById('mobileControlsOverlay');
     const base = document.getElementById('joystickBase');
     const knob = document.getElementById('joystickKnob');
-    if (!joy || !base || !knob) return;
+    if (!joy || !base || !knob || joy._dpadBound) return; // Açılışta iki kez çağrılıyor
+    joy._dpadBound = true;
 
     let touchId = null;
     const maxRadius = 42;

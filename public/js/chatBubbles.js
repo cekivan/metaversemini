@@ -61,12 +61,18 @@ function appendChatMessageToHistory(itemOrName, msg, channel, room) {
 
     // Sistem / Jammer Bildirimi Kontrolü
     if (item.isSystem) {
+        // Sekme değişince liste kayıttan yeniden çizilir; bildirim kaybolmasın
+        if (!chatMessagesLog.includes(item)) {
+            chatMessagesLog.push(item);
+            if (chatMessagesLog.length > MAX_CHAT_LOG) chatMessagesLog.shift();
+        }
         const escFn = (typeof window.escapeHtml === 'function') ? window.escapeHtml : (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         let line = document.createElement('div');
         line.className = 'chat-msg-row chat-msg-system';
         line.style.cssText = "background: rgba(245, 158, 11, 0.15); border-left: 3px solid #f59e0b; padding: 4px 8px; border-radius: 5px; margin: 3px 0; font-size: 11.5px;";
         line.innerHTML = `<span style="font-weight: 800; color: #fde047; margin-right: 6px;">📡 BİLDİRİM</span><span style="color: #fef08a; font-weight: 600;">${escFn(item.msg)}</span>`;
         historyDiv.appendChild(line);
+        while (historyDiv.children.length > MAX_CHAT_LOG) historyDiv.removeChild(historyDiv.firstChild);
         historyDiv.scrollTop = historyDiv.scrollHeight;
         return;
     }

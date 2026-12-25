@@ -311,7 +311,7 @@
             const timerText = document.getElementById('voidHandTimerText');
             const timerBar = document.getElementById('voidHandTimerBar');
             let durationMs = data.durationMs || 20000;
-            let startedAt = data.startedAt || Date.now();
+            let startedAt = Date.now(); // Sunucu saati oyuncununkinden farklı olabilir; sayaç açılıştan başlar
 
             function updateTimer() {
                 let elapsed = Date.now() - startedAt;

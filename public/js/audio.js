@@ -158,8 +158,12 @@ const unlockAudio = () => {
 };
 ['click', 'keydown', 'touchstart'].forEach(evt => window.addEventListener(evt, unlockAudio, { once: true, passive: true }));
 
+// Kodda çağrılan ama kendi sentezi olmayan sesler en yakın mevcut sese bağlanır
+const SOUND_ALIASES = { notification: 'turn', cheer: 'fanfare', boo: 'lose', squish: 'splash', cash: 'coins', denied: 'error' };
+
 function playSound(type, param) {
     if (!audioCtx) return;
+    type = SOUND_ALIASES[type] || type;
     if (audioCtx.state === 'suspended') {
         audioCtx.resume();
     }

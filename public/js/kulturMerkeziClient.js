@@ -528,6 +528,9 @@
         s.on('kulturStateUpdate', (state) => {
             if (!state) return;
             clientKulturState = state;
+            // Sunucu saati oyuncununkinden farklı olabilir; kalan süre geçen süreden hesaplanır
+            const perf = state.currentPerformer;
+            if (perf && Number.isFinite(perf.elapsedMs)) perf.startedAt = Date.now() - perf.elapsedMs;
             window.kulturMerkeziState = state;
             window.currentStageMode = state.stageMode || 'standup';
             window.activeStageLightersCount = state.lighterCount || 0;
@@ -590,7 +593,7 @@
 
         s.on('billboardUpdated', (newRes) => {
             if (!newRes) return;
-            if (clientKulturState && clientKulturState.reservations) {
+            if (clientKulturState && clientKulturState.reservations && !clientKulturState.reservations.some(r => r && r.id === newRes.id)) {
                 clientKulturState.reservations.push(newRes);
                 renderBillboardModalUI();
             }

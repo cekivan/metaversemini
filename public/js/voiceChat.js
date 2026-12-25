@@ -335,6 +335,15 @@
     }
     window.leaveTableVoiceChat = leaveTableVoiceChat;
 
+    // Bağlantı kopunca sunucu oyuncuyu ses odasından düşürür; mikrofon görünürde açık ama kopuk kalmasın
+    if (window.socket) {
+        window.socket.on('disconnect', () => {
+            if (!isVoiceConnected) return;
+            currentVoiceTableId = null;
+            leaveTableVoiceChat();
+        });
+    }
+
     // 8. Konuşma Algılama (Voice Activity Detection - VAD)
     function startVoiceActivityDetection() {
         if (vadInterval) {
@@ -439,7 +448,8 @@
         };
 
         pc.onconnectionstatechange = () => {
-            if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+            // 'disconnected' geçici olabilir ve kendiliğinden düzelir; oyuncu gerçekten ayrılırsa sunucu bildirir
+            if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
                 if (remoteAudioElements[remoteSocketId]) {
                     remoteAudioElements[remoteSocketId].srcObject = null;
                     remoteAudioElements[remoteSocketId].remove();
@@ -734,7 +744,8 @@
         }
         toast.innerText = msg;
         toast.classList.add('show');
-        setTimeout(() => {
+        clearTimeout(toast._hideTimer); // Önceki bildirimin sayacı yenisini erken kapatmasın
+        toast._hideTimer = setTimeout(() => {
             toast.classList.remove('show');
         }, 3500);
     }
@@ -743,6 +754,7 @@
     // 10. "C" Tuşu Dinleyicisi (Oyun İçi ve Oyun Dışında Sesli Konuşmayı Aktif Eder)
     window.addEventListener('keydown', (e) => {
         if (e.key === 'c' || e.key === 'C') {
+            if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+C kopyalama mikrofonu açmasın
             const activeEl = document.activeElement;
             if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT' || activeEl.isContentEditable)) {
                 return; // Chat veya form alanlarına normal 'c' harfi yazılabilsin

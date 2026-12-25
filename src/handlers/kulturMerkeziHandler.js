@@ -54,6 +54,7 @@ function getPublicKulturState() {
             username: kulturState.currentPerformance.username,
             mode: kulturState.currentPerformance.mode,
             startedAt: kulturState.currentPerformance.startedAt,
+            elapsedMs: Date.now() - kulturState.currentPerformance.startedAt,
             durationSec: kulturState.currentPerformance.durationSec,
             invitedGuests: kulturState.currentPerformance.invitedGuests || []
         } : null,

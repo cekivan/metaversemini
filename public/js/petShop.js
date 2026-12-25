@@ -198,7 +198,7 @@ window.requestBuyPet = requestBuyPet;
         }
         const moneyEl = document.getElementById('petShopUserMoney');
         if (moneyEl && data.money !== undefined) {
-            moneyEl.innerText = `${data.money.toLocaleString()} TL`;
+            moneyEl.innerText = `${data.money.toLocaleString('tr-TR')} TL`;
         }
     });
 })();
