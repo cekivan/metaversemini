@@ -514,7 +514,7 @@
                 }
             }
 
-            updateFloatingBadge();
+            announceStatus();
         });
 
         // 2. Ödül Başarıyla Alındı
@@ -533,7 +533,7 @@
                 renderModal(currentStatus);
             }
 
-            updateFloatingBadge();
+            announceStatus();
 
             // Sosyal Bildirim Toastı
             if (typeof window.showSocialNotificationToast === 'function') {
@@ -578,76 +578,9 @@
         });
     }
 
-    // Yüzen rozet alt menü düğmelerinin ya da dokunmatik kumandanın üstüne binmesin: boş ilk köşeye konur,
-    // boş yer yoksa gizlenir (sol şeritteki hediye simgesi uyarı noktasını zaten gösterir).
-    function placeFloatingBadge(badge) {
-        const rectOf = id => {
-            const el = document.getElementById(id);
-            const r = el ? el.getBoundingClientRect() : null;
-            return r && r.width > 0 && r.height > 0 ? r : null;
-        };
-        const bar = rectOf('gameBottomControlBar');
-        const blocks = [bar, rectOf('joystickBase'), rectOf('mobileActionBtn')].filter(Boolean);
-        const vw = document.documentElement.clientWidth, vh = window.innerHeight;
-        badge.style.whiteSpace = 'nowrap';
-        badge.style.right = 'auto';
-        badge.style.left = '0px';
-        const w = badge.offsetWidth, h = badge.offsetHeight, gap = 8;
-        const spots = [{ x: vw - w - 24, y: vh - h - 24 }];
-        if (bar) spots.push({ x: Math.min(vw - w - 12, bar.right - w - 12), y: bar.top - h - 14 });
-        spots.push({ x: 24, y: vh - h - 24 });
-        const free = spots.find(s => s.x >= 0 && s.y >= 0 && !blocks.some(b =>
-            s.x < b.right + gap && s.x + w > b.left - gap && s.y < b.bottom + gap && s.y + h > b.top - gap));
-        if (!free) {
-            badge.style.display = 'none';
-            return;
-        }
-        badge.style.bottom = 'auto';
-        badge.style.left = free.x + 'px';
-        badge.style.top = free.y + 'px';
-    }
-    window.addEventListener('resize', () => setTimeout(updateFloatingBadge, 250));
-
-    // Floating Badge & Sol Şerit Seri Ateşi / Yarın Teaser Senkronu
-    function updateFloatingBadge() {
-        const badge = document.getElementById('drFloatingBadge');
-        const modal = document.getElementById('dailyRewardModal');
-        const isModalOpen = modal && modal.style.display === 'flex';
-
-        if (badge) {
-            if (currentStatus && currentStatus.canClaim && !isModalOpen) {
-                badge.style.display = 'flex';
-                placeFloatingBadge(badge);
-            } else {
-                badge.style.display = 'none';
-            }
-        }
-
-        // Paket D: Sol şeritteki Günlük Ödül ikonuna canlı 🔥 seri rozeti & yarın önizlemesi
-        const streakPill = document.getElementById('mmDailyStreakBadge');
-        const railTip = document.getElementById('mmDailyTooltip');
-        if (currentStatus) {
-            const streak = Number(currentStatus.currentDay) || 0;
-            const nextDay = currentStatus.canClaim
-                ? (currentStatus.hardReset ? 1 : (currentStatus.nextDay || 1))
-                : (currentStatus.nextDay || ((streak % 30) + 1));
-            const nextMoney = (nextDay * 500).toLocaleString('tr-TR');
-            if (streakPill) {
-                if (streak >= 1 && !currentStatus.hardReset) {
-                    streakPill.textContent = `🔥${streak}`;
-                    streakPill.style.display = 'flex';
-                } else {
-                    streakPill.style.display = 'none';
-                }
-            }
-            if (railTip) {
-                if (currentStatus.canClaim) {
-                    railTip.textContent = `🎁 ${nextDay}. Gün Ödülü Hazır! (+${nextMoney} TL & +${nextDay} 💎)`;
-                } else {
-                    railTip.textContent = `🔥 ${streak}. Gün Serisi · Yarın: +${nextMoney} TL & +${nextDay} 💎`;
-                }
-            }
-        }
+    // Ödül durumu değişti: Görevler düğmesindeki nokta ve haftalık şerit yenilensin (js/bazaar/bazaarQuests.js)
+    function announceStatus() {
+        window.dispatchEvent(new CustomEvent('dailyReward:changed'));
     }
 
     // 5 Saniyelik Otomatik Kontrol (Login sonrası çağrılır)
@@ -661,7 +594,7 @@
         const modal = document.getElementById('dailyRewardModal');
         if (!modal) return;
         modal.style.display = 'flex';
-        updateFloatingBadge();
+        announceStatus();
 
         if (currentStatus) {
             renderModal(currentStatus);
@@ -688,7 +621,7 @@
             if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
         }
 
-        updateFloatingBadge();
+        announceStatus();
     }
 
     // Sandık ve Aşama İkon Yardımcısı

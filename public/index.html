@@ -11,19 +11,21 @@
     <!-- MODÜLER CSS DOSYALARI (Hızlı ve Paralel Yükleme) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
-    <link rel="stylesheet" href="css/base.css?v=20261104">
-    <link rel="stylesheet" href="css/ui-modals.css?v=20261104">
-    <link rel="stylesheet" href="css/chat-social.css?v=20261109_concept_a">
-    <link rel="stylesheet" href="css/wardrobe.css?v=20261104">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
+    <link rel="stylesheet" href="css/base.css?v=20261228_carsi1">
+    <link rel="stylesheet" href="css/ui-modals.css?v=20261228_carsi1">
+    <link rel="stylesheet" href="css/chat-social.css?v=20261228_carsi1">
+    <link rel="stylesheet" href="css/wardrobe.css?v=20261228_carsi1">
     <link rel="stylesheet" href="css/games.css?v=20261104">
     <link rel="stylesheet" href="css/rooms-world.css?v=2026110818">
-    <link rel="stylesheet" href="css/mobile.css?v=20261104">
-    <link rel="stylesheet" href="css/hudLevel.css?v=20261109">
+    <link rel="stylesheet" href="css/mobile.css?v=20261228_carsi1">
+    <link rel="stylesheet" href="css/hudLevel.css?v=20261228_carsi1">
     <link rel="stylesheet" href="css/badgeShowcase.css?v=20261109_v2">
-    <link rel="stylesheet" href="css/dailyReward.css?v=20261109_compact_v3">
+    <link rel="stylesheet" href="css/dailyReward.css?v=20261228_carsi1">
     <link rel="stylesheet" href="css/betaShowcase.css?v=20261109_v14">
-    <link rel="stylesheet" href="css/topHud.css?v=20261220_paketd1">
+    <link rel="stylesheet" href="css/topHud.css?v=20261228_carsi1">
+    <link rel="stylesheet" href="css/bazaar.css?v=20261228_carsi1">
+    <link rel="stylesheet" href="css/bazaarWindows.css?v=20261228_carsi1">
 </head>
 <body>
 
@@ -137,7 +139,7 @@
             <div style="display: flex; align-items: center; gap: 6px;">
                 <span>💬 Sohbet</span>
                 <span id="chatHeaderBadge" style="display: none; background: #ef4444; color: white; border-radius: 9999px; padding: 1px 6px; font-size: 10px; font-weight: 900; animation: pulse 1s infinite;">0</span>
-                <span style="font-size: 10px; opacity: 0.8; font-weight: normal;">(Tut Sürükle)</span>
+                <span class="bz-drag-tip" style="font-size: 10px; opacity: 0.8; font-weight: normal;">(Tut Sürükle)</span>
             </div>
             <div style="display: flex; align-items: center; gap: 4px;">
                 <button type="button" id="chatMinimizeBtn" class="chat-header-btn" onclick="toggleChatMinimize(event)" title="Simge Durumuna Küçült / Büyüt" style="background: rgba(255,255,255,0.18); border: none; color: white; width: 22px; height: 22px; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: bold; display: flex; align-items: center; justify-content: center; line-height: 1;">─</button>
@@ -161,7 +163,7 @@
         </div>
 
         <div id="chatBody" style="display: flex; flex-direction: column; flex: 1; overflow: hidden;">
-            <div id="chatHistory" style="flex: 1; background: rgba(0, 0, 0, 0.35); border-radius: 8px; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; color: white; font-size: 13px;"></div>
+            <div id="chatHistory" style="flex: 1; overflow-anchor: none; background: rgba(0, 0, 0, 0.35); border-radius: 8px; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; color: white; font-size: 13px;"></div>
 
             <!-- HIZLI EMOJİ TEPKİ ŞERİDİ -->
             <div id="quickEmojiBar" style="display: flex; gap: 4px; justify-content: center; margin-bottom: 6px; padding: 2px 0;">
@@ -176,7 +178,7 @@
             </div>
 
             <!-- GÖNDERME KANALI SEÇİCİ & MESAJ GİRİŞİ -->
-            <div style="display: flex; gap: 5px; position: relative; align-items: center;">
+            <div class="bz-chat-send" style="display: flex; gap: 5px; position: relative; align-items: center;">
                 <button type="button" id="chatChannelToggleBtn" onclick="toggleActiveSendChannel()" title="Kanal Değiştir (Tıkla)" style="padding: 7px 9px; font-size: 11px; font-weight: 800; border-radius: 6px; border: 1px solid rgba(45, 212, 191, 0.4); background: linear-gradient(135deg, rgba(13, 148, 136, 0.3), rgba(16, 185, 129, 0.25)); color: #5eead4; cursor: pointer; white-space: nowrap; display: flex; align-items: center; gap: 3px; transition: all 0.15s ease;">
                     <span id="chatChannelIcon">🏠</span>
                     <span id="chatChannelLabel">Oda</span>
@@ -238,22 +240,33 @@
     </div>
 
     <!-- GARDIROR (AÇILABİLİR AVATAR & KIYAFET DEĞİŞTİRME EKRANI) MODALI -->
-    <div id="wardrobeModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 22000; justify-content: center; align-items: center; color: white;">
+    <div id="wardrobeModal" class="bz-win bz-market" role="dialog" aria-label="Market" style="display: none; pointer-events: auto; background: rgba(0,0,0,0.85); color: white;">
         <div id="wardrobeModalCard" style="background: #1e293b; padding: 14px 18px; border-radius: 16px; width: 95%; max-width: 860px; max-height: 96vh; overflow: hidden; text-align: center; box-shadow: 0 15px 45px rgba(0,0,0,0.85); border: 2px solid #ec4899;">
             <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:8px; margin-bottom:10px;">
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                     <h2 style="color: #f472b6; margin: 0; display:flex; align-items:center; gap:7px; font-size:17px;">🛍️ Mağaza & Avatar</h2>
-                    <div class="mm-style-switcher" role="tablist" aria-label="Dolap ve Mağaza Geçişi">
-                        <button type="button" class="mm-style-tab" onclick="closeWardrobe(); openDressingRoomModal();">🧥 Dolabım</button>
-                        <button type="button" class="mm-style-tab active" aria-selected="true">🛍️ Mağaza</button>
-                    </div>
                 </div>
                 <div style="display:flex; align-items:center; gap:12px;">
                     <div style="background: rgba(0,0,0,0.4); padding: 4px 12px; border-radius: 20px; font-weight:800; color:#34d399; font-size:13px; border:1px solid rgba(52,211,153,0.3);">
-                        Bakiye: <span id="wardrobeMoneyDisplay">100</span> TL
+                        <span class="bz-w3">Bakiye:</span> <span id="wardrobeMoneyDisplay">100</span> TL
                     </div>
-                    <button onclick="closeWardrobe()" title="Gardırobu Kapat (Esc / Enter)" style="background: rgba(239,68,68,0.2); border: 1.5px solid rgba(239,68,68,0.4); color: #f87171; width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 900; display: flex; align-items: center; justify-content: center; transition: all 0.2s;" onmouseenter="this.style.background='linear-gradient(135deg, #ef4444, #dc2626)'; this.style.color='#fff'; this.style.borderColor='#f87171';" onmouseleave="this.style.background='rgba(239,68,68,0.2)'; this.style.color='#f87171'; this.style.borderColor='rgba(239,68,68,0.4)';">✕</button>
+                    <button type="button" class="bz-eb" onclick="closeWardrobe()" title="Kapat" aria-label="Kapat" style="background: rgba(239,68,68,0.2); border: 1.5px solid rgba(239,68,68,0.4); color: #f87171; width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 900; display: flex; align-items: center; justify-content: center; transition: all 0.2s;" onmouseenter="this.style.background='linear-gradient(135deg, #ef4444, #dc2626)'; this.style.color='#fff'; this.style.borderColor='#f87171';" onmouseleave="this.style.background='rgba(239,68,68,0.2)'; this.style.color='#f87171'; this.style.borderColor='rgba(239,68,68,0.4)';">✕</button>
                 </div>
+            </div>
+
+            <div class="wardrobe-tabs">
+                <button type="button" class="wardrobe-tab-btn active" id="tabHats" onclick="switchWardrobeTab('hats')" title="Şapkalar" aria-label="Şapkalar"><i>🧢</i><span class="bz-short">Şapka</span><span class="bz-long">Şapkalar</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabHair" onclick="switchWardrobeTab('hair')" title="Saçlar" aria-label="Saçlar"><i>💇</i><span class="bz-short">Saç</span><span class="bz-long">Saçlar</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabFaces" onclick="switchWardrobeTab('faces')" title="Yüz / Sakal" aria-label="Yüz / Sakal"><i>🥸</i><span class="bz-short">Yüz</span><span class="bz-long">Yüz / Sakal</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabSkins" onclick="switchWardrobeTab('skins')" title="Ten Rengi" aria-label="Ten Rengi"><i>🎨</i><span class="bz-short">Ten</span><span class="bz-long">Ten Rengi</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabCostumes" onclick="switchWardrobeTab('costumes')" title="Kostümler" aria-label="Kostümler" style="background: linear-gradient(135deg, #10b981, #059669); color: white; border-color: #34d399; font-weight:800; box-shadow: 0 0 8px rgba(16,185,129,0.35);"><i>🦁</i><span class="bz-short">Kostüm</span><span class="bz-long">Kostümler</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabOutfits" onclick="switchWardrobeTab('outfits')" title="Kıyafet / Takım" aria-label="Kıyafet / Takım"><i>👗</i><span class="bz-short">Takım</span><span class="bz-long">Kıyafet / Takım</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabTshirts" onclick="switchWardrobeTab('tshirts')" title="Tişört / Üst" aria-label="Tişört / Üst"><i>👕</i><span class="bz-short">Tişört</span><span class="bz-long">Tişört / Üst</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabPants" onclick="switchWardrobeTab('pants')" title="Pantolon / Alt" aria-label="Pantolon / Alt"><i>👖</i><span class="bz-short">Pantolon</span><span class="bz-long">Pantolon / Alt</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabShoes" onclick="switchWardrobeTab('shoes')" title="Ayakkabılar" aria-label="Ayakkabılar"><i>👟</i><span class="bz-short">Ayakkabı</span><span class="bz-long">Ayakkabılar</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabWatches" onclick="switchWardrobeTab('watches')" title="Kol Saatleri" aria-label="Kol Saatleri"><i>⌚</i><span class="bz-short">Saat</span><span class="bz-long">Kol Saatleri</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabProps" onclick="switchWardrobeTab('props')" title="El Eşyaları" aria-label="El Eşyaları"><i>🖐️</i><span class="bz-short">Eşya</span><span class="bz-long">El Eşyaları</span></button>
+                <button type="button" class="wardrobe-tab-btn" id="tabMysteryBoxes" onclick="switchWardrobeTab('boxes')" title="Şanslı Kutu" aria-label="Şanslı Kutu" style="background: linear-gradient(135deg, #8b5cf6, #ec4899); color: white; border-color: #f472b6; font-weight:800; box-shadow: 0 0 8px rgba(236,72,153,0.35);"><i>🎁</i><span class="bz-short">Kutu</span><span class="bz-long">Şanslı Kutu</span></button>
             </div>
 
             <!-- 2 KOLONLU DÜZEN: SOL CANLI AVATAR SAHNESİ, SAĞ EŞYA SEÇİMİ -->
@@ -273,13 +286,9 @@
                             </span>
                         </div>
                         <div style="display: flex; gap: 6px;">
-                            <button id="btnModelClassic" type="button" onclick="selectAvatarBodyModel('classic_2')" style="flex: 1; padding: 5px 4px; border-radius: 6px; font-size: 10px; font-weight: 800; cursor: pointer; transition: all 0.2s; border: 1.5px solid #a7f3d0; background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; display: flex; align-items: center; justify-content: center; gap: 3px;">
-                                🚶 1. Karakter
-                            </button>
-                            <button id="btnModelKarakter2" type="button" onclick="selectAvatarBodyModel('karakter_2')" style="flex: 1; padding: 5px 4px; border-radius: 6px; font-size: 10px; font-weight: 800; cursor: pointer; transition: all 0.2s; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8; display: flex; align-items: center; justify-content: center; gap: 3px;">
-                                🌟 2. Karakter
-                            </button>
-                            
+                            <button id="btnModelClassic" type="button" onclick="selectAvatarBodyModel('classic_2')" style="flex: 1 1 auto; padding: 5px 2px; border-radius: 6px; font-size: 9.5px; font-weight: 800; cursor: pointer; white-space: nowrap; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8;">1. Karakter</button>
+                            <button id="btnModelKarakter2" type="button" onclick="selectAvatarBodyModel('karakter_2')" style="flex: 1 1 auto; padding: 5px 2px; border-radius: 6px; font-size: 9.5px; font-weight: 800; cursor: pointer; white-space: nowrap; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8;">2. Karakter</button>
+                            <button id="btnModelK4C" type="button" onclick="selectAvatarBodyModel('k4c')" style="flex: 1 1 auto; padding: 5px 2px; border-radius: 6px; font-size: 9.5px; font-weight: 800; cursor: pointer; white-space: nowrap; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8;">K4C</button>
                         </div>
                     </div>
 
@@ -290,7 +299,7 @@
                                 <span>⚡</span> Skin Setleri
                             </span>
                             <button id="saveSkinSetBtn" type="button" onclick="saveCurrentSkinSet()" title="Mevcut üzerindeki kombini seçili sete kaydet" style="background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 5px; padding: 2px 6px; font-size: 9px; font-weight: 800; cursor: pointer; transition: all 0.2s; box-shadow: 0 2px 6px rgba(16,185,129,0.3);">
-                                💾 Sete Kaydet
+                                💾<span class="bz-w2"> Sete Kaydet</span>
                             </button>
                         </div>
                         <div style="display: flex; gap: 6px;">
@@ -308,12 +317,12 @@
 
                     <div class="avatar-stage-box" style="padding: 10px 8px; border-radius: 12px;">
                         <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; color: #38bdf8; font-weight: 800; margin-bottom: 4px;">Canlı Karakter (8 Açı)</div>
-                        <canvas id="avatarPreviewCanvas" width="150" height="175" style="background: transparent; cursor: grab;"></canvas>
+                        <canvas id="avatarPreviewCanvas" width="450" height="525" style="background: transparent; cursor: grab; width: 150px; height: 175px;"></canvas>
                         <div id="previewPlayerName" style="font-weight: 800; font-size: 13px; color: #facc15; margin-top: 1px;">Kivre</div>
                         <div style="display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px;">
-                            <button id="rotatePreviewLeftBtn" type="button" onclick="rotateAvatarPreview(-1)" title="Sola Döndür" style="background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(56,189,248,0.3); color: #38bdf8; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; transition: all 0.2s;">↶</button>
+                            <button id="rotatePreviewLeftBtn" type="button" class="bz-eb" aria-label="Sola döndür" onclick="rotateAvatarPreview(-1)" title="Sola Döndür" style="background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(56,189,248,0.3); color: #38bdf8; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; transition: all 0.2s;">↶</button>
                             <span id="previewFacingBadge" style="font-size: 9px; font-weight: 800; color: #38bdf8; background: rgba(15,23,42,0.7); padding: 2px 6px; border-radius: 10px; border: 1px solid rgba(56,189,248,0.25); min-width: 65px; text-align: center;">Ön</span>
-                            <button id="rotatePreviewRightBtn" type="button" onclick="rotateAvatarPreview(1)" title="Sağa Döndür" style="background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(56,189,248,0.3); color: #38bdf8; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; transition: all 0.2s;">↷</button>
+                            <button id="rotatePreviewRightBtn" type="button" class="bz-eb" aria-label="Sağa döndür" onclick="rotateAvatarPreview(1)" title="Sağa Döndür" style="background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(56,189,248,0.3); color: #38bdf8; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; transition: all 0.2s;">↷</button>
                         </div>
 
                         <!-- Gardırop Renk Seçim Paleti (Satın Alırken Renk Seçimi) -->
@@ -329,25 +338,11 @@
 
                 <!-- SAĞ KOLON: KATEGORİ SEKMELERİ, CİNSİYET FİLTRESİ, 3x3 IZGARA VE SAYFALAMA -->
                 <div style="flex: 1; min-width: 0; display:flex; flex-direction:column;">
-                    <div class="wardrobe-tabs" style="display: flex; gap: 5px; margin-bottom: 6px; justify-content: flex-start; flex-wrap: wrap;">
-                        <button class="wardrobe-tab-btn active" id="tabHats" onclick="switchWardrobeTab('hats')">🧢 Şapkalar</button>
-                        <button class="wardrobe-tab-btn" id="tabHair" onclick="switchWardrobeTab('hair')">💇 Saçlar</button>
-                        <button class="wardrobe-tab-btn" id="tabFaces" onclick="switchWardrobeTab('faces')">🥸 Yüz / Sakal</button>
-                        <button class="wardrobe-tab-btn" id="tabSkins" onclick="switchWardrobeTab('skins')">🎨 Ten Rengi</button>
-                        <button class="wardrobe-tab-btn" id="tabCostumes" onclick="switchWardrobeTab('costumes')" style="background: linear-gradient(135deg, #10b981, #059669); color: white; border-color: #34d399; font-weight:800; box-shadow: 0 0 8px rgba(16,185,129,0.35);">🦁 Kostümler</button>
-                        <button class="wardrobe-tab-btn" id="tabOutfits" onclick="switchWardrobeTab('outfits')">👗 Kıyafet / Takım</button>
-                        <button class="wardrobe-tab-btn" id="tabTshirts" onclick="switchWardrobeTab('tshirts')">👕 Tişört / Üst</button>
-                        <button class="wardrobe-tab-btn" id="tabPants" onclick="switchWardrobeTab('pants')">👖 Pantolon / Alt</button>
-                        <button class="wardrobe-tab-btn" id="tabShoes" onclick="switchWardrobeTab('shoes')">👟 Ayakkabılar</button>
-                        <button class="wardrobe-tab-btn" id="tabWatches" onclick="switchWardrobeTab('watches')">⌚ Kol Saatleri</button>
-                        <button class="wardrobe-tab-btn" id="tabProps" onclick="switchWardrobeTab('props')">🖐️ El Eşyaları</button>
-                        <button class="wardrobe-tab-btn" id="tabMysteryBoxes" onclick="switchWardrobeTab('boxes')" style="background: linear-gradient(135deg, #8b5cf6, #ec4899); color: white; border-color: #f472b6; font-weight:800; box-shadow: 0 0 8px rgba(236,72,153,0.35);">🎁 Şanslı Kutu</button>
-                    </div>
 
                     <div class="wardrobe-gender-bar" id="wardrobeGenderBar" style="display: flex; gap: 6px; margin-bottom: 6px; align-items: center;">
-                        <button class="wardrobe-gender-btn" id="genderFilterFemale" onclick="setWardrobeGenderFilter('female')">👗 Kadın Koleksiyonu</button>
+                        <button class="wardrobe-gender-btn" id="genderFilterFemale" onclick="setWardrobeGenderFilter('female')">👗 Kadın<span class="bz-w1"> Koleksiyonu</span></button>
                         <button class="wardrobe-gender-btn" id="genderFilterAll" onclick="setWardrobeGenderFilter('all')">✨ Tümü</button>
-                        <button class="wardrobe-gender-btn" id="genderFilterMale" onclick="setWardrobeGenderFilter('male')">👔 Erkek Koleksiyonu</button>
+                        <button class="wardrobe-gender-btn" id="genderFilterMale" onclick="setWardrobeGenderFilter('male')">👔 Erkek<span class="bz-w1"> Koleksiyonu</span></button>
                     </div>
 
                     <!-- 3x3 Izgara Alanı (9 Slot) -->
@@ -355,9 +350,9 @@
 
                     <!-- Sayfalama (Pagination) Barı -->
                     <div id="wardrobePaginationBar" style="display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 6px;">
-                        <button id="wardrobePrevPageBtn" onclick="changeWardrobePage(-1)" style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #d97706); border: 1.5px solid #ffffff; color: white; font-weight: 900; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.1s;">◀</button>
+                        <button id="wardrobePrevPageBtn" type="button" class="bz-eb" aria-label="Önceki sayfa" onclick="changeWardrobePage(-1)" style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #d97706); border: 1.5px solid #ffffff; color: white; font-weight: 900; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.1s;">◀</button>
                         <span id="wardrobePageBadge" style="font-size: 11px; font-weight: 800; color: #f8fafc; background: rgba(15,23,42,0.85); border: 1px solid rgba(255,255,255,0.2); padding: 3px 12px; border-radius: 12px; min-width: 55px; text-align: center; box-shadow: inset 0 1px 3px rgba(0,0,0,0.4);">1 / 1</span>
-                        <button id="wardrobeNextPageBtn" onclick="changeWardrobePage(1)" style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #d97706); border: 1.5px solid #ffffff; color: white; font-weight: 900; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.1s;">▶</button>
+                        <button id="wardrobeNextPageBtn" type="button" class="bz-eb" aria-label="Sonraki sayfa" onclick="changeWardrobePage(1)" style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #d97706); border: 1.5px solid #ffffff; color: white; font-weight: 900; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.1s;">▶</button>
                     </div>
                 </div>
             </div>
@@ -704,27 +699,16 @@
     </div>
 
     <!-- GÜNLÜK GÖREVLER (DAILY QUESTS) MODALI -->
-    <div id="dailyQuestsModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 25000; justify-content: center; align-items: center; color: white; backdrop-filter: blur(6px);">
-        <div style="background: #1e293b; padding: 28px 24px; border-radius: 20px; width: 92%; max-width: 620px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.85); border: 2px solid #10b981;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <span style="font-size: 32px;">📋</span>
-                    <div style="text-align: left;">
-                        <h2 style="color: #34d399; margin: 0; font-size: 20px; font-weight: 900;">Kıraathane Günlük Görevleri</h2>
-                        <div style="font-size: 12px; color: #94a3b8;">Her gün yenilenir, görevleri tamamla ve nakit TL ödüllerini topla!</div>
-                    </div>
-                </div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <button id="mmReopenGuideBtn" type="button" onclick="window.OnboardingHud && window.OnboardingHud.reopenGuide()" style="display: none; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.45); color: #bae6fd; font-size: 11px; font-weight: 800; cursor: pointer;" title="Hızlı Başlangıç Rehberini Tekrar Göster">🧭 Başlangıç Rehberi</button>
-                    <button onclick="closeDailyQuestsModal()" style="background: rgba(255,255,255,0.1); border: none; color: #94a3b8; font-size: 18px; width: 34px; height: 34px; border-radius: 50%; cursor: pointer;">✕</button>
-                </div>
+    <div id="dailyQuestsModal" class="bz-win bz-quests" style="display: none;" role="dialog" aria-label="Görevler">
+        <div class="bz-gok">
+            <div class="bz-gob">
+                <i>📋</i>
+                <div><h2>Günlük Görevler</h2><p id="dailyQuestsSummary">Her gece yenilenir</p></div>
+                <button id="mmReopenGuideBtn" type="button" class="bz-guide" style="display: none;" onclick="window.OnboardingHud && window.OnboardingHud.reopenGuide()">🧭 Rehber</button>
+                <button type="button" class="bz-gox" onclick="closeDailyQuestsModal()" aria-label="Kapat">✕</button>
             </div>
-
-            <div id="dailyQuestsContainer" style="display: flex; flex-direction: column; gap: 10px; margin: 18px 0; max-height: 400px; overflow-y: auto; padding-right: 4px;">
-                <div style="color: #94a3b8; font-size: 14px; padding: 20px;">Görevler yükleniyor...</div>
-            </div>
-
-            <button onclick="closeDailyQuestsModal()" style="padding: 10px 28px; background: #3b82f6; color: white; border: none; border-radius: 10px; font-weight: bold; cursor: pointer;">Tamam</button>
+            <div id="dailyRewardStrip"></div>
+            <div id="dailyQuestsContainer" class="bz-gol"><p class="bz-gor-empty">Görevler yükleniyor...</p></div>
         </div>
     </div>
 
@@ -800,11 +784,6 @@
     <!-- KUTLAMA PARÇACIK CANVASI -->
     <canvas id="dailyRewardCanvas"></canvas>
 
-    <!-- ÖDÜL ALINMAMIŞSA YÜZEN MİNİ TEKRAR AÇMA ROZETİ -->
-    <div id="drFloatingBadge" onclick="window.DailyRewardClient.openModal()">
-        <span>🎁</span>
-        <span>Günlük Ödül</span>
-    </div>
 
     <!-- SOSYAL BİLDİRİM TOASTLARI KONTEYNERİ -->
     <div id="socialNotificationToastContainer" style="position: fixed; top: 75px; right: 20px; z-index: 99999; display: flex; flex-direction: column; align-items: flex-end; pointer-events: none;"></div>
@@ -1002,11 +981,11 @@
     </div>
 
     <!-- 1. OYUNCU ETKİLEŞİM MODALI (Karaktere Tıklanınca Açılır - Kompakt & Taşınabilir v2) -->
-    <div id="playerInteractionModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: transparent; z-index: 24000; pointer-events: none; justify-content: center; align-items: center; color: #1e293b;">
-        <div id="playerInteractionModalBox" style="background: #ffffff; border-radius: 16px; width: 396px; max-width: min(95vw, 420px); box-shadow: 0 16px 45px rgba(0,0,0,0.35), 0 0 0 2px #6366f1; overflow: visible; display: flex; flex-direction: column; pointer-events: auto; position: fixed; animation: popIn 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.2);">
+    <div id="playerInteractionModal" class="bz-win bz-prof" role="dialog" aria-label="Oyuncu profili" style="display: none; z-index: 24000; color: #1e293b;">
+        <div id="playerInteractionModalBox" style="background: #ffffff; border-radius: 16px; width: 396px; max-width: min(95vw, 420px); box-shadow: 0 16px 45px rgba(0,0,0,0.35), 0 0 0 2px #6366f1; overflow: visible; display: flex; flex-direction: column; pointer-events: auto; position: relative;">
             
             <!-- Metalik Sürüklenebilir Başlık Bandı -->
-            <div id="playerInteractionHeader" style="background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%); padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; border-radius: 14px 14px 0 0; border-bottom: 2px solid rgba(0,0,0,0.12); position: relative; cursor: grab; user-select: none;">
+            <div id="playerInteractionHeader" style="background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%); padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; border-radius: 14px 14px 0 0; border-bottom: 2px solid rgba(0,0,0,0.12); position: relative;">
                 <!-- Sol Başlık Rozeti -->
                 <div style="display: flex; align-items: center; gap: 6px;">
                     <div id="playerInteractionModalTitle" style="font-size: 14px; font-weight: 900; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.4); letter-spacing: 0.3px;">
@@ -1015,7 +994,7 @@
                 </div>
                 
                 <!-- Sağ Kırmızı Kapatma Çarpısı -->
-                <button onclick="closePlayerInteractionModal()" style="width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, #ef4444, #dc2626); border: 1.5px solid #ffffff; color: white; font-weight: 900; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.35); padding: 0; line-height: 1;">✕</button>
+                <button type="button" class="bz-eb" onclick="closePlayerInteractionModal()" aria-label="Kapat" style="width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, #ef4444, #dc2626); border: 1.5px solid #ffffff; color: white; font-weight: 900; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.35); padding: 0; line-height: 1;">✕</button>
             </div>
 
             <!-- Sağ Yan Sekmeler (5 Aksiyon: Çay, Para, Hediye, Fısılda, Arkadaş) -->
@@ -1052,14 +1031,14 @@
                     <!-- Sol Sütun: Karakter Sahnesi & 360° Döndürme -->
                     <div style="width: 90px; display: flex; flex-direction: column; align-items: center; flex-shrink: 0;">
                         <div style="width: 88px; height: 118px; background: radial-gradient(circle at 50% 85%, rgba(99, 102, 241, 0.12) 0%, rgba(241, 245, 249, 0.5) 65%, #ffffff 100%); border-radius: 12px; border: 1.5px solid #e2e8f0; display: flex; align-items: center; justify-content: center; position: relative; box-shadow: inset 0 2px 5px rgba(0,0,0,0.03);">
-                            <canvas id="interactionAvatarCanvas" width="88" height="118" style="display: block; background: transparent;"></canvas>
+                            <canvas id="interactionAvatarCanvas" width="352" height="472" style="display: block; background: transparent; width: 88px; height: 118px;"></canvas>
                         </div>
 
                         <!-- 360° Döndürme Okları -->
                         <div style="display: flex; gap: 6px; align-items: center; margin-top: 5px;">
-                            <button onclick="rotateInteractionAvatar(-1)" style="width: 22px; height: 22px; border-radius: 50%; background: #6366f1; border: 1px solid #4f46e5; color: white; font-weight: 900; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(99, 102, 241, 0.35); padding: 0;">◀</button>
+                            <button type="button" class="bz-eb" onclick="rotateInteractionAvatar(-1)" aria-label="Sola döndür" style="width: 22px; height: 22px; border-radius: 50%; background: #6366f1; border: 1px solid #4f46e5; color: white; font-weight: 900; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(99, 102, 241, 0.35); padding: 0;">◀</button>
                             <span id="interactionFacingBadge" style="font-size: 9.5px; font-weight: 800; color: #4f46e5; background: #eef2ff; padding: 1px 5px; border-radius: 5px; border: 1px solid #e0e7ff; min-width: 34px; text-align: center;">Ön</span>
-                            <button onclick="rotateInteractionAvatar(1)" style="width: 22px; height: 22px; border-radius: 50%; background: #6366f1; border: 1px solid #4f46e5; color: white; font-weight: 900; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(99, 102, 241, 0.35); padding: 0;">▶</button>
+                            <button type="button" class="bz-eb" onclick="rotateInteractionAvatar(1)" aria-label="Sağa döndür" style="width: 22px; height: 22px; border-radius: 50%; background: #6366f1; border: 1px solid #4f46e5; color: white; font-weight: 900; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(99, 102, 241, 0.35); padding: 0;">▶</button>
                         </div>
                     </div>
 
@@ -1259,11 +1238,11 @@
         <div style="background: #0f172a; padding: 24px; border-radius: 20px; width: 94%; max-width: 650px; max-height: 88vh; overflow-y: auto; text-align: left; box-shadow: 0 20px 50px rgba(0,0,0,0.9); border: 2px solid #0ea5e9; backdrop-filter: blur(16px); position: relative;">
             
             <!-- MODAL BAŞLIĞI VE KAPAT BUTONU -->
-            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:12px; margin-bottom:14px;">
-                <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:12px; margin-bottom:14px; gap:8px;">
+                <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
                     <div style="font-size: 26px;">🟢</div>
                     <div>
-                        <h2 style="color: #38bdf8; margin: 0; font-size: 20px; font-weight: 800; display:flex; align-items:center; gap:8px;">
+                        <h2 style="color: #38bdf8; margin: 0; font-size: 20px; font-weight: 800; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px;">
                             <span>Çevrimiçi Oyuncular</span>
                             <span id="onlinePlayersModalCountBadge" style="background: rgba(14, 165, 233, 0.25); border: 1px solid #38bdf8; color: #7dd3fc; font-size: 13px; font-weight: 800; padding: 2px 9px; border-radius: 12px;">1 Kişi Aktif</span>
                         </h2>
@@ -1361,11 +1340,11 @@
     </div>
 
     <!-- 4.1 SANALİKA STİLİ GELİŞMİŞ EŞYA ÇANTAM MODALI (5x3 KOMPAKT, TAŞINABİLİR VE MERKEZİ) -->
-    <div id="itemInventoryModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: transparent; z-index: 23000; pointer-events: none; justify-content: center; align-items: center; padding: 0; color: #1e293b; box-sizing: border-box;">
-        <div id="itemInventoryModalCard" style="pointer-events: auto; background: #ffffff; border-radius: 14px; width: 330px; max-width: calc(100vw - 30px); box-shadow: 0 16px 40px rgba(0,0,0,0.65), 0 0 0 2px #d97706; overflow: hidden; display: flex; flex-direction: column; animation: popIn 0.18s cubic-bezier(0.16, 1, 0.3, 1); position: fixed;">
+    <div id="itemInventoryModal" class="bz-win bz-bag" role="dialog" aria-label="Eşya Çantam" style="display: none; color: #1e293b;">
+        <div id="itemInventoryModalCard" style="pointer-events: auto; background: #ffffff; border-radius: 14px; width: 330px; max-width: calc(100vw - 30px); box-shadow: 0 16px 40px rgba(0,0,0,0.65), 0 0 0 2px #d97706; overflow: hidden; display: flex; flex-direction: column; position: relative;">
             
             <!-- Altın/Sarı Başlık Bandı (Taşınabilir / Sürüklenebilir Tutamaç) -->
-            <div id="itemInventoryHeader" style="background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 50%, #d97706 100%); padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #b45309; position: relative; cursor: grab; user-select: none;">
+            <div id="itemInventoryHeader" style="background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 50%, #d97706 100%); padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #b45309; position: relative;">
                 <div style="width: 12px; height: 12px; border-radius: 50%; background: linear-gradient(135deg, #f8fafc 0%, #94a3b8 100%); border: 1.5px solid #475569; box-shadow: inset 1px 1px 2px #fff, inset -1px -1px 2px #334155, 0 1px 3px rgba(0,0,0,0.4);"></div>
                 
                 <!-- Başlık ve Kapasite -->
@@ -1379,7 +1358,7 @@
                 </div>
                 
                 <!-- Sağ Kırmızı Kapatma Çarpısı -->
-                <button onclick="closeItemInventoryModal()" title="Kapat" style="width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #ef4444, #dc2626); border: 2px solid #ffffff; color: white; font-weight: 900; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.35); padding: 0; line-height: 1;">✕</button>
+                <button type="button" class="bz-eb" onclick="closeItemInventoryModal()" title="Kapat" aria-label="Kapat" style="width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #ef4444, #dc2626); border: 2px solid #ffffff; color: white; font-weight: 900; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.35); padding: 0; line-height: 1;">✕</button>
             </div>
 
             <!-- Kategori Filtre Butonları (Tümü, Botanik, Petler, Madenler - Scrollsuz Tam Oturan 4 Sekme) -->
@@ -1391,7 +1370,7 @@
             </div>
 
             <!-- Eşya Çantası Gövdesi (5x3 = 15 Yuvalı Kompakt Izgara) -->
-            <div style="background: #faf8f5; padding: 10px; flex: 1;">
+            <div id="bagBody" style="background: #faf8f5; padding: 10px; flex: 1;">
                 <div id="sanalikaBagGrid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; min-height: 145px;">
                     <!-- 12 Yuva dinamik render edilecek -->
                 </div>
@@ -1415,15 +1394,15 @@
             <div style="background: #e2e8f0; padding: 6px 10px; border-top: 1.5px solid #cbd5e1; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px;">
                 <!-- Arama Kutusu ve Temizleme Butonu -->
                 <div style="position: relative; display: flex; align-items: center;">
-                    <input type="text" id="sanalikaBagSearch" placeholder="🔍 Ara..." oninput="handleBagSearch(this.value)" style="width: 80px; padding: 4px 18px 4px 6px; border-radius: 6px; border: 1.5px solid #cbd5e1; font-size: 10px; outline: none; background: white; color: #1e293b; font-weight: 600;">
-                    <button type="button" onclick="clearBagSearch()" title="Temizle" style="position: absolute; right: 4px; background: none; border: none; font-size: 9px; color: #94a3b8; cursor: pointer; padding: 0;">✕</button>
+                    <input type="text" id="sanalikaBagSearch" aria-label="Çantada ara" autocomplete="off" placeholder="🔍 Ara..." oninput="handleBagSearch(this.value)" style="width: 80px; padding: 4px 18px 4px 6px; border-radius: 6px; border: 1.5px solid #cbd5e1; font-size: 10px; outline: none; background: white; color: #1e293b; font-weight: 600;">
+                    <button type="button" class="bz-eb" onclick="clearBagSearch()" title="Temizle" aria-label="Aramayı temizle" style="position: absolute; right: 4px; background: none; border: none; font-size: 9px; color: #94a3b8; cursor: pointer; padding: 0;">✕</button>
                 </div>
 
                 <!-- Sayfalama -->
                 <div style="display: flex; align-items: center; gap: 3px;">
-                    <button onclick="changeBagPage(-1)" title="Önceki Sayfa" style="width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #d97706); border: 1px solid #b45309; color: white; font-weight: 900; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,0.2);">◀</button>
+                    <button type="button" class="bz-eb" onclick="changeBagPage(-1)" title="Önceki Sayfa" aria-label="Önceki sayfa" style="width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #d97706); border: 1px solid #b45309; color: white; font-weight: 900; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,0.2);">◀</button>
                     <span id="sanalikaBagPageText" style="font-weight: 800; font-size: 10.5px; color: #334155; min-width: 32px; text-align: center;">1 / 1</span>
-                    <button onclick="changeBagPage(1)" title="Sonraki Sayfa" style="width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #d97706); border: 1px solid #b45309; color: white; font-weight: 900; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,0.2);">▶</button>
+                    <button type="button" class="bz-eb" onclick="changeBagPage(1)" title="Sonraki Sayfa" aria-label="Sonraki sayfa" style="width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #d97706); border: 1px solid #b45309; color: white; font-weight: 900; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,0.2);">▶</button>
                 </div>
 
                 <!-- Sarı BIRAK / ELİ BOŞALT Butonu -->
@@ -1435,148 +1414,22 @@
     </div>
 
     <!-- 4.2 SANALİKA STİLİ KIYAFETLERİM (DRESSING ROOM / KOMBİN ODASI) MODALI -->
-    <div id="dressingRoomModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 23500; justify-content: center; align-items: center; color: #1e293b; backdrop-filter: blur(4px);">
-        <div style="background: #ffffff; border-radius: 16px; width: 580px; max-width: 96vw; box-shadow: 0 20px 50px rgba(0,0,0,0.65), 0 0 0 2px #7c3aed; overflow: hidden; display: flex; flex-direction: column;">
-            
-            <!-- Mor Başlık Bandı -->
-            <div style="background: linear-gradient(180deg, #a855f7 0%, #7e22ce 100%); padding: 9px 14px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #6b21a8; position: relative;">
-                <!-- Sol Vida/Perçin -->
-                <div style="width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(135deg, #e2e8f0 0%, #94a3b8 100%); border: 1px solid #475569; box-shadow: inset 1px 1px 1px #fff, inset -1px -1px 1px #334155, 0 1px 2px rgba(0,0,0,0.3);"></div>
-                
-                <!-- Başlık + Tek Tık Mağaza Geçişi -->
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <div style="font-size: 16px; font-weight: 900; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.4); letter-spacing: 0.3px;">
-                        🧥 Dolabım
+    <div id="dressingRoomModal" class="bz-win bz-look" role="dialog" aria-label="Dolabım" style="display: none;">
+        <div id="dressingStage">
+            <div class="bz-dkart">
+                <div id="dressingHeader"><i></i><b>🧥 Dolabım</b><button type="button" class="bz-dx" onclick="closeDressingRoomModal()" aria-label="Kapat">✕</button></div>
+                <div class="bz-dgov">
+                    <div class="bz-dsira">
+                        <div class="bz-dsut"><button type="button" class="bz-dcat" id="dressingSlot_hats" aria-expanded="false" onclick="toggleDressingPanel('hats')"></button><button type="button" class="bz-dcat" id="dressingSlot_faces" aria-expanded="false" onclick="toggleDressingPanel('faces')"></button><button type="button" class="bz-dcat" id="dressingSlot_watches" aria-expanded="false" onclick="toggleDressingPanel('watches')"></button><button type="button" class="bz-dcat" id="dressingSlot_outfits" aria-expanded="false" onclick="toggleDressingPanel('outfits')"></button></div>
+                        <div class="bz-dayna"><i></i><i></i><canvas id="dressingAvatarCanvas" width="360" height="504"></canvas></div>
+                        <div class="bz-dsut"><button type="button" class="bz-dcat" id="dressingSlot_hair" aria-expanded="false" onclick="toggleDressingPanel('hair')"></button><button type="button" class="bz-dcat" id="dressingSlot_tshirts" aria-expanded="false" onclick="toggleDressingPanel('tshirts')"></button><button type="button" class="bz-dcat" id="dressingSlot_pants" aria-expanded="false" onclick="toggleDressingPanel('pants')"></button><button type="button" class="bz-dcat" id="dressingSlot_shoes" aria-expanded="false" onclick="toggleDressingPanel('shoes')"></button></div>
                     </div>
-                    <div class="mm-style-switcher mm-style-switcher-light" role="tablist" aria-label="Dolap ve Mağaza Geçişi">
-                        <button type="button" class="mm-style-tab active" aria-selected="true">Dolabım</button>
-                        <button type="button" class="mm-style-tab" onclick="closeDressingRoomModal(); openWardrobe();">🛍️ Mağaza</button>
-                    </div>
+                    <div class="bz-ddon"><button type="button" onclick="rotateDressingAvatar(-1)" aria-label="Sola döndür">◀</button><span id="dressingAngleBadge">Ön</span><button type="button" onclick="rotateDressingAvatar(1)" aria-label="Sağa döndür">▶</button></div>
+                    <div id="dressingModels"><button type="button" data-model="classic_2" onclick="switchDressingModel('classic_2')">👤 1. Karakter</button><button type="button" data-model="karakter_2" onclick="switchDressingModel('karakter_2')">✨ 2. Karakter</button><button type="button" data-model="k4c" onclick="switchDressingModel('k4c')">🧪 K4C</button></div>
+                    <div class="bz-dalt"><button type="button" id="dressingLooksBtn" aria-expanded="false" onclick="toggleDressingPanel('looks')">⭐ Kombinler</button><button type="button" id="dressingApplyBtn" onclick="saveAndApplyDressingOutfit()">Kabul Et</button></div>
                 </div>
-                
-                <!-- Sağ Kırmızı Kapatma Çarpısı -->
-                <button onclick="closeDressingRoomModal()" style="width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #ef4444, #dc2626); border: 2px solid #ffffff; color: white; font-weight: 900; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.35); padding: 0; line-height: 1;">✕</button>
             </div>
-
-            <!-- Ana İçerik: Sol Panel (Karakter Aynası) + Sağ Panel (3x3 Sahip Olunan Kıyafetler Izgarası) -->
-            <div id="dressingModalBody" style="display: flex; min-height: 340px; background: #ffffff; transition: all 0.2s ease;">
-                
-                <!-- SOL PANEL: Karakter Aynası & Kategori Slotları -->
-                <div id="dressingMirrorPanel" style="width: 255px; flex-shrink: 0; box-sizing: border-box; padding: 12px 10px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; border-right: 1.5px solid #f1f5f9; background: #ffffff; transition: border 0.15s ease;">
-                    
-                    <!-- Karakter ve Çevresindeki Kategori Yuvaları (Image 2 Birebir Düzeni) -->
-                    <div style="width: 100%; display: flex; align-items: center; justify-content: space-between;">
-                        
-                        <!-- Sol Sütun Kategori Yuvaları -->
-                        <div style="display: flex; flex-direction: column; gap: 5px; align-items: center;">
-                            <!-- 1. Şapkalar -->
-                            <div class="dressing-cat-slot" id="dressingSlot_hats" onclick="selectDressingCategory('hats')" title="Şapkalar" style="width: 44px; height: 39px; border-radius: 9px; background: #f8fafc; border: 1.5px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: all 0.15s;">
-                                <span style="font-size: 17px;">🧢</span>
-                                <span id="dressingCount_hats" style="font-size: 8.5px; font-weight: 800; color: #64748b; margin-top: -2px;">x0</span>
-                            </div>
-                            <!-- 2. Yüz & Gözlük -->
-                            <div class="dressing-cat-slot" id="dressingSlot_faces" onclick="selectDressingCategory('faces')" title="Yüz & Gözlük & Sakal" style="width: 44px; height: 39px; border-radius: 9px; background: #f8fafc; border: 1.5px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: all 0.15s;">
-                                <span style="font-size: 17px;">🕶️</span>
-                                <span id="dressingCount_faces" style="font-size: 8.5px; font-weight: 800; color: #64748b; margin-top: -2px;">x0</span>
-                            </div>
-                            <!-- 3. Saatler (Gözlüğün altına eklendi) -->
-                            <div class="dressing-cat-slot" id="dressingSlot_watches" onclick="selectDressingCategory('watches')" title="Kol Saatleri" style="width: 44px; height: 39px; border-radius: 9px; background: #f8fafc; border: 1.5px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: all 0.15s;">
-                                <span style="font-size: 17px;">⌚</span>
-                                <span id="dressingCount_watches" style="font-size: 8.5px; font-weight: 800; color: #64748b; margin-top: -2px;">x0</span>
-                            </div>
-                            <!-- 4. Kostüm & Takım Elbise -->
-                            <div class="dressing-cat-slot" id="dressingSlot_outfits" onclick="selectDressingCategory('outfits')" title="Tam Takım & Elbiseler" style="width: 44px; height: 39px; border-radius: 9px; background: #f8fafc; border: 1.5px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: all 0.15s;">
-                                <span style="font-size: 17px;">👗</span>
-                                <span id="dressingCount_outfits" style="font-size: 8.5px; font-weight: 800; color: #64748b; margin-top: -2px;">x0</span>
-                            </div>
-                        </div>
-
-                        <!-- Merkez: Karakter Canlı Önizleme Tuvali -->
-                        <div style="flex: 1; display: flex; justify-content: center; align-items: center; position: relative;">
-                            <canvas id="dressingAvatarCanvas" width="130" height="175" style="background: transparent;"></canvas>
-                        </div>
-
-                        <!-- Sağ Sütun Kategori Yuvaları -->
-                        <div style="display: flex; flex-direction: column; gap: 5px; align-items: center;">
-                            <!-- 1. Saçlar (Tshirtün üstüne eklendi) -->
-                            <div class="dressing-cat-slot" id="dressingSlot_hair" onclick="selectDressingCategory('hair')" title="Saç Modelleri" style="width: 44px; height: 39px; border-radius: 9px; background: #f8fafc; border: 1.5px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: all 0.15s;">
-                                <span style="font-size: 17px;">💇</span>
-                                <span id="dressingCount_hair" style="font-size: 8.5px; font-weight: 800; color: #64748b; margin-top: -2px;">x0</span>
-                            </div>
-                            <!-- 2. Tişört & Üst -->
-                            <div class="dressing-cat-slot" id="dressingSlot_tshirts" onclick="selectDressingCategory('tshirts')" title="Tişört & Üst Kıyafetler" style="width: 44px; height: 39px; border-radius: 9px; background: #f8fafc; border: 1.5px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: all 0.15s;">
-                                <span style="font-size: 17px;">👕</span>
-                                <span id="dressingCount_tshirts" style="font-size: 8.5px; font-weight: 800; color: #64748b; margin-top: -2px;">x0</span>
-                            </div>
-                            <!-- 3. Pantolon & Alt -->
-                            <div class="dressing-cat-slot" id="dressingSlot_pants" onclick="selectDressingCategory('pants')" title="Pantolon & Alt Kıyafetler" style="width: 44px; height: 39px; border-radius: 9px; background: #f8fafc; border: 1.5px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: all 0.15s;">
-                                <span style="font-size: 17px;">👖</span>
-                                <span id="dressingCount_pants" style="font-size: 8.5px; font-weight: 800; color: #64748b; margin-top: -2px;">x0</span>
-                            </div>
-                            <!-- 4. Ayakkabı -->
-                            <div class="dressing-cat-slot" id="dressingSlot_shoes" onclick="selectDressingCategory('shoes')" title="Ayakkabılar" style="width: 44px; height: 39px; border-radius: 9px; background: #f8fafc; border: 1.5px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: all 0.15s;">
-                                <span style="font-size: 17px;">👞</span>
-                                <span id="dressingCount_shoes" style="font-size: 8.5px; font-weight: 800; color: #64748b; margin-top: -2px;">x0</span>
-                            </div>
-                        </div>
-
-                    </div>
-
-                    <!-- Karakter Döndürme Okları (Mor Oklar) -->
-                    <div style="display: flex; gap: 14px; align-items: center; margin-top: 6px;">
-                        <button onclick="rotateDressingAvatar(-1)" style="width: 28px; height: 28px; border-radius: 50%; background: #9333ea; border: 1.5px solid #7e22ce; color: white; font-weight: 900; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(147, 51, 234, 0.4);">◀</button>
-                        <span id="dressingAngleBadge" style="font-size: 10px; font-weight: 800; color: #7e22ce; background: #faf5ff; padding: 2px 8px; border-radius: 8px; border: 1px solid #e9d5ff;">Ön</span>
-                        <button onclick="rotateDressingAvatar(1)" style="width: 28px; height: 28px; border-radius: 50%; background: #9333ea; border: 1.5px solid #7e22ce; color: white; font-weight: 900; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(147, 51, 234, 0.4);">▶</button>
-                    </div>
-
-                    <!-- Model Seçici Segment (1. Karakter Klasik / 2. Karakter Eklemli) -->
-                    <div style="display: flex; gap: 4px; background: #f1f5f9; padding: 2px 4px; border-radius: 10px; border: 1px solid #e2e8f0; margin-top: 6px;">
-                        <button id="dressingBtnModel1" type="button" onclick="switchDressingModel('classic_2')" style="padding: 3px 9px; border-radius: 7px; font-size: 10.5px; font-weight: 800; cursor: pointer; transition: all 0.15s; border: none; background: linear-gradient(135deg, #38bdf8, #0284c7); color: #ffffff; box-shadow: 0 2px 6px rgba(2, 132, 199, 0.4);">
-                            👤 1. Karakter
-                        </button>
-                        <button id="dressingBtnModel2" type="button" onclick="switchDressingModel('karakter_2')" style="padding: 3px 9px; border-radius: 7px; font-size: 10.5px; font-weight: 800; cursor: pointer; transition: all 0.15s; border: none; background: transparent; color: #64748b;">
-                            ✨ 2. Karakter
-                        </button>
-                        
-                    </div>
-
-                    <!-- Mavi "Kabul Et" Butonu -->
-                    <button onclick="saveAndApplyDressingOutfit()" style="width: 140px; margin-top: 8px; padding: 8px 18px; border-radius: 12px; background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%); border: 1.5px solid #0369a1; color: white; font-weight: 900; font-size: 13.5px; cursor: pointer; box-shadow: 0 4px 10px rgba(2, 132, 199, 0.4); text-transform: uppercase;">
-                        Kabul Et
-                    </button>
-                </div>
-
-                <!-- SAĞ PANEL: Sahip Olunan Kıyafetler (3x3 = 9 Yuvalı Izgara) -->
-                <div id="dressingGridPanel" style="flex: 1; min-width: 0; box-sizing: border-box; padding: 14px 14px; background: #fdfcff; display: flex; flex-direction: column; justify-content: space-between;">
-                    
-                    <!-- Aktif Kategori Başlığı -->
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                        <span id="dressingCategoryTitle" style="font-weight: 800; font-size: 13px; color: #6b21a8;">🧢 Şapkalarım</span>
-                        <span id="dressingCategoryOwnedBadge" style="font-size: 10px; font-weight: 800; color: #a855f7; background: #f3e8ff; padding: 2px 6px; border-radius: 8px;">0 Eşya</span>
-                    </div>
-
-                    <!-- 3x3 Izgara (9 Yuva) -->
-                    <div id="dressingItemsGrid" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-content: start;">
-                        <!-- 9 Yuva dinamik render edilecek -->
-                    </div>
-
-
-
-                    <!-- Alt Çubuk: Sayfalama & Bilgi -->
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 6px; border-top: 1px solid #f1f5f9;">
-                        <div style="font-size: 11px; color: #94a3b8;">
-                            <span>💡 Tıklayarak dene/çıkar</span>
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 4px;">
-                            <button onclick="changeDressingPage(-1)" style="width: 22px; height: 22px; border-radius: 50%; background: #9333ea; border: 1px solid #7e22ce; color: white; font-weight: 800; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center;">◀</button>
-                            <span id="dressingPageText" style="font-weight: 800; font-size: 11px; color: #6b21a8; min-width: 30px; text-align: center;">1 / 1</span>
-                            <button onclick="changeDressingPage(1)" style="width: 22px; height: 22px; border-radius: 50%; background: #9333ea; border: 1px solid #7e22ce; color: white; font-weight: 800; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center;">▶</button>
-                            <span style="font-size: 16px; margin-left: 4px;" title="Filtre">⏳</span>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
+            <section id="dressingPanel" class="bz-dpan" style="display: none;"></section>
         </div>
     </div>
 
@@ -1753,15 +1606,15 @@
     </div>
 
     <!-- 8.1 SES & MÜZİK VE OYUN AYARLARI MODALI (SEKMELİ / SAYFALI TASARIM) -->
-    <div id="settingsModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 26000; justify-content: center; align-items: center; color: white;">
-        <div style="background: #1e293b; padding: 22px 24px; border-radius: 20px; width: 92%; max-width: 460px; text-align: left; box-shadow: 0 20px 50px rgba(0,0,0,0.85); border: 2px solid #64748b; position: relative;">
+    <div id="settingsModal" class="bz-win bz-gear" role="dialog" aria-label="Oyun Ayarları" style="display: none; pointer-events: auto; background: rgba(0,0,0,0.35); color: white;">
+        <div id="settingsCard" style="background: #1e293b; padding: 22px 24px; border-radius: 20px; width: 92%; max-width: 460px; text-align: left; box-shadow: 0 20px 50px rgba(0,0,0,0.85); border: 2px solid #64748b; position: relative;">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 12px; margin-bottom: 14px;">
                 <h2 style="color: #f8fafc; margin: 0; font-size: 19px; display: flex; align-items: center; gap: 8px;">⚙️ Oyun Ayarları</h2>
-                <button onclick="closeSettingsModal()" style="background: none; border: none; color: #94a3b8; font-size: 20px; cursor: pointer; font-weight: bold; padding: 2px 6px; border-radius: 6px;">✕</button>
+                <button type="button" class="bz-eb bz-gx" onclick="closeSettingsModal()" aria-label="Kapat" style="background: none; border: none; color: #94a3b8; font-size: 20px; cursor: pointer; font-weight: bold; padding: 2px 6px; border-radius: 6px;">✕</button>
             </div>
 
             <!-- SAYFA / SEKME BUTONLARI (Paket A: Ekran & Tema ayarları da burada toplandı) -->
-            <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; background: rgba(15, 23, 42, 0.7); padding: 5px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 16px;">
+            <div class="bz-gtabs" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; background: rgba(15, 23, 42, 0.7); padding: 5px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 16px;">
                 <button type="button" id="tabBtn_audio" class="settings-tab-btn active" onclick="switchSettingsTab('audio')">
                     <span style="font-size: 14px;">🔊</span>
                     <span style="font-size: 11px; font-weight: 800;">Ses</span>
@@ -1785,7 +1638,7 @@
             </div>
 
             <!-- SEKME 1: SES AYARLARI -->
-            <div id="settingsPane_audio" style="display: flex; flex-direction: column; gap: 15px; min-height: 200px;">
+            <div id="settingsPane_audio" class="bz-gpane" style="display: flex; flex-direction: column; gap: 15px; min-height: 200px;">
                 <div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                         <label style="font-size: 13px; font-weight: 700; color: #e2e8f0;">🔊 Oyun Efekt Sesleri (SFX)</label>
@@ -1812,7 +1665,7 @@
             </div>
 
             <!-- SEKME 1.5: EKRAN & GÖRÜNÜM AYARLARI (Üst Bardan Buraya Taşındı) -->
-            <div id="settingsPane_display" style="display: none; flex-direction: column; gap: 12px; min-height: 200px;">
+            <div id="settingsPane_display" class="bz-gpane" style="display: none; flex-direction: column; gap: 12px; min-height: 200px;">
                 <label style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; cursor: pointer;">
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <span id="settingNightModeIcon" style="font-size: 18px;">☀️</span>
@@ -1865,7 +1718,7 @@
             </div>
 
             <!-- SEKME 2: HAREKET VE YÜRÜME KONTROLLERİ -->
-            <div id="settingsPane_controls" style="display: none; flex-direction: column; gap: 12px; min-height: 200px;">
+            <div id="settingsPane_controls" class="bz-gpane" style="display: none; flex-direction: column; gap: 12px; min-height: 200px;">
                 <div style="font-size: 11.5px; color: #94a3b8; line-height: 1.4;">
                     İstediğin kontrol tipini açıp kapatabilir, dilediğin birini veya ikisini aynı anda kullanabilirsin:
                 </div>
@@ -1877,7 +1730,7 @@
                             <span style="font-size: 18px;">⌨️</span>
                             <div>
                                 <div style="font-size: 12px; font-weight: 700; color: #f8fafc;">WASD ve Yön Tuşları</div>
-                                <div style="font-size: 10px; color: #64748b;">Klavye tuşlarıyla karakteri doğrudan yönet</div>
+                                <div style="font-size: 10px; color: #94a3b8;">Klavye tuşlarıyla karakteri doğrudan yönet</div>
                             </div>
                         </div>
                         <input type="checkbox" id="settingWasdMovement" checked onchange="setWasdMovementEnabled(this.checked)" style="width: 18px; height: 18px; accent-color: #38bdf8; cursor: pointer;">
@@ -1889,7 +1742,7 @@
                             <span style="font-size: 18px;">🖱️</span>
                             <div>
                                 <div style="font-size: 12px; font-weight: 700; color: #f8fafc;">Tıklayarak / Dokunarak Yürüme</div>
-                                <div style="font-size: 10px; color: #64748b;">Zemine tıkladığın veya dokunduğun yere yürü</div>
+                                <div style="font-size: 10px; color: #94a3b8;">Zemine tıkladığın veya dokunduğun yere yürü</div>
                             </div>
                         </div>
                         <input type="checkbox" id="settingClickMovement" checked onchange="setClickMovementEnabled(this.checked)" style="width: 18px; height: 18px; accent-color: #10b981; cursor: pointer;">
@@ -1898,7 +1751,7 @@
             </div>
 
             <!-- SEKME 3: SANAL KUMANDA (JOYSTICK) AYARLARI -->
-            <div id="settingsPane_joystick" style="display: none; flex-direction: column; gap: 10px; min-height: 200px;">
+            <div id="settingsPane_joystick" class="bz-gpane" style="display: none; flex-direction: column; gap: 10px; min-height: 200px;">
                 <div style="font-size: 11px; color: #94a3b8; line-height: 1.35;">
                     Kumandanın ekrandaki yerini seçebilir veya serbestçe sürükleyip istediğin yere bırakabilirsin:
                 </div>
@@ -1918,7 +1771,7 @@
             </div>
 
             <!-- SEKME 4: HESAP VE GÜVENLİK AYARLARI -->
-            <div id="settingsPane_account" style="display: none; flex-direction: column; gap: 14px; min-height: 200px; justify-content: center;">
+            <div id="settingsPane_account" class="bz-gpane" style="display: none; flex-direction: column; gap: 14px; min-height: 200px; justify-content: center;">
                 <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 14px; text-align: center;">
                     <div style="font-size: 26px; margin-bottom: 6px;">🔐</div>
                     <div style="font-size: 13px; font-weight: 800; color: #f8fafc; margin-bottom: 4px;">Hesap Güvenliği</div>
@@ -1931,8 +1784,8 @@
                 </div>
             </div>
 
-            <div style="margin-top: 18px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px; display: flex; justify-content: space-between; align-items: center;">
-                <span style="font-size: 10.5px; color: #64748b;">Değişiklikler anında uygulanır</span>
+            <div class="bz-gfoot" style="margin-top: 18px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px; display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 10.5px; color: #94a3b8;">Değişiklikler anında uygulanır</span>
                 <button onclick="closeSettingsModal()" style="padding: 7px 20px; background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 12px; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);">Kapat</button>
             </div>
         </div>
@@ -3487,316 +3340,136 @@
         </div>
     </div>
 
-    <!-- 5. BİRLEŞİK OYUN KONSOL ÇERÇEVESİ (Üst Bar + 64px Sol Şerit + Canvas + Alt Dock) -->
-    <div id="mmGameShell" class="mm-game-shell">
-
-        <!-- A. SABİT ÜST BAR (Süre rozetleri eklense bile asla kaymaz / uzamaz) -->
-        <header class="top-nav hud-v2 mm-topbar">
-            <!-- SOL BÖLGE: MEVCUT ODA & EKONOMİ -->
-            <div class="hud-group hud-group-left">
-                <div class="places-dropdown-wrapper hud-dropdown-wrapper">
-                    <button id="placesDropdownBtn" type="button" class="nav-btn mm-room-pill" onclick="togglePlacesMenu(event)" title="Canlı Dünya Radarı & Hızlı Seyahat">
-                        <svg class="mm-svg-icon mm-pin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
-                            <circle cx="12" cy="10" r="3"/>
-                        </svg>
-                        <span id="mmCurrentRoomName">Meydan</span>
-                        <span class="mm-room-sep" aria-hidden="true">·</span>
-                        <span id="mmCurrentRoomCount" class="mm-room-count">1</span>
-                        <span id="mmRadarHotDot" class="mm-radar-hot-dot" style="display: none;" title="Açık oyun masası var!"></span>
-                        <span id="placesArrow" class="hud-arrow">▼</span>
-                    </button>
-                    <div id="placesDropdownMenu" class="hud-dropdown-menu mm-radar-menu">
-                        <div id="mmRadarRoot" class="mm-radar-root"></div>
-                    </div>
-                </div>
-
-                <div class="money-badge" id="moneyBadgeContainer" title="TL Bakiyen">💰 <span id="userMoneyDisplay">1000</span> TL</div>
-                <div class="diamond-badge luxury-diamond-badge" id="diamondBadgeContainer" title="Elmas Bakiyen">
-                    <div class="diamond-gem-icon-wrapper">
-                        <span class="diamond-gem-icon">💎</span>
-                        <span class="diamond-sparkle-fx"></span>
-                    </div>
-                    <div class="diamond-val-wrapper">
-                        <span id="myDiamonds" class="diamond-val-text">0</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- SAĞ BÖLGE: SAKİN MONOKROM ARAÇLAR (Paket A: Zoom, Gece/Gündüz ve Kumanda ⚙️ Ayarlar içine taşındı) -->
-            <div class="hud-group hud-group-right">
-                <button id="mmGuestClaimBtn" type="button" class="nav-btn mm-guest-claim-btn" style="display: none;" onclick="openClaimGuestModal()" title="Misafir hesabını yeni nick & şifre ile kalıcı yap!">
-                    <span>💾</span><span>Hesabı Kaydet</span>
-                </button>
-
-                <button id="globalVoiceNavBtn" type="button" class="nav-btn hud-icon-btn hud-accent-green" onclick="toggleGlobalVoiceChat()" title="Canlı Sesli Sohbet (Klavyeden 'C' tuşuna basarak da konuşabilirsiniz)">
-                    <span id="globalVoiceIcon">🎤</span>
-                    <span id="globalVoiceText">Ses (C)</span>
-                </button>
-
-                <button id="chatToggleBtn" type="button" class="nav-btn btn-chat hud-icon-btn hud-accent-amber" onclick="toggleChatPanel()" title="Sohbet Geçmişini Aç / Kapat">
-                    <span>💬</span>
-                    <span id="topChatUnreadBadge" class="mm-chat-unread-badge" style="display: none;">0</span>
-                </button>
-
-                <span class="hud-divider" aria-hidden="true"></span>
-
-                <button type="button" class="nav-btn hud-icon-btn" onclick="openSettingsModal()" title="Ayarlar (Ses, Ekran/Zoom, Gece Modu, Kontrol, Şifre)">
-                    <svg class="mm-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="3"/>
-                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/>
-                    </svg>
-                </button>
-                <button id="adminPanelNavBtn" type="button" class="nav-btn" onclick="openAdminPanel()" title="Yönetim Paneli">👑 Admin</button>
-            </div>
-        </header>
-
-        <!-- B. OYUN SAHNESİ (Tam Genişlik Canvas + Üzerinde Şeffaf Açılır-Kapanır Sol HUD) -->
-        <div class="mm-canvas-stage">
-            <canvas id="gameCanvas" width="800" height="500" style="background: #2ecc71; display: block;"></canvas>
-
-            <!-- SOHBET PANELİ KAPALIYKEN SOL ALTTA ZARİFÇE SÜZÜLEN CANLI MESAJ AKIŞI (Harita tıklamalarını engellemez) -->
-            <div id="mmMiniChatFeed" class="mm-mini-chat-feed" aria-live="polite"></div>
-
-            <!-- PAKET C: SAĞ ÜSTTE EKRANI KİLİTLEMEYEN HOŞ GELDİN REHBERİ (C1) & TEK SATIRLIK AKTİF GÖREV HAPI (C2) -->
-            <div id="mmOnboardingCard" class="mm-onboarding-card" style="display: none;" aria-label="Hızlı Başlangıç Rehberi"></div>
-            <div id="mmActiveQuestPill" class="mm-active-quest-pill" style="display: none;" aria-label="Aktif Günlük Görev"></div>
-
-            <!-- ŞEFFAF YÜZEN SOL HUD (Arka panel kutusu yok — haritanın solunda süzülür) -->
-            <aside id="mmLeftRail" class="mm-left-rail" aria-label="Oyun Navigasyon Şeridi">
-
-                <!-- SOL ÜST: CANLI PROFİL PORTRESİ (HEP GÖRÜNÜR) + AÇ/KAPA + TRANSPARAN MENÜ -->
-                <div class="mm-rail-top">
-                    <div class="mm-rail-slot mm-profile-slot">
-                        <button id="myProfileNavBtn" type="button" class="mm-avatar-btn" onclick="openMyPlayerProfile()" aria-label="Profilim & Rozetlerim">
-                            <svg class="mm-xp-ring" viewBox="0 0 56 56" aria-hidden="true">
-                                <circle class="mm-xp-ring-bg" cx="28" cy="28" r="24"/>
-                                <circle id="mmXpRingArc" class="mm-xp-ring-fill" cx="28" cy="28" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8"/>
-                            </svg>
-                            <canvas id="mmAvatarPortraitCanvas" width="84" height="84" class="mm-avatar-canvas"></canvas>
-                            <span id="mmRailLevelBadge" class="mm-level-pill">1</span>
-                        </button>
-                        <div class="mm-rail-tooltip mm-profile-tooltip" role="tooltip">
-                            <div class="mm-tip-title">
-                                <span id="mmProfileTooltipName">Oyuncu</span>
-                                <span id="mmProfileTooltipLevel" class="mm-tip-accent">· Lv.1</span>
-                            </div>
-                            <div id="mmProfileTooltipXp" class="mm-tip-sub">XP: 0 / 20 · Profili Aç</div>
-                        </div>
-                    </div>
-
-                    <!-- Sol Menüyü Aç / Kapa Düğmesi -->
-                    <button id="mmRailToggleBtn" type="button" class="mm-rail-toggle-btn" onclick="window.HudShell && window.HudShell.toggleLeftRail()" title="Sol Menüyü Aç / Kapat" aria-expanded="true" aria-controls="mmRailDrawer">
-                        <svg class="mm-toggle-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="m18 15-6-6-6 6"/>
-                        </svg>
-                    </button>
-
-                    <!-- AÇILIR-KAPANIR ŞEFFAF YÜZEN BUTONLAR (Paket A: Tekrarlı Mekanlar & Mağaza kaldırıldı, 3 saf sosyal/ilerleme ikonu) -->
-                    <div id="mmRailDrawer" class="mm-rail-drawer">
-                        <nav class="mm-rail-nav">
-                            <!-- Sosyal (Çevrimiçi + Arkadaşlar + Sıralama) -->
-                            <div class="mm-rail-slot hud-dropdown-wrapper mm-rail-dropdown-wrapper">
-                                <button id="socialDropdownBtn" type="button" class="mm-rail-btn" onclick="toggleSocialMenu(event)" aria-label="Sosyal">
-                                    <svg class="mm-rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-                                        <circle cx="9" cy="7" r="4"/>
-                                        <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
-                                        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                                    </svg>
-                                    <span class="mm-rail-live-dot" aria-hidden="true"></span>
-                                    <span id="onlinePlayersCountBadge" class="mm-rail-count">1</span>
-                                    <span id="friendRequestsBadge">0</span>
-                                    <span id="socialArrow" style="display: none;">▼</span>
-                                </button>
-                                <div class="mm-rail-tooltip" role="tooltip">Sosyal & Çevrimiçi</div>
-                                <div id="socialDropdownMenu" class="hud-dropdown-menu mm-rail-dropdown-menu">
-                                    <div class="hud-menu-header">Topluluk & Sosyal</div>
-                                    <button type="button" id="onlineUsersNavBtn" class="hud-menu-item" onclick="closeSocialMenu(); openOnlinePlayersModal();">
-                                        <span>🟢 Çevrimiçi Oyuncular</span>
-                                        <span class="hud-menu-tag">CANLI</span>
-                                    </button>
-                                    <button type="button" id="friendsNavBtn" class="hud-menu-item" onclick="closeSocialMenu(); openFriendsListModal();">
-                                        <span>👥 Arkadaşlarım</span>
-                                        <span class="hud-menu-tag"><span id="friendsCountBadge">0</span></span>
-                                    </button>
-                                    <button type="button" class="hud-menu-item" onclick="closeSocialMenu(); openLeaderboard();">
-                                        <span>🏆 Liderlik Sıralaması</span>
-                                        <span class="hud-menu-tag">TOP</span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            <!-- Görevler -->
-                            <div class="mm-rail-slot">
-                                <button type="button" class="mm-rail-btn" onclick="openDailyQuestsModal()" aria-label="Günlük Görevler">
-                                    <svg class="mm-rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <rect width="14" height="18" x="5" y="3" rx="2"/>
-                                        <path d="m9 10 2 2 4-4"/>
-                                        <line x1="9" x2="15" y1="16" y2="16"/>
-                                    </svg>
-                                    <span id="mmQuestBadge" class="mm-quest-badge" style="display: none;">0</span>
-                                </button>
-                                <div class="mm-rail-tooltip" role="tooltip">Görevler</div>
-                            </div>
-
-                            <!-- Günlük Ödül Sakin İkonu -->
-                            <div class="mm-rail-slot">
-                                <button id="mmDailyRewardBtn" type="button" class="mm-rail-btn mm-daily-btn" onclick="if (window.DailyRewardClient && typeof window.DailyRewardClient.openModal === 'function') window.DailyRewardClient.openModal();" aria-label="Günlük Ödül">
-                                    <svg class="mm-rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <rect x="3" y="8" width="18" height="4" rx="1"/>
-                                        <path d="M12 8v13"/>
-                                        <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/>
-                                        <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>
-                                    </svg>
-                                    <span id="mmDailyRewardDot" class="mm-daily-dot" style="display: none;"></span>
-                                    <span id="mmDailyStreakBadge" class="mm-daily-streak-badge" style="display: none;">🔥1</span>
-                                </button>
-                                <div id="mmDailyTooltip" class="mm-rail-tooltip" role="tooltip">Günlük Ödül</div>
-                            </div>
-                        </nav>
-                    </div>
-                </div>
-
-                <!-- SOL ALT: BİRLEŞİK AKTİF SÜRELER (Menü kapalıyken bile süzülür) -->
-                <div class="mm-rail-bottom">
-                    <div id="mmBuffDivider" style="display: none;" aria-hidden="true"></div>
-
-                    <div id="mmBuffTray" class="mm-buff-tray">
-                        <!-- At Kiralama Süresi (Tıkla: Attan İn / Ata Bin) -->
-                        <div class="mm-rail-slot mm-buff-slot">
-                            <div id="horseMountActiveBadge" class="mm-buff-pill mm-buff-horse" style="display: none;" onclick="toggleHorseMountAction()" title="Kiralık At (Tıkla: İn / Bin)">
-                                <span class="mm-buff-icon">🐎</span>
-                                <span id="horseMountCountdown" class="mm-buff-time">05:00</span>
-                                <button id="btnHorseMountToggle" type="button" style="display: none;">Attan İn</button>
-                                <span id="mmHorseProgress" class="mm-buff-bar mm-bar-amber" style="width: 100%;"></span>
-                            </div>
-                            <div id="mmHorseTooltip" class="mm-rail-tooltip" role="tooltip">Kiralık At · Tıkla: İn / Bin</div>
-                        </div>
-
-                        <!-- Madenci Kazması Süresi -->
-                        <div class="mm-rail-slot mm-buff-slot">
-                            <div class="pickaxe-badge mm-buff-pill mm-buff-pickaxe" id="pickaxeTimerBadge" style="display: none;" onclick="if (window.miningClient && typeof window.miningClient.openMiningShopModal === 'function') window.miningClient.openMiningShopModal();" title="Aktif Kazma Süresi">
-                                <span class="mm-buff-icon">⛏️</span>
-                                <span id="pickaxeTimerText" class="mm-buff-time"></span>
-                                <span id="mmPickaxeProgress" class="mm-buff-bar mm-bar-gold" style="width: 100%;"></span>
-                            </div>
-                            <div class="mm-rail-tooltip" role="tooltip">Kiralık Kazma · Maden</div>
-                        </div>
-
-                        <!-- Kuğu Tekne Süresi -->
-                        <div class="mm-rail-slot mm-buff-slot">
-                            <div id="mmSwanBuffBadge" class="mm-buff-pill mm-buff-swan" style="display: none;" onclick="handleRentSwanBoat()" title="Kuğu Tekne (Tıkla: İn / Bin)">
-                                <span class="mm-buff-icon">🦢</span>
-                                <span id="mmSwanTimerText" class="mm-buff-time">0:00</span>
-                                <span id="mmSwanProgress" class="mm-buff-bar mm-bar-cyan" style="width: 100%;"></span>
-                            </div>
-                            <div id="mmSwanTooltip" class="mm-rail-tooltip" role="tooltip">Kuğu Tekne · Tıkla: İn / Bin</div>
-                        </div>
-
-                        <!-- Görünmezlik Kostümü Süresi -->
-                        <div class="mm-rail-slot mm-buff-slot">
-                            <div id="mmInvisBuffBadge" class="mm-buff-pill mm-buff-invis" style="display: none;" title="Görünmezlik Kostümü Aktif">
-                                <span class="mm-buff-icon">👻</span>
-                                <span id="mmInvisTimerText" class="mm-buff-time">0:00</span>
-                                <span id="mmInvisProgress" class="mm-buff-bar mm-bar-purple" style="width: 100%;"></span>
-                            </div>
-                            <div class="mm-rail-tooltip" role="tooltip">Görünmezlik Kostümü</div>
-                        </div>
-
-                        <!-- Jammer (Sinyal Kesici) Süresi -->
-                        <div class="mm-rail-slot mm-buff-slot">
-                            <div id="mmJammerBuffBadge" class="mm-buff-pill mm-buff-jammer" style="display: none;" title="Sinyal Kesici Aktif">
-                                <span class="mm-buff-icon">📡</span>
-                                <span id="mmJammerTimerText" class="mm-buff-time">0:00</span>
-                                <span id="mmJammerProgress" class="mm-buff-bar mm-bar-rose" style="width: 100%;"></span>
-                            </div>
-                            <div class="mm-rail-tooltip" role="tooltip">Sinyal Kesici (Jammer)</div>
-                        </div>
-                    </div>
-                </div>
-            </aside>
+    <!-- 5. OYUN EKRANI ("Çarşı"): sahne tüm ekranı kaplar, düğmeler üstünde durur.
+         Yerleşim css/bazaar.css, kamera ve ekran düzeni js/bazaar/ klasöründe. -->
+    <div id="mmGameShell" class="bz-shell">
+        <div class="bz-stage" id="bzStage">
+            <canvas id="gameCanvas" width="800" height="500"></canvas>
         </div>
 
-        <!-- C. ORTALANMIŞ ALT OYUN KONTROL VE HIZLI CHAT ÇUBUĞU (BOTTOM DOCK) -->
-        <div id="gameBottomControlBar" class="mm-bottom-dock">
+        <button id="myProfileNavBtn" type="button" class="bz-me" onclick="openMyPlayerProfile()" aria-label="Profilim" title="Profilim">
+            <canvas id="mmAvatarPortraitCanvas" width="84" height="84"></canvas>
+            <b id="mmRailLevelBadge">1</b>
+        </button>
 
-            <!-- SOL ALAN: YALNIZCA ODAYA ÖZEL KONTROLLER (Sahil Kuğu Kirala, Ev Düzenle, Evden Çık) -->
-            <div id="bottomMountArea" class="mm-dock-left">
-                <button id="btnSwanBoatAction" onclick="handleRentSwanBoat()" style="display: none; padding: 6px 11px; background: linear-gradient(135deg, #f43f5e, #be123c); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 11.5px; cursor: pointer; align-items: center; gap: 5px; box-shadow: 0 4px 12px rgba(244, 63, 94, 0.35); white-space: nowrap; flex-shrink: 0;">🦢 Kuğu Kirala (20 TL)</button>
-                <button id="btnEditHouseFurniture" onclick="toggleHouseEditMode()" style="display: none; padding: 6px 11px; background: linear-gradient(135deg, #8b5cf6, #6d28d9); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 11.5px; cursor: pointer; align-items: center; gap: 5px; box-shadow: 0 4px 12px rgba(139, 92, 246, 0.35); white-space: nowrap; flex-shrink: 0;">🛋️ Evi Düzenle</button>
-                <button id="btnLeaveHouseAction" onclick="changeRoom('sokak')" style="display: none; padding: 6px 11px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 11.5px; cursor: pointer; align-items: center; gap: 5px; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35); white-space: nowrap; flex-shrink: 0;">🚪 Meydana Çık</button>
-            </div>
+        <div class="bz-top" id="bzTop">
+            <span class="bz-chip" id="moneyBadgeContainer" title="TL Bakiyen"><svg viewBox="0 0 24 24" aria-hidden="true" class="coin"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/></svg><span id="bzMoney">1.000 TL</span><span id="userMoneyDisplay" hidden>1000</span></span>
+            <span class="bz-chip bz-gem" id="diamondBadgeContainer" title="Elmas Bakiyen"><svg viewBox="0 0 24 24" aria-hidden="true" class="gem"><path d="M7 4h10l5 6-10 11L2 10z"/><path d="M2 10h20M7 4l2.500 6L12 21l2.500-11L17 4" fill="none"/></svg><span id="bzGem">0</span><span id="myDiamonds" hidden>0</span></span>
+            <button type="button" class="bz-chip bz-sq" id="mmSettingsBtn" onclick="openSettingsModal()" aria-label="Ayarlar" title="Ayarlar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l1.500 3 3.300-.7.4 3.300 3 1.400L18.500 12l1.700 3-3 1.400-.4 3.300-3.300-.7L12 22l-1.500-3-3.300.7-.4-3.300-3-1.400L5.500 12 3.800 9l3-1.400.4-3.300 3.300.7z" fill="#c9d3da"/><circle cx="12" cy="12" r="3.300" fill="#fff"/></svg></button>
+        </div>
 
-            <!-- ORTA ALAN: TEK BİRLEŞİK HIZLI SOHBET ÇUBUĞU (Kanal Seçici + Hızlı Emoji + Yazma) -->
-            <div id="bottomChatArea" class="mm-dock-chat">
-                <div class="mm-dock-chat-inner">
-                    <button type="button" id="bottomChannelToggleBtn" class="mm-dock-channel-btn" onclick="toggleActiveSendChannel()" title="Kanal Değiştir: Oda / Genel Evren">
-                        <span id="bottomChannelIcon">🏠</span>
-                        <span id="bottomChannelLabel">Oda</span>
-                    </button>
-                    <input type="text" id="bottomChatInput" maxlength="50" onkeydown="handleBottomChatKeydown(event)" placeholder="🏠 Oda sohbetine yaz ve Enter'a bas..." autocomplete="off">
-                    <div class="mm-dock-emoji-wrap">
-                        <button type="button" id="bottomEmojiBtn" class="mm-dock-emoji-btn" onclick="toggleBottomEmojiPopover(event)" title="Hızlı Emoji Tepkisi">😊</button>
-                        <div id="bottomEmojiPopover" class="mm-dock-emoji-popover" style="display: none;">
-                            <button type="button" onclick="sendQuickEmoji('😂'); closeBottomEmojiPopover();" title="Gülme">😂</button>
-                            <button type="button" onclick="sendQuickEmoji('❤️'); closeBottomEmojiPopover();" title="Kalp">❤️</button>
-                            <button type="button" onclick="sendQuickEmoji('👋'); closeBottomEmojiPopover();" title="El Salla">👋</button>
-                            <button type="button" onclick="sendQuickEmoji('🎉'); closeBottomEmojiPopover();" title="Kutlama">🎉</button>
-                            <button type="button" onclick="sendQuickEmoji('😎'); closeBottomEmojiPopover();" title="Havalı">😎</button>
-                            <button type="button" onclick="sendQuickEmoji('☕'); closeBottomEmojiPopover();" title="Çay">☕</button>
-                            <button type="button" onclick="sendQuickEmoji('🔥'); closeBottomEmojiPopover();" title="Ateş">🔥</button>
-                            <button type="button" onclick="sendQuickEmoji('😡'); closeBottomEmojiPopover();" title="Kızgın">😡</button>
-                        </div>
-                    </div>
-                    <button id="bottomChatSendBtn" onclick="sendBottomChat()">Gönder</button>
+        <!-- Para satırının altındaki küçük düğmeler: ses, topluluk, hesap kaydetme, yönetim -->
+        <div class="bz-extra" id="bzExtra">
+            <button id="mmGuestClaimBtn" type="button" class="bz-mini bz-wide" style="display: none;" onclick="openClaimGuestModal()" title="Misafir hesabını yeni nick ve şifre ile kalıcı yap"><span>💾</span><span>Hesabı Kaydet</span></button>
+            <button id="adminPanelNavBtn" type="button" class="bz-mini" style="display: none;" onclick="openAdminPanel()" title="Yönetim Paneli" aria-label="Yönetim Paneli">👑</button>
+            <div class="bz-social">
+                <button id="socialDropdownBtn" type="button" class="bz-mini" onclick="toggleSocialMenu(event)" title="Topluluk" aria-label="Topluluk"><span>👥</span><span id="onlinePlayersCountBadge" class="bz-count">1</span><span id="friendRequestsBadge" class="bz-alert" style="display: none;">0</span></button>
+                <div id="socialDropdownMenu" class="bz-social-menu" style="display: none;">
+                    <button type="button" id="onlineUsersNavBtn" onclick="closeSocialMenu(); openOnlinePlayersModal();">🟢 Çevrimiçi Oyuncular</button>
+                    <button type="button" id="friendsNavBtn" onclick="closeSocialMenu(); openFriendsListModal();">👥 Arkadaşlarım <span id="friendsCountBadge">0</span></button>
+                    <button type="button" onclick="closeSocialMenu(); openLeaderboard();">🏆 Liderlik Sıralaması</button>
                 </div>
             </div>
+            <button id="globalVoiceNavBtn" type="button" class="bz-mini" onclick="toggleGlobalVoiceChat()" title="Canlı Sesli Sohbet (Klavyeden 'C' tuşuna basarak da konuşabilirsiniz)" aria-label="Sesli sohbet"><span id="globalVoiceIcon">🎤</span><span id="globalVoiceText" hidden>Ses (C)</span></button>
+        </div>
 
-            <!-- SAĞ ALAN: EŞYALARIM, KIYAFETLERİM & MAĞAZA VE EYLEMLER -->
-            <div id="bottomEmoteArea" class="mm-dock-right">
-                <button id="btnBottomInventory" type="button" class="bottom-action-icon-btn" onclick="openItemInventoryModal()" title="Eşyalarım (Eşya Çantası)">
-                    <span class="bottom-btn-icon">🎒</span>
-                    <span id="myPropsCountBadge">0</span>
-                </button>
+        <!-- Yalnız yeni oyuncuya gösterilen başlangıç adımı (js/onboardingQuestHud.js) -->
+        <div id="mmOnboardingCard" class="bz-goal" style="display: none;" aria-label="Hızlı Başlangıç Rehberi"></div>
 
-                <button id="btnBottomDressingRoom" type="button" class="bottom-action-icon-btn" onclick="openDressingRoomModal()" title="Dolabım & Mağaza (Kıyafetlerim / Alışveriş)">
-                    <span class="bottom-btn-icon" style="display: flex; align-items: center; justify-content: center;">
-                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display: block;">
-                            <path d="M12 2.5a2.5 2.5 0 0 0-2.5 2.5c0 .7.3 1.3.8 1.8L2.5 16.5A1.8 1.8 0 0 0 4 19h16a1.8 1.8 0 0 0 1.5-2.5L13.7 6.8c.5-.5.8-1.1.8-1.8A2.5 2.5 0 0 0 12 2.5z"/>
-                            <circle cx="12" cy="5" r="0.8" fill="currentColor"/>
-                        </svg>
-                    </span>
-                </button>
-
-                <div id="emoteDropdownMenu" style="display: none; position: absolute; bottom: 48px; right: 0; background: rgba(15, 23, 42, 0.96); border: 1.5px solid rgba(99, 102, 241, 0.5); border-radius: 12px; padding: 6px; box-shadow: 0 12px 30px rgba(0,0,0,0.7), 0 0 20px rgba(99,102,241,0.25); backdrop-filter: blur(10px); flex-direction: column; gap: 4px; z-index: 20000; animation: popIn 0.15s ease-out; min-width: 140px;">
-                    <button type="button" onclick="triggerEmoteAction('wave')" style="padding: 8px 12px; background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(59, 130, 246, 0.4); color: white; border-radius: 8px; font-weight: 700; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; gap: 8px; text-align: left; transition: all 0.15s;">
-                        <span>👋</span> <span>El Salla</span>
-                    </button>
-                    <button type="button" onclick="triggerEmoteAction('dance')" style="padding: 8px 12px; background: rgba(236, 72, 153, 0.2); border: 1px solid rgba(236, 72, 153, 0.4); color: white; border-radius: 8px; font-weight: 700; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; gap: 8px; text-align: left; transition: all 0.15s;">
-                        <span>💃</span> <span>Dans Et</span>
-                    </button>
-                    <button type="button" onclick="triggerEmoteAction('clap')" style="padding: 8px 12px; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.4); color: white; border-radius: 8px; font-weight: 700; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; gap: 8px; text-align: left; transition: all 0.15s;">
-                        <span>👏</span> <span>Alkışla</span>
-                    </button>
-                    <button type="button" onclick="triggerEmoteAction('sit_floor')" style="padding: 8px 12px; background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.4); color: white; border-radius: 8px; font-weight: 700; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; gap: 8px; text-align: left; transition: all 0.15s;" title="Yere bağdaş kurarak otur (Ayağa kalkmak için tekrar tıkla veya hareket et)">
-                        <span>🧘</span> <span>Yere Otur (Bağdaş)</span>
-                    </button>
-                    <button id="zombieAttackAction" type="button" onclick="triggerEmoteAction('zombie_attack')" style="display: none; padding: 8px 12px; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: white; border-radius: 8px; font-weight: 700; font-size: 12.5px; cursor: pointer; align-items: center; gap: 8px; text-align: left; transition: all 0.15s;">
-                        <span>👊</span> <span>Saldır (F)</span>
-                    </button>
-                    <div style="height: 1px; background: rgba(255,255,255,0.1); margin: 2px 0;"></div>
-                    <button type="button" onclick="toggleAvatarModelQuick()" style="padding: 8px 12px; background: rgba(168, 85, 247, 0.2); border: 1px solid rgba(168, 85, 247, 0.4); color: white; border-radius: 8px; font-weight: 700; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; gap: 8px; text-align: left; transition: all 0.15s;">
-                        <span>🧬</span> <span>Model Değiştir</span>
-                    </button>
+        <div id="mmBuffTray" class="mm-buff-tray bz-buffs">
+            <!-- At Kiralama Süresi (Tıkla: Attan İn / Ata Bin) -->
+            <div class="mm-rail-slot mm-buff-slot">
+                <div id="horseMountActiveBadge" class="mm-buff-pill mm-buff-horse" style="display: none;" onclick="toggleHorseMountAction()" title="Kiralık At (Tıkla: İn / Bin)">
+                    <span class="mm-buff-icon">🐎</span>
+                    <span id="horseMountCountdown" class="mm-buff-time">05:00</span>
+                    <button id="btnHorseMountToggle" type="button" style="display: none;">Attan İn</button>
+                    <span id="mmHorseProgress" class="mm-buff-bar mm-bar-amber" style="width: 100%;"></span>
                 </div>
+                <div id="mmHorseTooltip" class="mm-rail-tooltip" role="tooltip">Kiralık At · Tıkla: İn / Bin</div>
+            </div>
 
-                <button id="btnEmoteMenuToggle" type="button" class="bottom-action-icon-btn" onclick="toggleEmoteMenu(event)" title="Eylemler & Dans">
-                    <span class="bottom-btn-icon">🕺</span>
-                    <span id="emoteMenuArrow" style="display: none;">▲</span>
-                </button>
+            <!-- Madenci Kazması Süresi -->
+            <div class="mm-rail-slot mm-buff-slot">
+                <div class="pickaxe-badge mm-buff-pill mm-buff-pickaxe" id="pickaxeTimerBadge" style="display: none;" onclick="if (window.miningClient && typeof window.miningClient.openMiningShopModal === 'function') window.miningClient.openMiningShopModal();" title="Aktif Kazma Süresi">
+                    <span class="mm-buff-icon">⛏️</span>
+                    <span id="pickaxeTimerText" class="mm-buff-time"></span>
+                    <span id="mmPickaxeProgress" class="mm-buff-bar mm-bar-gold" style="width: 100%;"></span>
+                </div>
+                <div class="mm-rail-tooltip" role="tooltip">Kiralık Kazma · Maden</div>
+            </div>
+
+            <!-- Kuğu Tekne Süresi -->
+            <div class="mm-rail-slot mm-buff-slot">
+                <div id="mmSwanBuffBadge" class="mm-buff-pill mm-buff-swan" style="display: none;" onclick="handleRentSwanBoat()" title="Kuğu Tekne (Tıkla: İn / Bin)">
+                    <span class="mm-buff-icon">🦢</span>
+                    <span id="mmSwanTimerText" class="mm-buff-time">0:00</span>
+                    <span id="mmSwanProgress" class="mm-buff-bar mm-bar-cyan" style="width: 100%;"></span>
+                </div>
+                <div id="mmSwanTooltip" class="mm-rail-tooltip" role="tooltip">Kuğu Tekne · Tıkla: İn / Bin</div>
+            </div>
+
+            <!-- Görünmezlik Kostümü Süresi -->
+            <div class="mm-rail-slot mm-buff-slot">
+                <div id="mmInvisBuffBadge" class="mm-buff-pill mm-buff-invis" style="display: none;" title="Görünmezlik Kostümü Aktif">
+                    <span class="mm-buff-icon">👻</span>
+                    <span id="mmInvisTimerText" class="mm-buff-time">0:00</span>
+                    <span id="mmInvisProgress" class="mm-buff-bar mm-bar-purple" style="width: 100%;"></span>
+                </div>
+                <div class="mm-rail-tooltip" role="tooltip">Görünmezlik Kostümü</div>
+            </div>
+
+            <!-- Jammer (Sinyal Kesici) Süresi -->
+            <div class="mm-rail-slot mm-buff-slot">
+                <div id="mmJammerBuffBadge" class="mm-buff-pill mm-buff-jammer" style="display: none;" title="Sinyal Kesici Aktif">
+                    <span class="mm-buff-icon">📡</span>
+                    <span id="mmJammerTimerText" class="mm-buff-time">0:00</span>
+                    <span id="mmJammerProgress" class="mm-buff-bar mm-bar-rose" style="width: 100%;"></span>
+                </div>
+                <div class="mm-rail-tooltip" role="tooltip">Sinyal Kesici (Jammer)</div>
             </div>
         </div>
+
+        <div id="mmMiniChatFeed" class="bz-feed" aria-live="polite"></div>
+
+        <!-- Odaya özel düğmeler: kuğu tekne, ev düzenleme, evden çıkış -->
+        <div id="bottomMountArea" class="bz-room">
+            <button id="btnSwanBoatAction" onclick="handleRentSwanBoat()" style="display: none; padding: 6px 11px; background: linear-gradient(135deg, #f43f5e, #be123c); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 11.5px; cursor: pointer; align-items: center; gap: 5px; box-shadow: 0 4px 12px rgba(244, 63, 94, 0.35); white-space: nowrap; flex-shrink: 0;">🦢 Kuğu Kirala (20 TL)</button>
+            <button id="btnEditHouseFurniture" onclick="toggleHouseEditMode()" style="display: none; padding: 6px 11px; background: linear-gradient(135deg, #8b5cf6, #6d28d9); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 11.5px; cursor: pointer; align-items: center; gap: 5px; box-shadow: 0 4px 12px rgba(139, 92, 246, 0.35); white-space: nowrap; flex-shrink: 0;">🛋️ Evi Düzenle</button>
+            <button id="btnLeaveHouseAction" onclick="changeRoom('sokak')" style="display: none; padding: 6px 11px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 11.5px; cursor: pointer; align-items: center; gap: 5px; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35); white-space: nowrap; flex-shrink: 0;">🚪 Meydana Çık</button>
+        </div>
+
+        <form id="gameBottomControlBar" class="bz-say" onsubmit="event.preventDefault(); sendBottomChat();">
+            <button type="button" id="chatToggleBtn" class="bz-say-hist" onclick="toggleChatPanel(event)" title="Sohbet Geçmişini Aç" aria-label="Sohbet geçmişi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H12l-5 5v-5H3z" fill="#fff"/><path d="M8 10h.01M12 10h.01M16 10h.01" stroke-width="2.600"/></svg><i id="topChatUnreadBadge" style="display: none;">0</i></button>
+            <input type="text" id="bottomChatInput" maxlength="50" onkeydown="handleBottomChatKeydown(event)" placeholder="Odaya yaz" aria-label="Sohbet mesajı" autocomplete="off" enterkeyhint="send">
+            <button type="submit" id="bottomChatSendBtn" aria-label="Gönder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7-7-1z"/></svg></button>
+        </form>
+
+        <nav class="bz-dock" id="bzDock" aria-label="Oyun menüsü">
+            <button type="button" id="placesDropdownBtn" data-panel="map" onclick="togglePlacesMenu(event)" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6l6-2v15l-6 2z" fill="#7cc36a"/><path d="M8 4l8 2v15l-8-2z" fill="#fff2c9"/><path d="M16 6l6-2v15l-6 2z" fill="#6fc0ea"/><path d="M12 15s-3.500-3-3.500-5.500a3.500 3.500 0 0 1 7 0C15.500 12 12 15 12 15z" fill="#e2432f"/></svg>Harita</button>
+            <button type="button" id="mmTasksBtn" data-panel="task" onclick="openDailyQuestsModal()" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="18" rx="2" fill="#c98544"/><rect x="6.500" y="6.500" width="11" height="13" fill="#fff"/><rect x="9" y="2" width="6" height="4" rx="1" fill="#ffd23f"/><path d="M8.500 12.500l2.500 2.500 4.500-5" fill="none" stroke="#2f8f3e" stroke-width="2.400"/></svg>Görevler<i id="mmQuestBadge" style="display: none;"></i></button>
+            <button type="button" id="btnBottomDressingRoom" data-panel="look" onclick="openDressingRoomModal()" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4L2 7.500 4 12l3-1v10h10V11l3 1 2-4.500L16 4a4 4 0 0 1-8 0z" fill="#ff8b3d"/><path d="M9.500 13h5" stroke="#fff" stroke-width="2.200"/></svg>Görünüm</button>
+            <button type="button" id="btnBottomInventory" data-panel="bag" onclick="openItemInventoryModal()" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5V4a3 3 0 0 1 6 0v1" fill="none"/><path d="M5 11a7 6.500 0 0 1 14 0v10H5z" fill="#e2432f"/><rect x="8" y="14" width="8" height="5" rx="1" fill="#ffd23f"/><path d="M9 9.500h6"/></svg>Çanta</button>
+            <button type="button" id="btnEmoteMenuToggle" data-panel="move" onclick="toggleEmoteMenu(event)" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 13V6.500a1.500 1.500 0 0 1 3 0V5a1.500 1.500 0 0 1 3 0v1a1.500 1.500 0 0 1 3 0v2a1.500 1.500 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-4.500-1.500-6-4l-2.500-4a1.500 1.500 0 0 1 2.500-1.500z" fill="#ffd9a8"/><path d="M10 6.500V11M13 6v5M16 8v3" fill="none"/></svg>Hareket</button>
+            <button type="button" id="mmMarketBtn" data-panel="market" onclick="openWardrobe()" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v10H4z" fill="#fff2c9"/><path d="M13 14h4v7h-4z" fill="#c98544"/><path d="M6.500 14h4v3.500h-4z" fill="#6fc0ea"/><path d="M3 4h18l1 6a2.500 2.500 0 0 1-5 0 2.500 2.500 0 0 1-5 0 2.500 2.500 0 0 1-5 0 2.500 2.500 0 0 1-5 0z" fill="#e2432f"/><path d="M8.500 4h3.500v6a2.500 2.500 0 0 1-5 0zM15.500 4H19l1 6h-3z" fill="#fff" stroke="none"/></svg>Market</button>
+            <button type="button" id="mmDockSettingsBtn" data-panel="gear" class="bz-only-side" onclick="openSettingsModal()" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l1.500 3 3.300-.7.4 3.300 3 1.400L18.500 12l1.700 3-3 1.400-.4 3.300-3.300-.7L12 22l-1.500-3-3.300.7-.4-3.300-3-1.400L5.500 12 3.800 9l3-1.400.4-3.300 3.300.7z" fill="#c9d3da"/><circle cx="12" cy="12" r="3.300" fill="#fff"/></svg>Ayarlar</button>
+        </nav>
+
+        <div id="mobileControlsOverlay" class="bz-joy" style="display: none;"><div id="joystickBase"><b id="joystickKnob"></b></div></div>
+        <button id="mobileActionBtn" type="button" class="bz-act" onclick="if (typeof triggerMobileInteract === 'function') triggerMobileInteract();" title="Etkileşim (Otur / Kalk / Kaz / Konuş)" aria-label="Etkileşim" style="display: none;">✋</button>
+
+        <!-- Hareketler: karakterin çevresinde halka (js/bazaar/bazaarHud.js yerini ayarlar) -->
+        <div id="emoteDropdownMenu" class="bz-ring-menu" role="menu" aria-label="Hareketler" style="display: none;">
+            <button type="button" role="menuitem" style="--r:#3b82f6;--i:0" onclick="triggerEmoteAction('wave')"><i>👋</i><span>El salla</span></button>
+            <button type="button" role="menuitem" style="--r:#ec4899;--i:1" onclick="triggerEmoteAction('dance')"><i>💃</i><span>Dans et</span></button>
+            <button type="button" role="menuitem" style="--r:#10b981;--i:2" onclick="triggerEmoteAction('clap')"><i>👏</i><span>Alkışla</span></button>
+            <button type="button" role="menuitem" style="--r:#f59e0b;--i:3" onclick="triggerEmoteAction('sit_floor')"><i>🧘</i><span>Yere otur</span></button>
+            <button id="zombieAttackAction" type="button" role="menuitem" class="bz-attack" style="display: none; --r:#ef4444" onclick="triggerEmoteAction('zombie_attack')"><i>👊</i><span>Saldır</span></button>
+        </div>
+    </div>
+
+    <!-- Harita (js/worldRadar.js doldurur) -->
+    <div id="placesDropdownMenu" class="bz-win bz-map" style="display: none;" role="dialog" aria-label="Harita">
+        <div id="mmRadarRoot" class="bz-hmk"></div>
     </div>
 
     <!-- BALIK TUTMA GERİ SAYIM PANELİ (SAHİL) -->
@@ -4027,20 +3700,6 @@
         </div>
     </div>
 
-    <!-- 📱 MOBİL ANALOG SANAL JOYSTICK (360° VIRTUAL JOYSTICK) -->
-    <div id="mobileControlsOverlay" class="mobile-joystick-container" style="display: none;">
-        <div id="joystickBase" class="mobile-joystick-base">
-            <div class="joystick-ring"></div>
-            <div id="joystickKnob" class="mobile-joystick-knob">
-                <div class="knob-inner-dot"></div>
-            </div>
-            <div class="joy-dir joy-up">▲</div>
-            <div class="joy-dir joy-down">▼</div>
-            <div class="joy-dir joy-left">◀</div>
-            <div class="joy-dir joy-right">▶</div>
-        </div>
-    </div>
-    <button id="mobileActionBtn" type="button" onclick="if (typeof triggerMobileInteract === 'function') triggerMobileInteract();" title="Etkileşim (Otur / Kalk / Kaz / Konuş)" style="display: none;">✋</button>
 
     <!-- NARGİLE LOUNGE CANLI BİLDİRİM TOASTI -->
     <div id="nargileHoseToast" style="display: none; position: fixed; top: 75px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, #7e22ce, #581c87); border: 2px solid #e9d5ff; border-radius: 14px; padding: 10px 24px; color: white; font-weight: 800; font-size: 14px; z-index: 17000; box-shadow: 0 10px 30px rgba(0,0,0,0.6); text-align: center;"></div>
@@ -5255,14 +4914,14 @@
     <script src="js/economyPrices.js?v=5"></script>
     <script src="js/economyManager.js?v=20261108"></script>
     <script src="js/audio.js?v=4"></script>
-    <script src="js/roomAmbience.js?v=20261107_0140"></script>
+    <script src="js/roomAmbience.js?v=20261228_carsi1"></script>
     <script src="js/authUI.js?v=20261220_bugfix1"></script>
-    <script src="js/chatBubbles.js?v=20261220_bugfix1"></script>
+    <script src="js/chatBubbles.js?v=20261228_carsi1"></script>
     <script src="js/renderers/swanBoatRenderer.js?v=2"></script>
     <script src="js/renderers/horseMountRenderer.js?v=5"></script>
     <script src="js/renderers/karakter2Renderer.js?v=20261204_fk6"></script>
     <script src="js/renderers/k2/k2Fx.js?v=20261204_walk4"></script>
-    <script src="js/renderers/k2/k2Limbs.js?v=20261204_fk6"></script>
+    <script src="js/renderers/k2/k2Limbs.js?v=20261228_carsi1"></script>
     <script src="js/renderers/k2/k2Torso.js?v=20261204_fk5"></script>
     <script src="js/renderers/k2/k2Head.js?v=20261225_hime1"></script>
     <script src="js/renderers/animalCostumeRenderer.js?v=20"></script>
@@ -5278,12 +4937,15 @@
     <script src="js/renderers/zombieCostumeRenderer.js?v=3"></script>
     <script src="js/renderers/zeusThunderboltRenderer.js?v=1"></script>
     <script src="js/zeusLightningEngine.js?v=20261203"></script>
-    <script src="js/avatarRenderer.js?v=20261222_fix1"></script>
+    <script src="js/avatarRenderer.js?v=20261228_carsi1"></script>
     <script src="js/renderers/heldItemsRenderer.js?v=20261108"></script>
-    <script src="js/wardrobe.js?v=20261203"></script>
-    <script src="js/dressingRoom.js?v=20261203"></script>
+    <script src="js/wardrobe.js?v=20261228_carsi1"></script>
+    <script src="js/renderers/k4c/k4cBridge.js?v=20261228_carsi1"></script>
+    <script src="js/bazaar/bazaarItemArt.js?v=20261228_carsi1"></script>
+    <script src="js/dressingRoom.js?v=20261228_carsi1"></script>
     <script src="js/renderers/tableDrawers.js?v=20261108"></script>
-    <script src="js/worldRenderer.js?v=20261204_neon1"></script>
+    <script src="js/bazaar/bazaarCanvas.js?v=20261228_carsi1"></script>
+    <script src="js/worldRenderer.js?v=20261228_carsi1"></script>
     <script src="js/isgSecurityClient.js?v=20261108_bal"></script>
     <script src="js/miningClient.js?v=202611011825"></script>
     <script src="js/botanicClient.js?v=20261108_bal"></script>
@@ -5294,34 +4956,39 @@
     <script src="js/seatRegistry.js?v=20261204_kati1"></script>
     <script src="js/roomInteractions.js?v=20261222_fix1"></script>
     <script src="js/tableLobbyUI.js?v=20261203"></script>
-    <script src="js/gameMenusUI.js?v=20261222_fix1"></script>
+    <script src="js/gameMenusUI.js?v=20261228_carsi1"></script>
     <script src="js/fishing.js?v=3"></script>
     <script src="js/adminPanel.js?v=20261203"></script>
-    <script src="js/mobileControls.js?v=20261225_ui1"></script>
+    <script src="js/mobileControls.js?v=20261228_carsi1"></script>
     <script src="js/badgeConfig.js?v=20261109_concept_a_v2"></script>
     <script src="js/badgeView.js?v=20261109_v3"></script>
-    <script src="js/social.js?v=20261203"></script>
+    <script src="js/social.js?v=20261228_carsi1"></script>
     <script src="js/levelClient.js?v=20261109_concept_a_v2"></script>
-    <script src="js/onlinePlayers.js?v=20261220_paketb1"></script>
+    <script src="js/onlinePlayers.js?v=20261228_carsi1"></script>
     <script src="js/housing.js?v=20261222_fix1"></script>
     <script src="js/billboardAd.js?v=20261203"></script>
     <script src="js/cocktailBar.js?v=2"></script>
     <script src="js/kiraathaneBar.js?v=1"></script>
     <script src="js/core/appCore.js?v=20261204_neon1"></script>
-    <script src="js/core/viewportZoomUI.js?v=20261225_ui2"></script>
-    <script src="js/worldRadar.js?v=20261220_bugfix1"></script>
-    <script src="js/onboardingQuestHud.js?v=20261222_1"></script>
-    <script src="js/core/hudShell.js?v=20261204_klasik1"></script>
-    <script src="js/lazyLoader.js?v=20261225_2"></script>
-    <script src="js/main.js?v=20261225_2"></script>
+    <script src="js/core/viewportZoomUI.js?v=20261228_carsi1"></script>
+    <script src="js/bazaar/bazaarLayout.js?v=20261228_carsi1"></script>
+    <script src="js/bazaar/bazaarHud.js?v=20261228_carsi1"></script>
+    <script src="js/bazaar/bazaarDrag.js?v=20261228_carsi1"></script>
+    <script src="js/bazaar/bazaarProfile.js?v=20261228_carsi1"></script>
+    <script src="js/bazaar/bazaarQuests.js?v=20261228_carsi1"></script>
+    <script src="js/worldRadar.js?v=20261228_carsi1"></script>
+    <script src="js/onboardingQuestHud.js?v=20261228_carsi1"></script>
+    <script src="js/core/hudShell.js?v=20261228_carsi1"></script>
+    <script src="js/lazyLoader.js?v=20261228_carsi1"></script>
+    <script src="js/main.js?v=20261228_carsi1"></script>
     <script src="js/core/sessionResume.js?v=20261225_1"></script>
     <script src="js/gameCountdowns.js?v=20261225_1"></script>
     <script src="js/fatherPet.js?v=2"></script>
     <script src="js/renderers/tfmMouseRenderer.js?v=4"></script>
     <script src="js/renderers/izbandutRenderer.js?v=1"></script>
     <script src="js/renderers/dobermanPetRenderer.js?v=20261109"></script>
-    <script src="js/voiceChat.js?v=20261204_klasik1"></script>
-    <script src="js/dailyRewardClient.js?v=20261220_paketd1"></script>
+    <script src="js/voiceChat.js?v=20261228_carsi1"></script>
+    <script src="js/dailyRewardClient.js?v=20261228_carsi1"></script>
     <script src="js/betaShowcase.js?v=20261109_v14"></script>
 </body>
 </html>

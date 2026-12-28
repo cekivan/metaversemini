@@ -8,6 +8,8 @@ const { calculateLevel, getRequiredTotalXP, getDeltaXP } = require('../utils/lev
 const { checkRateLimit } = require('../utils/securityUtils');
 const guestSessions = require('../guestSessions');
 const databaseGate = require('../databaseGate');
+const { looksOf } = require('../config/avatarModels');
+const { panelOf, ownedPanels } = require('../config/profilePanels');
 
 function registerAuthHandlers(io, socket, players, helpers) {
     const { getPlayersInRoom, givePlayerTeaWithTimer, broadcastOnlineCount } = helpers;
@@ -79,6 +81,7 @@ function registerAuthHandlers(io, socket, players, helpers) {
             isGuest: !!uData.isGuest,
             x: 400, y: 280,
             model: uData.avatar.model,
+            k4c: uData.avatar.k4c || undefined,
             color: uData.avatar.shirtColor || '#3b82f6',
             shirt: (uData.avatar && uData.avatar.shirt) || (uData.avatar && uData.avatar.shirtColor) || '#3b82f6',
             pants: (uData.avatar && uData.avatar.pants) || 'pants_classic_jeans',
@@ -98,6 +101,7 @@ function registerAuthHandlers(io, socket, players, helpers) {
             ores: uData.ores || { komur: 0, bakir: 0, demir: 0 },
             pickaxeExpiresAt: uData.pickaxeExpiresAt || null,
             mood: uData.mood || 'happy',
+            profilePanel: panelOf(uData),
             msg: "",
             room: "sokak",
             hasTea: hasValidTea,
@@ -164,6 +168,9 @@ function registerAuthHandlers(io, socket, players, helpers) {
             gender: uData.gender || 'male',
             furnitureInventory: uData.furnitureInventory || [],
             skinSets: uData.skinSets || {},
+            looks: looksOf(uData),
+            profilePanel: panelOf(uData),
+            profilePanels: ownedPanels(uData),
             isMuted: !!(uData.muteExpiresAt && Date.now() < uData.muteExpiresAt),
             fishCaughtCount: uData.fishCaughtCount || 0,
             botanicHarvestCount: uData.botanicHarvestCount || 0,

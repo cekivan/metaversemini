@@ -499,35 +499,6 @@
     margin-left: 3px;
 }
 
-/* ÖDÜL ALINMAMIŞSA YÜZEN MİNİ TEKRAR AÇMA ROZETİ */
-#drFloatingBadge {
-    display: none;
-    position: fixed;
-    bottom: 24px;
-    right: 24px;
-    z-index: 9999;
-    background: linear-gradient(135deg, #ca8a04 0%, #eab308 50%, #facc15 100%);
-    color: #0f172a;
-    padding: 10px 16px;
-    border-radius: 25px;
-    font-weight: 900;
-    font-size: 13px;
-    letter-spacing: 0.3px;
-    border: 2px solid #ffffff;
-    box-shadow: 0 8px 25px rgba(234, 179, 8, 0.55), 0 0 15px rgba(250, 204, 21, 0.4);
-    cursor: pointer;
-    align-items: center;
-    gap: 8px;
-    animation: drBadgeBounce 2s infinite ease-in-out;
-    transition: transform 0.2s ease;
-    user-select: none;
-}
-
-#drFloatingBadge:hover {
-    transform: scale(1.08) translateY(-2px);
-    box-shadow: 0 10px 30px rgba(234, 179, 8, 0.75);
-}
-
 @keyframes drBadgeBounce {
     0%, 100% { transform: translateY(0); }
     50% { transform: translateY(-5px); }

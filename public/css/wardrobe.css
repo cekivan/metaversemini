@@ -143,15 +143,3 @@
     0% { transform: scale(0.85); opacity: 0; }
     100% { transform: scale(1); opacity: 1; }
 }
-
-
-/* Kıyafetlerim Modalı Dinamik Sol / Sağ Açılış Animasyonları */
-@keyframes dressingSlideFromLeft {
-    0% { opacity: 0.3; transform: translateX(-14px); }
-    100% { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes dressingSlideFromRight {
-    0% { opacity: 0.3; transform: translateX(14px); }
-    100% { opacity: 1; transform: translateX(0); }
-}

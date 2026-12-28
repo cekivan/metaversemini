@@ -37,7 +37,7 @@ const bgCache = {
             offCanvas.height = height;
             offCtx = offCanvas.getContext('2d');
         } else {
-            offCanvas = document.createElement('canvas');
+            offCanvas = window.SharpCanvas.wrap(document.createElement('canvas'));
             offCanvas.width = width;
             offCanvas.height = height;
             offCtx = offCanvas.getContext('2d');

@@ -1496,7 +1496,7 @@
         const m = 6;
         const x0 = Math.floor(bounds.minX - m), y0 = Math.floor(bounds.minY - m);
         const w = Math.ceil(bounds.maxX - bounds.minX + m * 2), h = Math.ceil(bounds.maxY - bounds.minY + m * 2);
-        const cv = document.createElement('canvas');
+        const cv = window.SharpCanvas.wrap(document.createElement('canvas'));
         cv.width = Math.max(1, w); cv.height = Math.max(1, h);
         const c = cv.getContext('2d');
         c.translate(-x0, -y0);

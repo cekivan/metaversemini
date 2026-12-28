@@ -44,9 +44,7 @@ function checkMobileDeviceHUD() {
     let ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
     let maxTouch = (typeof navigator !== 'undefined' && navigator.maxTouchPoints) ? navigator.maxTouchPoints : 0;
     let isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua) ||
-        (typeof window !== 'undefined' && window.innerWidth <= 860) ||
-        (typeof window !== 'undefined' && 'ontouchstart' in window) ||
-        (maxTouch > 0);
+        (maxTouch > 0 && window.matchMedia('(pointer: coarse)').matches);
 
     // Giriş ekranı açıkken kumanda gösterilmez: "Misafir Olarak Gez" düğmesinin üstüne biniyordu.
     // Girişten sonra main.js (loginSuccess) bu fonksiyonu yeniden çağırır.
@@ -64,81 +62,27 @@ function checkMobileDeviceHUD() {
     if (shouldShow) applyJoystickPosition();
 }
 
-// Kumanda Konumunu Ekrana Uygula (Varsayılan: SAĞ ALT)
+// Kumandanın köşesi: yerler css/bazaar.css içinde (data-spot); yalnızca elle taşınan konum buradan yazılır
 function applyJoystickPosition() {
     const joy = document.getElementById('mobileControlsOverlay');
-    const actionBtn = document.getElementById('mobileActionBtn');
     if (!joy) return;
-
-    // Önceki pozisyonlama stillerini sıfırla
-    joy.style.top = 'auto';
-    joy.style.bottom = 'auto';
-    joy.style.left = 'auto';
-    joy.style.right = 'auto';
-
-    if (actionBtn) {
-        actionBtn.style.top = 'auto';
-        actionBtn.style.bottom = 'auto';
-        actionBtn.style.left = 'auto';
-        actionBtn.style.right = 'auto';
-    }
-
     const s = currentJoystickSettings;
-    let isLeftSide = false;
+    const isCustom = s.preset === 'custom' && s.customX !== null && s.customY !== null;
+    joy.dataset.spot = isCustom ? 'custom' : (s.preset === 'custom' ? 'bottom-right' : s.preset);
+    joy.style.top = joy.style.bottom = joy.style.left = joy.style.right = '';
 
-    if (s.preset === 'custom' && s.customX !== null && s.customY !== null) {
-        // Kullanıcının serbest sürükleyip bıraktığı özel koordinatlar
-        const clampedX = Math.max(10, Math.min(window.innerWidth - 140, s.customX));
-        const clampedY = Math.max(10, Math.min(window.innerHeight - 140, s.customY));
-        isLeftSide = (clampedX + 60) < (window.innerWidth / 2);
-        joy.style.left = clampedX + 'px';
-        joy.style.top = clampedY + 'px';
-        if (actionBtn) {
-            const actY = (clampedY > 80) ? (clampedY - 64) : (clampedY + 136);
-            actionBtn.style.left = Math.max(10, Math.min(window.innerWidth - 64, clampedX + 38)) + 'px';
-            actionBtn.style.top = Math.max(10, Math.min(window.innerHeight - 64, actY)) + 'px';
-        }
-    } else if (s.preset === 'bottom-left') {
-        // Sol Alt
-        isLeftSide = true;
-        joy.style.bottom = 'clamp(40px, 10vh, 100px)';
-        joy.style.left = 'clamp(16px, 4vw, 40px)';
-        if (actionBtn) {
-            actionBtn.style.bottom = 'clamp(178px, 27vh, 240px)';
-            actionBtn.style.left = 'clamp(52px, 8vw, 78px)';
-        }
-    } else if (s.preset === 'top-right') {
-        // Sağ Üst
-        isLeftSide = false;
-        joy.style.top = '85px';
-        joy.style.right = 'clamp(16px, 4vw, 40px)';
-        if (actionBtn) {
-            actionBtn.style.top = '222px';
-            actionBtn.style.right = 'clamp(52px, 8vw, 78px)';
-        }
-    } else if (s.preset === 'top-left') {
-        // Sol Üst
-        isLeftSide = true;
-        joy.style.top = '85px';
-        joy.style.left = 'clamp(16px, 4vw, 40px)';
-        if (actionBtn) {
-            actionBtn.style.top = '222px';
-            actionBtn.style.left = 'clamp(52px, 8vw, 78px)';
-        }
-    } else {
-        // VARSAYILAN: SAĞ ALT (Bottom-Right)
-        isLeftSide = false;
-        joy.style.bottom = 'clamp(40px, 10vh, 100px)';
-        joy.style.right = 'clamp(16px, 4vw, 40px)';
-        if (actionBtn) {
-            actionBtn.style.bottom = 'clamp(178px, 27vh, 240px)';
-            actionBtn.style.right = 'clamp(52px, 8vw, 78px)';
-        }
+    let isLeftSide = /left/.test(joy.dataset.spot);
+    if (isCustom) {
+        const size = joy.offsetWidth || 112;
+        const x = Math.max(6, Math.min(window.innerWidth - size - 6, s.customX));
+        const y = Math.max(6, Math.min(window.innerHeight - size - 6, s.customY));
+        joy.style.left = x + 'px';
+        joy.style.top = y + 'px';
+        joy.style.right = joy.style.bottom = 'auto';
+        isLeftSide = (x + size / 2) < (window.innerWidth / 2);
     }
-
-    if (typeof document !== 'undefined' && document.body) {
-        document.body.dataset.joystickSide = isLeftSide ? 'left' : 'right';
-    }
+    document.body.classList.toggle('bz-joy-left', isLeftSide);
+    document.body.dataset.joystickSide = isLeftSide ? 'left' : 'right';
 }
 
 // Preset Seçimi (Sağ Alt, Sol Alt, vb.)
@@ -232,25 +176,11 @@ function startJoystickDragMode() {
         let deltaX = clientX - startX;
         let deltaY = clientY - startY;
 
-        let newX = Math.max(10, Math.min(window.innerWidth - 140, initialJoyLeft + deltaX));
-        let newY = Math.max(10, Math.min(window.innerHeight - 140, initialJoyTop + deltaY));
-
-        joy.style.left = newX + 'px';
-        joy.style.top = newY + 'px';
+        const size = joy.offsetWidth || 112;
+        joy.style.left = Math.max(6, Math.min(window.innerWidth - size - 6, initialJoyLeft + deltaX)) + 'px';
+        joy.style.top = Math.max(6, Math.min(window.innerHeight - size - 6, initialJoyTop + deltaY)) + 'px';
         joy.style.right = 'auto';
         joy.style.bottom = 'auto';
-
-        const actionBtn = document.getElementById('mobileActionBtn');
-        if (actionBtn) {
-            const actY = (newY > 80) ? (newY - 64) : (newY + 136);
-            actionBtn.style.left = Math.max(10, Math.min(window.innerWidth - 64, newX + 38)) + 'px';
-            actionBtn.style.top = Math.max(10, Math.min(window.innerHeight - 64, actY)) + 'px';
-            actionBtn.style.right = 'auto';
-            actionBtn.style.bottom = 'auto';
-        }
-        if (document.body) {
-            document.body.dataset.joystickSide = ((newX + 60) < (window.innerWidth / 2)) ? 'left' : 'right';
-        }
 
         if (e.cancelable) e.preventDefault();
     };
@@ -384,13 +314,13 @@ function initMobileDpadTracking() {
     joy._dpadBound = true;
 
     let touchId = null;
-    const maxRadius = 42;
 
     function handleTouchMove(clientX, clientY) {
         if (isJoystickDragModeActive) return; // Taşıma modundayken analog yürütme yapma
         if (typeof targetWalkPos !== 'undefined') targetWalkPos = null;
 
         let rect = base.getBoundingClientRect();
+        const maxRadius = rect.width * 0.32; // kumanda yan tutuşta küçülür, sınır da onunla küçülsün
         let centerX = rect.left + rect.width / 2;
         let centerY = rect.top + rect.height / 2;
         let dx = clientX - centerX;
@@ -407,7 +337,7 @@ function initMobileDpadTracking() {
         base.classList.add('active');
 
         // Ölü bölge (deadzone)
-        if (dist < 10) {
+        if (dist < rect.width * 0.08) {
             if (typeof keys !== 'undefined') {
                 keys.w = false; keys.a = false; keys.s = false; keys.d = false; keys.shift = false;
             }

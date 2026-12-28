@@ -610,9 +610,7 @@
             if (bjText) bjText.innerText = 'Ses Aç' + keyTag;
 
             if (globalBtn) {
-                globalBtn.style.background = '';
-                globalBtn.style.boxShadow = '';
-                globalBtn.style.borderColor = '';
+                globalBtn.classList.remove('is-on', 'is-talking');
                 globalBtn.title = `Canlı Sesli Sohbet — Kapalı${keyTag}`;
             }
             if (globalIcon) globalIcon.innerText = '🎤';
@@ -646,9 +644,8 @@
             if (bjText) bjText.innerText = 'Sessizde' + keyTag;
 
             if (globalBtn) {
-                globalBtn.style.background = 'linear-gradient(135deg, #ca8a04, #a16207)';
-                globalBtn.style.boxShadow = '0 0 14px rgba(234,179,8,0.65)';
-                globalBtn.style.borderColor = '#fef08a';
+                globalBtn.classList.remove('is-on', 'is-talking');
+                globalBtn.classList.add('is-on');
                 globalBtn.title = `${getVoiceChannelDisplayName(currentVoiceTableId)}: Sessiz${keyTag}`;
             }
             if (globalIcon) globalIcon.innerText = '🔇';
@@ -682,9 +679,8 @@
             if (bjText) bjText.innerText = 'Ses Açık' + keyTag;
 
             if (globalBtn) {
-                globalBtn.style.background = 'linear-gradient(135deg, #10b981, #059669)';
-                globalBtn.style.boxShadow = '0 0 16px rgba(16,185,129,0.85)';
-                globalBtn.style.borderColor = '#a7f3d0';
+                globalBtn.classList.remove('is-on', 'is-talking');
+                globalBtn.classList.add('is-talking');
                 globalBtn.title = `${getVoiceChannelDisplayName(currentVoiceTableId)}: Canlı Açık${keyTag}`;
             }
             if (globalIcon) globalIcon.innerText = '🎙️';

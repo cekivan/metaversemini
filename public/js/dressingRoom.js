@@ -1,85 +1,91 @@
-// public/js/dressingRoom.js - Sanalika Stili "Kıyafetlerim" (Kişisel Gardırop & Kombin Odası)
+// public/js/dressingRoom.js — "Dolabım": sahip olunan kıyafetler, karakter seçimi ve kombinler
+// Karakter ortada durur; kategori ya da kombin listesi yanında (dik telefonda altında) tek panel olarak açılır.
 
 var isDressingRoomOpen = false;
-var dressingAvatar = null;
-var dressingCategory = 'hats'; // 'hats', 'faces', 'outfits', 'tshirts', 'pants', 'shoes'
-var dressingPage = 1;
-const DRESSING_PAGE_SIZE = 9; // 3x3 Izgara
-
-const DRESSING_FACING_KEYS = ['down', 'down-right', 'right', 'up-right', 'up', 'up-left', 'left', 'down-left'];
-const DRESSING_FACING_LABELS = {
-    'down': 'Ön',
-    'down-right': 'Sağ Ön',
-    'right': 'Sağ Profil',
-    'up-right': 'Sağ Arka',
-    'up': 'Arka',
-    'up-left': 'Sol Arka',
-    'left': 'Sol Profil',
-    'down-left': 'Sol Ön'
-};
+var dressingAvatar = null;      // "Kabul Et"e kadar denenen görünüm
+let dressingPanel = '';         // '' | kategori | 'looks'
+let dressingPanelIsNew = false; // açılış kayması yalnızca panel ilk açılırken oynar
+let dressingWear = {};          // karakter değiştirip dönünce o karakterin son hali
+let dressingLooks = {};         // { model: [kombin] } — sunucudan gelir
+let dressingDeleteId = '';
 let dressingFacingIdx = 0;
-let dressingFacing = 'down';
+const dressingShift = { x: 0, y: 0 };
 
+const DRESSING_FACINGS = [['down', 'Ön'], ['down-right', 'Sağ Ön'], ['right', 'Sağ Profil'], ['up-right', 'Sağ Arka'], ['up', 'Arka'], ['up-left', 'Sol Arka'], ['left', 'Sol Profil'], ['down-left', 'Sol Ön']];
+const DRESSING_MAX_LOOKS = 9;
+const DRESSING_LEFT = ['hats', 'faces', 'watches', 'outfits', 'looks'];
+
+// part: oyuncu nesnesindeki alan, none: "çıkar" kartı, empty: boş dolap yazısı
 const DRESSING_CATEGORIES = {
-    hats: { name: 'Şapkalarım', icon: '🧢' },
-    faces: { name: 'Yüz & Gözlüklerim', icon: '🕶️' },
-    watches: { name: 'Saatlerim', icon: '⌚' },
-    outfits: { name: 'Kostüm & Takımlarım', icon: '👗' },
-    hair: { name: 'Saç Modellerim', icon: '💇' },
-    tshirts: { name: 'Tişört & Üstlerim', icon: '👕' },
-    pants: { name: 'Pantolon & Altlarım', icon: '👖' },
-    shoes: { name: 'Ayakkabılarım', icon: '👞' }
+    hats: { part: 'hat', name: 'Şapkalarım', icon: '🧢', none: ['Şapka Yok', '🚫'], empty: 'Henüz şapkan yok. Şapka dükkânından alabilirsin.' },
+    faces: { part: 'face', name: 'Yüz & Gözlüklerim', icon: '🕶️', none: ['Sade', '🙂'], empty: 'Henüz gözlüğün yok. Gözlük dükkânından alabilirsin.' },
+    watches: { part: 'watch', name: 'Saatlerim', icon: '⌚', empty: 'Henüz saatin yok. Saat dükkânından alabilirsin.' },
+    outfits: { part: 'outfit', name: 'Kostüm & Takımlarım', icon: '👗', empty: 'Henüz takımın yok. Giyim dükkânlarından alabilirsin.' },
+    hair: { part: 'hair', name: 'Saç Modellerim', icon: '💇', none: ['Saç Modeli Yok', '🚫'], empty: 'Bu karakter için saçın yok. Berberden alabilirsin.' },
+    tshirts: { part: 'shirt', name: 'Tişört & Üstlerim', icon: '👕', empty: 'Bu karakter için üst kıyafetin yok. Giyim dükkânından alabilirsin.' },
+    pants: { part: 'pants', name: 'Pantolon & Altlarım', icon: '👖', empty: 'Bu karakter için alt kıyafetin yok. Giyim dükkânından alabilirsin.' },
+    shoes: { part: 'shoes', name: 'Ayakkabılarım', icon: '👞', none: ['Yalınayak', '🦶'], empty: 'Bu karakter için ayakkabın yok. Ayakkabı dükkânından alabilirsin.' }
 };
+const DRESSING_WEAR_KEYS = ['hat', 'hatColor', 'hair', 'hairColor', 'face', 'faceColor', 'watch', 'outfit', 'outfitColor', 'costume', 'shirt', 'shirtColor', 'color', 'pants', 'pantsColor', 'shoes', 'shoesColor', 'k4c'];
+
+const dressingEl = (id) => document.getElementById(id);
+const dressingIsFemale = () => dressingAvatar.gender === 'female';
+const dressingEsc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function dressingDefaults() {
+    if (dressingAvatar.model === 'karakter_2') return { shirt: dressingIsFemale() ? 'top_k2_cyber_crop' : 'k2_cyber_street', pants: dressingIsFemale() ? 'pants_k2_cargo_mini' : 'pants_k2_tactical_jogger' };
+    return { shirt: dressingIsFemale() ? '#ec4899' : '#3b82f6', pants: 'pants_classic_jeans' };
+}
 
 function openDressingRoomModal() {
     isDressingRoomOpen = true;
     dressingAvatar = JSON.parse(JSON.stringify(myAvatar || {}));
-    if (!dressingAvatar.gender && typeof getPlayerGender === 'function') {
-        dressingAvatar.gender = getPlayerGender();
+    dressingAvatar.gender = (typeof getPlayerGender === 'function') ? getPlayerGender() : (window.myGender || dressingAvatar.gender || 'male');
+    dressingAvatar.isFemale = dressingIsFemale();
+    dressingAvatar.id = window.myId || 'preview_self';
+    dressingAvatar.model = normalizeAvatarModel(dressingAvatar.model);
+    if (!dressingAvatar.outfit) {
+        const base = dressingDefaults();
+        if (!dressingAvatar.shirt) dressingAvatar.shirt = dressingAvatar.color || base.shirt;
+        if (!dressingAvatar.pants) dressingAvatar.pants = base.pants;
     }
-    if (!dressingAvatar.model) dressingAvatar.model = 'classic_2';
-    if (!dressingAvatar.shirt) dressingAvatar.shirt = dressingAvatar.color || '#3b82f6';
-    if (!dressingAvatar.pants) dressingAvatar.pants = 'pants_classic_jeans';
     if (!dressingAvatar.shoes) dressingAvatar.shoes = 'sneakers';
-    if (!dressingAvatar.hairColor) dressingAvatar.hairColor = 'original';
+    if (!dressingAvatar.k4c) dressingAvatar.k4c = window.K4CAvatar.defaults(dressingIsFemale());
+    window.K4CAvatar.load();
 
+    dressingPanel = '';
+    dressingWear = {};
+    dressingDeleteId = '';
     dressingFacingIdx = 0;
-    dressingFacing = 'down';
-    dressingCategory = 'hats';
-    dressingPage = 1;
-
-    const modal = document.getElementById('dressingRoomModal');
-    if (modal) modal.style.display = 'flex';
-
-    updateDressingModelUI();
-    // Kiyafet, tisort, pantolon denerken mevcut yuz halini (biyik, sakal) koru
-        if (dressingCategory !== 'faces') {
-            if (!dressingAvatar.face || dressingAvatar.face === 'none') {
-                if (myAvatar && myAvatar.face && myAvatar.face !== 'none') {
-                    dressingAvatar.face = myAvatar.face;
-                    dressingAvatar.faceColor = myAvatar.faceColor || 'original';
-                }
-            }
-        }
-        const currentGen = (typeof getPlayerGender === 'function') ? getPlayerGender() : (window.myGender || (myAvatar && myAvatar.gender) || 'male');
-        dressingAvatar.gender = currentGen;
-        dressingAvatar.isFemale = (currentGen === 'female');
-        dressingAvatar.id = (typeof window !== 'undefined' && window.myId) ? window.myId : (typeof myId !== 'undefined' ? myId : 'preview_self');
-    
-        updateDressingCategoryCounts();
-    selectDressingCategory('hats');
-    renderDressingAvatar();
+    dressingShift.x = dressingShift.y = 0;
+    dressingEl('dressingRoomModal').style.display = 'flex';
+    renderDressingRoom();
+    animateDressingAvatar();
 }
 window.openDressingRoomModal = openDressingRoomModal;
 
 function closeDressingRoomModal() {
     isDressingRoomOpen = false;
-    const modal = document.getElementById('dressingRoomModal');
+    const modal = dressingEl('dressingRoomModal');
     if (modal) modal.style.display = 'none';
 }
 window.closeDressingRoomModal = closeDressingRoomModal;
 
+// Esc önce açık paneli, sonra pencereyi kapatır
+function dressingEscape() {
+    if (!dressingPanel) return closeDressingRoomModal();
+    const from = dressingPanel;
+    dressingPanel = '';
+    renderDressingRoom();
+    const btn = from === 'looks' ? dressingEl('dressingLooksBtn') : dressingEl('dressingSlot_' + from);
+    if (btn) btn.focus({ preventScroll: true });
+}
+window.dressingEscape = dressingEscape;
+
 function getDressingOwnedItems(category, curModel) {
+    if (curModel === 'k4c' && window.K4CAvatar.ITEMS[category]) {
+        return window.K4CAvatar.ITEMS[category].map(([id, name, icon]) => ({ id, name, icon, displayName: name, colorId: 'original', colorHex: 'original' }));
+    }
     const normCat = (category === 'watch' || category === 'watches') ? 'watches' : ((category === 'hair' || category === 'hairs') ? 'hair' : (category.endsWith('s') ? category : (category + 's')));
     const prefix = `${normCat}_`;
     let catalog = (window.WARDROBE_CATALOG && window.WARDROBE_CATALOG[category]) || [];
@@ -229,540 +235,340 @@ function getDressingOwnedItems(category, curModel) {
 }
 window.getDressingOwnedItems = getDressingOwnedItems;
 
-function updateDressingCategoryCounts() {
-    const curModel = (dressingAvatar && dressingAvatar.model) || (myAvatar && myAvatar.model) || 'classic_2';
-    const hasOutfit = !!(dressingAvatar && dressingAvatar.outfit && dressingAvatar.outfit !== 'none');
-    
-    for (let cat in DRESSING_CATEGORIES) {
-        const ownedItems = getDressingOwnedItems(cat, curModel);
-        const countEl = document.getElementById(`dressingCount_${cat}`);
-        if (countEl) {
-            if (hasOutfit && (cat === 'tshirts' || cat === 'pants')) {
-                countEl.innerHTML = `<span style="color: #9333ea; font-size: 8px; font-weight: 900;">(Takımda)</span>`;
-            } else {
-                countEl.innerText = `x${ownedItems.length}`;
-            }
-        }
-    }
+// --- Üstündekiler ---
+function dressingWorn(cat) {
+    const part = DRESSING_CATEGORIES[cat].part;
+    if (dressingAvatar.model === 'k4c' && cat !== 'outfits') return cat in window.K4CAvatar.SLOT ? (dressingAvatar.k4c[part] || 'none') : 'none';
+    let v = dressingAvatar[part] || (cat === 'outfits' ? dressingAvatar.costume : '') || 'none';
+    if (cat === 'outfits' && dressingAvatar.model === 'k4c' && !v.startsWith('costume_')) v = 'none';
+    if ((cat === 'tshirts' || cat === 'pants') && dressingWorn('outfits') !== 'none') v = 'none';
+    return v;
 }
-window.updateDressingCategoryCounts = updateDressingCategoryCounts;
-
-function selectDressingCategory(cat) {
-    dressingCategory = cat;
-    dressingPage = 1;
-
-    // Kategori butonlarında aktif stil güncellemesi
-    document.querySelectorAll('.dressing-cat-slot').forEach(el => {
-        el.style.border = '1.5px solid #e2e8f0';
-        el.style.background = '#f8fafc';
-        el.style.boxShadow = 'none';
-    });
-    const activeSlot = document.getElementById(`dressingSlot_${cat}`);
-    if (activeSlot) {
-        activeSlot.style.border = '2px solid #9333ea';
-        activeSlot.style.background = 'rgba(147, 51, 234, 0.08)';
-        activeSlot.style.boxShadow = '0 0 8px rgba(147, 51, 234, 0.35)';
-    }
-
-    // Yönelim & Sayfa Açılış Yönü Ayarı:
-    // Soldaki butonlar (hats, faces, watches, outfits) için ızgara SOLDA açılır (row-reverse);
-    // Sağdaki butonlar (hair, tshirts, pants, shoes) için ızgara SAĞDA açılır (row).
-    const isLeftCat = ['hats', 'faces', 'watches', 'outfits'].includes(cat);
-    const modalBody = document.getElementById('dressingModalBody');
-    const mirrorPanel = document.getElementById('dressingMirrorPanel');
-    const gridPanel = document.getElementById('dressingGridPanel');
-
-    if (modalBody) {
-        if (isLeftCat) {
-            modalBody.style.flexDirection = 'row-reverse';
-            if (mirrorPanel) {
-                mirrorPanel.style.borderRight = 'none';
-                mirrorPanel.style.borderLeft = '1.5px solid #f1f5f9';
-            }
-            if (gridPanel) {
-                gridPanel.style.animation = 'none';
-                void gridPanel.offsetHeight; // Reflow tetikle
-                gridPanel.style.animation = 'dressingSlideFromLeft 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
-            }
-        } else {
-            modalBody.style.flexDirection = 'row';
-            if (mirrorPanel) {
-                mirrorPanel.style.borderLeft = 'none';
-                mirrorPanel.style.borderRight = '1.5px solid #f1f5f9';
-            }
-            if (gridPanel) {
-                gridPanel.style.animation = 'none';
-                void gridPanel.offsetHeight; // Reflow tetikle
-                gridPanel.style.animation = 'dressingSlideFromRight 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
-            }
-        }
-    }
-
-    // Başlık güncelle
-    const info = DRESSING_CATEGORIES[cat] || { name: 'Kıyafetlerim', icon: '👗' };
-    const titleEl = document.getElementById('dressingCategoryTitle');
-    if (titleEl) titleEl.innerText = `${info.icon} ${info.name}`;
-
-    renderDressingCategoryUI();
+function dressingColor(cat) {
+    if (dressingAvatar.model === 'k4c') return 'original';
+    const c = dressingAvatar[DRESSING_CATEGORIES[cat].part + 'Color'];
+    return typeof c === 'string' && /^#/.test(c) && c !== dressingWorn(cat) ? c : 'original';
 }
-window.selectDressingCategory = selectDressingCategory;
+const dressingOwned = (cat) => getDressingOwnedItems(cat, dressingAvatar.model).filter((i) => i.id !== 'none' && i.id !== 'costume_none');
 
-function renderDressingCategoryUI() {
-    const grid = document.getElementById('dressingItemsGrid');
-    if (!grid) return;
+function dressingPicture(cat, id, color, cls, icon) {
+    return BazaarItemArt.item(cat, id, { model: dressingAvatar.model, gender: dressingIsFemale() ? 'female' : 'male' }, { color, skin: dressingAvatar.skinColor, cls, icon });
+}
 
-    const curModel = (dressingAvatar && dressingAvatar.model) || (myAvatar && myAvatar.model) || 'classic_2';
-    const ownedItems = getDressingOwnedItems(dressingCategory, curModel);
-
-    const badgeEl = document.getElementById('dressingCategoryOwnedBadge');
-    if (badgeEl) badgeEl.innerText = `${ownedItems.length} Eşya`;
-
-    const totalPages = Math.max(1, Math.ceil(ownedItems.length / DRESSING_PAGE_SIZE));
-    if (dressingPage > totalPages) dressingPage = totalPages;
-    if (dressingPage < 1) dressingPage = 1;
-
-    const pageText = document.getElementById('dressingPageText');
-    if (pageText) pageText.innerText = `${dressingPage} / ${totalPages}`;
-
-    const startIdx = (dressingPage - 1) * DRESSING_PAGE_SIZE;
-    const pageItems = ownedItems.slice(startIdx, startIdx + DRESSING_PAGE_SIZE);
-
-    let html = '';
-
-    for (let i = 0; i < DRESSING_PAGE_SIZE; i++) {
-        if (i < pageItems.length) {
-            const item = pageItems[i];
-            let isEquipped = false;
-
-            if (dressingCategory === 'hats') {
-                const curCol = dressingAvatar.hatColor || 'original';
-                isEquipped = (dressingAvatar.hat === item.id || (!dressingAvatar.hat && item.id === 'none')) && (curCol === item.colorHex || (curCol === 'original' && item.colorId === 'original'));
-            } else if (dressingCategory === 'hair') {
-                const curCol = dressingAvatar.hairColor || 'original';
-                // Berberde boyanmış renk hiçbir renkli karta uymaz; o zaman saçın asıl kartı seçili görünür
-                const isVariantColor = ownedItems.some(o => o.id === item.id && o.colorId !== 'original' && o.colorHex === curCol);
-                isEquipped = (dressingAvatar.hair === item.id || (!dressingAvatar.hair && item.id === 'none')) && (item.colorId === 'original' || !item.colorId ? !isVariantColor : curCol === item.colorHex);
-            } else if (dressingCategory === 'faces') {
-                const curCol = dressingAvatar.faceColor || 'original';
-                isEquipped = (dressingAvatar.face === item.id) && (curCol === item.colorHex || (curCol === 'original' && item.colorId === 'original'));
-            } else if (dressingCategory === 'watches') {
-                isEquipped = (dressingAvatar.watch === item.id || (!dressingAvatar.watch && item.id === 'none'));
-            } else if (dressingCategory === 'outfits') {
-                const curCol = dressingAvatar.outfitColor || dressingAvatar.color || 'original';
-                if (item.id === 'costume_invisibility') {
-                    isEquipped = (dressingAvatar.outfit === 'costume_invisibility' || dressingAvatar.costume === 'costume_invisibility');
-                } else if (item.id && item.id.startsWith('costume_')) {
-                    isEquipped = (dressingAvatar.costume === item.id || dressingAvatar.outfit === item.id);
-                } else {
-                    isEquipped = (dressingAvatar.outfit === item.id) && (curCol === item.colorHex || (curCol === 'original' && item.colorId === 'original'));
-                }
-            } else if (dressingCategory === 'tshirts') {
-                const curCol = dressingAvatar.shirtColor || dressingAvatar.color || 'original';
-                isEquipped = (!dressingAvatar.outfit && (dressingAvatar.shirt === item.id || dressingAvatar.color === item.id)) && (curCol === item.colorHex || (curCol === 'original' && item.colorId === 'original'));
-            } else if (dressingCategory === 'pants') {
-                const curCol = dressingAvatar.pantsColor || 'original';
-                isEquipped = (!dressingAvatar.outfit && dressingAvatar.pants === item.id) && (curCol === item.colorHex || (curCol === 'original' && item.colorId === 'original'));
-            } else if (dressingCategory === 'shoes') {
-                const curCol = dressingAvatar.shoesColor || 'original';
-                isEquipped = (dressingAvatar.shoes === item.id) && (curCol === item.colorHex || (curCol === 'original' && item.colorId === 'original'));
-            }
-
-            let visual = '';
-            if (item.icon) {
-                visual = `<div style="font-size: 26px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.25));">${item.icon}</div>`;
-            } else if (item.color) {
-                visual = `<div style="width: 28px; height: 28px; border-radius: 6px; background: ${item.color}; border: 1.5px solid rgba(0,0,0,0.15);"></div>`;
-            }
-
-            // Satın alınan renk rozeti (Ayrı eşya olarak rengini gösterir)
-            let colorBadge = '';
-            if (item.colorId && item.colorId !== 'original') {
-                colorBadge = `
-                    <div style="position: absolute; top: 3px; left: 3px; z-index: 5; display: flex; align-items: center; gap: 3px; background: rgba(15,23,42,0.85); padding: 1px 4px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.3); pointer-events: none;">
-                        <span style="width: 7px; height: 7px; border-radius: 50%; background: ${item.colorBg}; display: inline-block; border: 1px solid #fff;"></span>
-                        <span style="font-size: 7.5px; font-weight: 800; color: #f8fafc;">${item.colorName}</span>
-                    </div>
-                `;
-            }
-
-            // Kuşanılmışsa kırmızı '✕' çıkarma butonu
-            let unequipBadge = '';
-            if (isEquipped && item.id !== 'none' && item.id !== 'costume_none') {
-                unequipBadge = `
-                    <button type="button" 
-                            title="Çıkar"
-                            onclick="event.stopPropagation(); unequipDressingItem('${dressingCategory}', '${item.id}');"
-                            style="position: absolute; top: 3px; right: 3px; z-index: 6; width: 16px; height: 16px; border-radius: 50%; background: #ef4444; color: white; border: 1.5px solid #ffffff; font-weight: 900; font-size: 9px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; line-height: 1; box-shadow: 0 1px 3px rgba(0,0,0,0.3);">
-                        ✕
-                    </button>
-                `;
-            }
-
-            const activeCardStyle = isEquipped
-                ? 'background: #ede9fe; border: 2px solid #9333ea; box-shadow: inset 0 0 6px rgba(147, 51, 234, 0.2);'
-                : 'background: #ffffff; border: 1px solid #e2e8f0;';
-
-            const equippedRedLine = isEquipped
-                ? `<div style="position: absolute; bottom: 5px; width: 55%; height: 2px; background: #ef4444; border-radius: 1px;"></div>`
-                : '';
-
-            html += `
-                <div class="dressing-item-slot" 
-                     onclick="equipDressingItem('${dressingCategory}', '${item.id}', '${item.colorHex}', '${item.colorId}')"
-                     title="${item.displayName}"
-                     style="aspect-ratio: 1; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; padding: 4px; transition: all 0.15s; ${activeCardStyle}">
-                    ${colorBadge}
-                    ${unequipBadge}
-                    ${visual}
-                    ${equippedRedLine}
-                    <div style="font-size: 9px; font-weight: 700; color: #334155; text-align: center; margin-top: 2px; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        ${item.displayName}
-                    </div>
-                </div>
-            `;
-        } else {
-            // Boş Sanalika kutusu
-            html += `
-                <div style="aspect-ratio: 1; border-radius: 10px; background: #ffffff; border: 1.5px dashed #e2e8f0; display: flex; align-items: center; justify-content: center;">
-                </div>
-            `;
-        }
+// --- Çizim ---
+function renderDressingRoom() {
+    if (!isDressingRoomOpen) return;
+    const hasOutfit = dressingWorn('outfits') !== 'none';
+    for (const cat in DRESSING_CATEGORIES) {
+        const slot = dressingEl('dressingSlot_' + cat), info = DRESSING_CATEGORIES[cat], id = dressingWorn(cat), items = dressingOwned(cat);
+        const worn = id !== 'none' ? ((window.WARDROBE_CATALOG[cat] || []).concat(window.WARDROBE_CATALOG.costumes || []).find((i) => i.id === id) || items.find((i) => i.id === id)) : null;
+        const label = info.name + (worn ? ': ' + worn.name : '');
+        slot.title = label;
+        slot.setAttribute('aria-label', label);
+        slot.setAttribute('aria-expanded', String(dressingPanel === cat));
+        slot.innerHTML = (worn ? dressingPicture(cat, id, dressingColor(cat), 'bz-gres', worn.icon || info.icon) : `<span class="bz-gbos">${info.icon}</span>`)
+            + (hasOutfit && (cat === 'tshirts' || cat === 'pants') ? '<small class="is-set">(Takımda)</small>' : `<small>x${items.length}</small>`);
     }
-
-    grid.innerHTML = html;
+    document.querySelectorAll('#dressingModels button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.model === dressingAvatar.model)));
+    dressingEl('dressingAngleBadge').textContent = DRESSING_FACINGS[dressingFacingIdx][1];
+    dressingEl('dressingLooksBtn').setAttribute('aria-expanded', String(dressingPanel === 'looks'));
+    renderDressingPanel();
+    moveDressingStage();
 }
-window.renderDressingCategoryUI = renderDressingCategoryUI;
 
-function equipDressingItem(category, id, colorHex = 'original', colorId = 'original') {
-    if (!dressingAvatar) return;
+function renderDressingPanel() {
+    const box = dressingEl('dressingPanel');
+    const oldGrid = dressingEl('dressingItemsGrid');
+    const scroll = oldGrid && !dressingPanelIsNew ? [oldGrid.scrollLeft, oldGrid.scrollTop] : [0, 0];
+    if (!dressingPanel) { box.style.display = 'none'; box.innerHTML = ''; return; }
 
-    if (category === 'hats') {
-        dressingAvatar.hat = id;
-        dressingAvatar.hatColor = colorHex;
-    } else if (category === 'hair') {
-        dressingAvatar.hair = id;
-        if (colorHex !== 'original') dressingAvatar.hairColor = colorHex; // Saç boyası yeni modelde de kalır
-    } else if (category === 'faces') {
-        dressingAvatar.face = id;
-        dressingAvatar.faceColor = colorHex;
-    } else if (category === 'watches') {
-        dressingAvatar.watch = id;
-    } else if (category === 'outfits') {
-        // Eğer zaten bu kostüm veya görünmezlik kostümü kuşanılmışsa: ÇIKAR (toggle unequip)!
-        let isAlready = false;
-        if (id === 'costume_invisibility' || id === 'invisibility') {
-            isAlready = (dressingAvatar.outfit === 'costume_invisibility' || dressingAvatar.costume === 'costume_invisibility');
-        } else if (id && id.startsWith('costume_')) {
-            isAlready = (dressingAvatar.costume === id || dressingAvatar.outfit === id);
-        } else {
-            isAlready = (dressingAvatar.outfit === id);
-        }
+    const looks = dressingPanel === 'looks', info = DRESSING_CATEGORIES[dressingPanel];
+    const list = looks ? (dressingLooks[dressingAvatar.model] || []) : dressingOwned(dressingPanel);
+    const none = !looks && info.none && !(dressingAvatar.model === 'k4c' && !(dressingPanel in window.K4CAvatar.SLOT)) ? 1 : 0;
+    const isEmpty = !looks && !list.length;
+    const cards = looks ? list.length + (list.length < DRESSING_MAX_LOOKS ? 1 : 0) : (isEmpty ? 0 : list.length + none);
+    const title = looks ? '⭐ Kombinlerim' : `${info.icon} ${info.name}`;
+    let emptyText = isEmpty ? info.empty : '';
+    if (isEmpty && dressingAvatar.model === 'k4c') emptyText = 'K4C deneme aşamasında; bu bölümde henüz parçası yok.';
 
-        if (isAlready || id === 'costume_none') {
-            unequipDressingItem('outfits', id);
-            return;
-        }
-
-        // TAKIM HEM ÜSTÜ HEM ALTI KAPSAR: Ayrık Tişört ve Pantolon seçimleri çıkarılır
-        dressingAvatar.outfit = id;
-        dressingAvatar.outfitColor = colorHex;
-        dressingAvatar.shirtColor = colorHex;
-        dressingAvatar.color = colorHex;
-        dressingAvatar.shirt = null;
-        dressingAvatar.pants = null;
-
-        if (id === 'costume_invisibility' || id === 'invisibility') {
-            dressingAvatar.costume = null;
-            dressingAvatar.outfit = 'costume_invisibility';
-        } else if (id && id.startsWith('costume_') && id !== 'costume_none') {
-            dressingAvatar.costume = id;
-            dressingAvatar.outfit = id;
-        } else {
-            dressingAvatar.costume = null;
-        }
-    } else if (category === 'tshirts') {
-        dressingAvatar.costume = null;
-        dressingAvatar.outfit = null;
-        dressingAvatar.outfit = null;
-        dressingAvatar.shirt = id;
-        dressingAvatar.shirtColor = colorHex;
-        dressingAvatar.color = colorHex;
-        if (!dressingAvatar.pants) {
-            dressingAvatar.pants = (dressingAvatar.model === 'karakter_2' ? 'pants_k2_tactical_jogger' : 'pants_classic_jeans');
-        }
-    } else if (category === 'pants') {
-        dressingAvatar.outfit = null;
-        dressingAvatar.pants = id;
-        dressingAvatar.pantsColor = colorHex;
-        if (!dressingAvatar.shirt) {
-            dressingAvatar.shirt = (dressingAvatar.model === 'karakter_2' ? 'k2_cyber_street' : '#3b82f6');
-            dressingAvatar.shirtColor = dressingAvatar.shirt;
-            dressingAvatar.color = dressingAvatar.shirt;
-        }
-    } else if (category === 'shoes') {
-        dressingAvatar.shoes = id;
-        dressingAvatar.shoesColor = colorHex;
-    }
-
-    updateDressingCategoryCounts();
-    renderDressingCategoryUI();
-    renderDressingAvatar();
+    box.className = `bz-dpan ${dressingSide()}${dressingPanelIsNew ? ' yeni' : ''}${cards > 4 ? ' cok' : ''}${isEmpty ? ' yok' : ''}`;
+    box.setAttribute('aria-label', looks ? 'Kombinlerim' : info.name);
+    box.innerHTML = `<div class="bz-dbas"><span>${title}</span><small>${looks ? `${list.length} / ${DRESSING_MAX_LOOKS}` : list.length}</small></div>`
+        + (isEmpty ? `<p class="bz-dyok">${emptyText}</p>` : '')
+        + `<div id="dressingItemsGrid">${looks ? dressingLookCards(list) : (isEmpty ? '' : dressingItemCards(list, none))}${dressingBlanks(cards)}</div>`;
+    box.style.display = 'flex';
+    dressingPanelIsNew = false;
+    const grid = dressingEl('dressingItemsGrid');
+    grid.scrollLeft = scroll[0];
+    grid.scrollTop = scroll[1];
 }
-window.equipDressingItem = equipDressingItem;
 
-function unequipDressingItem(category, id) {
-    if (!dressingAvatar) return;
-
-    if (category === 'hats') {
-        dressingAvatar.hat = 'none';
-        dressingAvatar.hatColor = 'original';
-    } else if (category === 'hair') {
-        dressingAvatar.hair = 'none';
-    } else if (category === 'faces') {
-        dressingAvatar.face = 'none';
-        dressingAvatar.faceColor = 'original';
-    } else if (category === 'watches') {
-        dressingAvatar.watch = 'none';
-    } else if (category === 'outfits') {
-        // Takım ve kostüm çıkarılınca standart tişört ve pantolon geri giyilir
-        dressingAvatar.outfit = null;
-        dressingAvatar.costume = null;
-        dressingAvatar.outfitColor = 'original';
-        const isFem = (dressingAvatar.isFemale || dressingAvatar.gender === 'female');
-        dressingAvatar.shirt = (dressingAvatar.model === 'karakter_2' ? (isFem ? 'top_k2_cyber_crop' : 'k2_cyber_street') : (isFem ? '#ec4899' : '#3b82f6'));
-        dressingAvatar.color = dressingAvatar.shirt;
-        dressingAvatar.shirtColor = 'original';
-        dressingAvatar.pants = (dressingAvatar.model === 'karakter_2' ? (isFem ? 'pants_k2_cargo_mini' : 'pants_k2_tactical_jogger') : 'pants_classic_jeans');
-        dressingAvatar.pantsColor = 'original';
-    } else if (category === 'tshirts') {
-        dressingAvatar.shirt = (dressingAvatar.model === 'karakter_2' ? 'k2_cyber_street' : '#3b82f6');
-        dressingAvatar.color = dressingAvatar.shirt;
-        dressingAvatar.shirtColor = 'original';
-    } else if (category === 'pants') {
-        dressingAvatar.pants = (dressingAvatar.model === 'karakter_2' ? 'pants_k2_tactical_jogger' : 'pants_classic_jeans');
-        dressingAvatar.pantsColor = 'original';
-    } else if (category === 'shoes') {
-        dressingAvatar.shoes = 'none';
-        dressingAvatar.shoesColor = 'original';
-    }
-
-    updateDressingCategoryCounts();
-    renderDressingCategoryUI();
-    renderDressingAvatar();
+function dressingItemCards(list, none) {
+    const cat = dressingPanel, info = DRESSING_CATEGORIES[cat], worn = dressingWorn(cat), color = dressingColor(cat);
+    // Berberde boyanmış saç hiçbir renkli karta uymaz; o zaman saçın asıl kartı seçili görünür
+    const variantWorn = list.some((o) => o.id === worn && o.colorId !== 'original' && o.colorHex === color);
+    const canTakeOff = !(dressingAvatar.model === 'k4c' && (cat === 'tshirts' || cat === 'pants'));
+    return list.map((it, i) => {
+        const isOn = it.id === worn && (it.colorId === 'original' ? !variantWorn : it.colorHex === color);
+        const name = dressingEsc(it.displayName || it.name);
+        const badge = it.colorId !== 'original' ? `<div class="bz-drenk"><i style="background:${it.colorBg}"></i>${dressingEsc(it.colorName)}</div>` : '';
+        const off = isOn && canTakeOff ? `<button type="button" class="bz-dcik" data-act="off" title="Çıkar" aria-label="${name}: çıkar">✕</button>` : '';
+        return `<div class="bz-dslot" data-act="wear" data-i="${i}" role="button" tabindex="0" aria-pressed="${isOn}" aria-label="${name}" title="${name}">${badge}${off}${dressingPicture(cat, it.id, it.colorHex, 'bz-gimg', it.icon)}<div class="bz-gad">${name}</div></div>`;
+    }).join('') + (none ? `<div class="bz-dslot" data-act="off" role="button" tabindex="0" aria-pressed="${worn === 'none'}" aria-label="${info.none[0]}" title="${info.none[0]}"><div class="bz-gyok">${info.none[1]}</div><div class="bz-gad">${info.none[0]}</div></div>` : '');
 }
-window.unequipDressingItem = unequipDressingItem;
 
-function changeDressingPage(delta) {
-    const curModel = (dressingAvatar && dressingAvatar.model) || (myAvatar && myAvatar.model) || 'classic_2';
-    const ownedItems = getDressingOwnedItems(dressingCategory, curModel);
-
-    const totalPages = Math.max(1, Math.ceil(ownedItems.length / DRESSING_PAGE_SIZE));
-    dressingPage = Math.max(1, Math.min(totalPages, dressingPage + delta));
-    renderDressingCategoryUI();
+function dressingLookCards(list) {
+    return list.map((look, i) => {
+        const isOn = dressingWearsLook(look), sure = dressingDeleteId === look.id, n = `Kombin ${i + 1}`;
+        const av = dressingWithLook(look);
+        return `<div class="bz-dslot kom" data-act="look" data-id="${dressingEsc(look.id)}" role="button" tabindex="0" aria-pressed="${isOn}" aria-label="${n}: dene" title="${n}">${BazaarItemArt.figure(av, JSON.stringify([look, av.model, av.gender, av.skinColor, av.hairColor]), 'bz-komimg')}<span class="bz-komad">${n}</span>`
+            + `<button type="button" class="bz-dcik${sure ? ' is-sure' : ''}" data-act="look-del" data-id="${dressingEsc(look.id)}" aria-label="${n}: ${sure ? 'silmeyi onayla' : 'sil'}">${sure ? 'Sil?' : '✕'}</button></div>`;
+    }).join('') + (list.length < DRESSING_MAX_LOOKS ? '<div class="bz-dslot kom is-add" data-act="look-save" role="button" tabindex="0" aria-label="Üstündekini kombin olarak kaydet" title="Üstündekini kaydet"><b>＋</b><span>Kaydet</span></div>' : '');
 }
-window.changeDressingPage = changeDressingPage;
+
+// Eski usul boş kutular; kaç sütun göründüğüne göre fazlası CSS ile gizlenir (b3 üç, b4 dört, b2 iki sütun, b1 tek sıra)
+function dressingBlanks(n) {
+    const fill = (cols, min) => Math.max(min, Math.ceil(n / cols) * cols);
+    const need = [['b3', fill(3, 9)], ['b4', fill(4, 8)], ['b2', fill(2, 8)], ['b1', Math.max(4, n)]];
+    const total = Math.max(...need.map((q) => q[1]));
+    let out = '';
+    for (let i = n; i < total; i++) out += `<div class="bz-dbos ${need.filter((q) => i < q[1]).map((q) => q[0]).join(' ')}"></div>`;
+    return out;
+}
+
+// --- Yer: masaüstünde başlıktan sürüklenir; kenara yanaşınca panel boş kalan tarafa açılır ---
+const dressingCanDrag = () => document.body.classList.contains('bz-desk');
+function dressingSide() {
+    const want = DRESSING_LEFT.includes(dressingPanel) ? 'sol' : 'sag';
+    if (!dressingCanDrag()) return want;
+    const w = dressingEl('dressingRoomModal').clientWidth, need = Math.min(290, w / 2 - 150) + 14, free = (w - 268) / 2;
+    const left = free + dressingShift.x, right = free - dressingShift.x;
+    if (want === 'sol' && left < need && right > left) return 'sag';
+    if (want === 'sag' && right < need && left > right) return 'sol';
+    return want;
+}
+function moveDressingStage() {
+    const drag = dressingCanDrag();
+    dressingEl('dressingHeader').classList.toggle('tas', drag);
+    dressingEl('dressingStage').style.transform = drag && (dressingShift.x || dressingShift.y) ? `translate(${dressingShift.x}px, ${dressingShift.y}px)` : '';
+}
+
+// --- Karakter ---
+function drawDressingAvatar() {
+    const c = dressingEl('dressingAvatarCanvas');
+    const ctx = c.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.scale(6, 6);
+    BazaarItemArt.drawFigure(ctx, dressingAvatar, DRESSING_FACINGS[dressingFacingIdx][0], 0);
+}
+function animateDressingAvatar() {
+    let last = 0;
+    const step = (t) => {
+        if (!isDressingRoomOpen) return;
+        if (t - last > 40) { last = t; drawDressingAvatar(); }
+        requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+}
 
 function rotateDressingAvatar(delta) {
-    dressingFacingIdx = (dressingFacingIdx + delta + DRESSING_FACING_KEYS.length) % DRESSING_FACING_KEYS.length;
-    dressingFacing = DRESSING_FACING_KEYS[dressingFacingIdx];
-
-    const badge = document.getElementById('dressingAngleBadge');
-    if (badge) badge.innerText = DRESSING_FACING_LABELS[dressingFacing] || 'Ön';
-
-    renderDressingAvatar();
+    dressingFacingIdx = (dressingFacingIdx + delta + DRESSING_FACINGS.length) % DRESSING_FACINGS.length;
+    dressingEl('dressingAngleBadge').textContent = DRESSING_FACINGS[dressingFacingIdx][1];
 }
 window.rotateDressingAvatar = rotateDressingAvatar;
 
-function renderDressingAvatar() {
-    const canvas = document.getElementById('dressingAvatarCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+// Aynı düğmeye yeniden basmak paneli kapatır; aynı anda tek panel açık durur
+function toggleDressingPanel(name) {
+    dressingPanel = dressingPanel === name ? '' : name;
+    dressingPanelIsNew = !!dressingPanel;
+    dressingDeleteId = '';
+    renderDressingRoom();
+}
+window.toggleDressingPanel = toggleDressingPanel;
 
-    const cX = canvas.width / 2;
-    const cY = 125;
-
-    // Zemin hafif Sanalika elips gölgesi
-    ctx.fillStyle = 'rgba(147, 51, 234, 0.12)';
-    ctx.beginPath();
-    ctx.ellipse(cX, cY + 22, 44, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.beginPath();
-    ctx.ellipse(cX, cY + 22, 28, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.save();
-    ctx.translate(cX, cY);
-    ctx.scale(1.7, 1.7);
-
-    const av = dressingAvatar || myAvatar;
-    const isWearingInvis = !!(av && (av.outfit === 'costume_invisibility' || av.costume === 'costume_invisibility'));
-    const costumeId = av && (av.costume || (av.outfit && av.outfit.startsWith('costume_') && av.outfit !== 'costume_invisibility' ? av.outfit : null));
-
-    if (isWearingInvis) {
-        ctx.save();
-        ctx.globalAlpha = 0.38;
-        ctx.shadowColor = "rgba(56, 189, 248, 0.85)";
-        ctx.shadowBlur = 10;
-        const isK2 = (av && av.model === 'karakter_2');
-        if (isK2 && typeof Karakter2Renderer !== 'undefined') {
-            Karakter2Renderer.draw(ctx, 0, 0, av, dressingFacing, false, 0, 0, false, true);
-        } else if (typeof drawClassic2Avatar === 'function') {
-            drawClassic2Avatar(ctx, 0, 0, av, dressingFacing, false, 0, 0, false, true);
-        }
-        ctx.restore();
-    } else if (typeof AnimalCostumeRenderer !== 'undefined' && AnimalCostumeRenderer.isCostume(costumeId)) {
-        AnimalCostumeRenderer.draw(ctx, 0, 0, av, dressingFacing, false, false, 0, true);
-    } else if (typeof ZombieCostumeRenderer !== 'undefined' && ZombieCostumeRenderer.isCostume(costumeId)) {
-        ZombieCostumeRenderer.draw(ctx, 0, 0, av, dressingFacing, false, false, 0, true);
+// --- Giy / çıkar ---
+function wearDressingItem(cat, item) {
+    const part = DRESSING_CATEGORIES[cat].part, a = dressingAvatar, color = item.colorHex || 'original';
+    if (a.model === 'k4c' && cat !== 'outfits') {
+        a.k4c = { ...a.k4c, [part]: item.id };
+        a.outfit = a.costume = null; // kostüm K4C'yi tümüyle örtüyordu
+    } else if (cat === 'outfits') {
+        // Takım hem üstü hem altı kaplar
+        a.outfit = item.id;
+        a.costume = item.id.startsWith('costume_') && item.id !== 'costume_invisibility' ? item.id : null;
+        a.outfitColor = a.shirtColor = a.color = color;
+        a.shirt = a.pants = null;
+    } else if (cat === 'tshirts' || cat === 'pants') {
+        const base = dressingDefaults();
+        a.outfit = a.costume = null;
+        a[part] = item.id;
+        a[part + 'Color'] = color;
+        if (cat === 'tshirts') a.color = color === 'original' ? item.id : color;
+        if (!a.shirt) { a.shirt = a.color = base.shirt; a.shirtColor = 'original'; }
+        if (!a.pants) { a.pants = base.pants; a.pantsColor = 'original'; }
+    } else if (cat === 'hair') {
+        a.hair = item.id;
+        if (color !== 'original') a.hairColor = color; // saç boyası yeni modelde de kalır
     } else {
-        const isK2 = (av && av.model === 'karakter_2');
-        if (isK2 && typeof Karakter2Renderer !== 'undefined') {
-            Karakter2Renderer.draw(ctx, 0, 0, av, dressingFacing, false, 0, 0, false, true);
-        } else if (typeof drawClassic2Avatar === 'function') {
-            drawClassic2Avatar(ctx, 0, 0, av, dressingFacing, false, 0, 0, false, true);
-        }
+        a[part] = item.id;
+        if (cat !== 'watches') a[part + 'Color'] = color;
     }
-
-    ctx.restore();
+    renderDressingRoom();
 }
-window.renderDressingAvatar = renderDressingAvatar;
 
-function saveAndApplyDressingOutfit() {
-    if (!dressingAvatar) return;
-
-    try {
-        // Model ve kıyafet kombinasyonunu sunucuya kaydet
-        if (typeof socket !== 'undefined' && socket.emit) {
-            socket.emit('setAvatarModel', { model: dressingAvatar.model });
-            socket.emit('saveDressingOutfit', { avatar: dressingAvatar });
-        }
-
-        // Görünmezlik kostümü çıkarıldıysa görünmezlik süresini sıfırla
-        if (dressingAvatar.outfit !== 'costume_invisibility' && dressingAvatar.costume !== 'costume_invisibility') {
-            dressingAvatar.invisibilityExpiresAt = 0;
-            if (typeof myAvatar !== 'undefined') myAvatar.invisibilityExpiresAt = 0;
-            if (typeof myId !== 'undefined' && typeof players !== 'undefined' && players[myId]) {
-                players[myId].invisibilityExpiresAt = 0;
-            }
-        }
-
-        // Client tarafında anında güncelle
-        myAvatar = { ...myAvatar, ...dressingAvatar };
-        if (typeof window.previewAvatar !== 'undefined') {
-            window.previewAvatar = { ...myAvatar };
-        }
-        if (typeof myId !== 'undefined' && typeof players !== 'undefined' && players[myId]) {
-            players[myId].model = dressingAvatar.model;
-            players[myId].face = dressingAvatar.face;
-            players[myId].hat = dressingAvatar.hat;
-            players[myId].hair = dressingAvatar.hair;
-            players[myId].watch = dressingAvatar.watch;
-            players[myId].shirt = dressingAvatar.shirt;
-            players[myId].pants = dressingAvatar.pants;
-            players[myId].shoes = dressingAvatar.shoes;
-            players[myId].outfit = dressingAvatar.outfit;
-            players[myId].costume = dressingAvatar.costume;
-            Object.assign(players[myId], myAvatar);
-            if (players[myId].avatar) {
-                Object.assign(players[myId].avatar, myAvatar);
-            }
-        }
-
-        if (typeof updateModelSelectorUI === 'function') {
-            try { updateModelSelectorUI(); } catch (e) { console.warn(e); }
-        }
-        if (typeof renderWardrobeUI === 'function') {
-            try { renderWardrobeUI(); } catch (e) { console.warn(e); }
-        }
-        if (typeof drawAvatarPreview === 'function') {
-            try { drawAvatarPreview(); } catch (e) { console.warn(e); }
-        }
-    } catch (outerErr) {
-        console.error('Error during saveAndApplyDressingOutfit:', outerErr);
-    } finally {
-        closeDressingRoomModal();
+function takeOffDressingItem(cat) {
+    const part = DRESSING_CATEGORIES[cat].part, a = dressingAvatar;
+    if (cat === 'outfits') {
+        const base = dressingDefaults();
+        a.outfit = a.costume = null;
+        a.outfitColor = a.shirtColor = a.pantsColor = 'original';
+        a.shirt = a.color = base.shirt;
+        a.pants = base.pants;
+    } else if (a.model === 'k4c') {
+        a.k4c = { ...a.k4c, [part]: 'none' };
+    } else if (cat === 'tshirts' || cat === 'pants') {
+        a[part] = dressingDefaults()[part];
+        a[part + 'Color'] = 'original';
+        if (cat === 'tshirts') a.color = a.shirt;
+    } else {
+        a[part] = 'none';
+        if (cat !== 'watches' && cat !== 'hair') a[part + 'Color'] = 'original';
     }
+    renderDressingRoom();
 }
-window.saveAndApplyDressingOutfit = saveAndApplyDressingOutfit;
 
-
-function updateDressingModelUI() {
-    const curModel = (dressingAvatar && dressingAvatar.model) || 'classic_2';
-    const isK2 = (curModel === 'karakter_2');
-    const btn1 = document.getElementById('dressingBtnModel1');
-    const btn2 = document.getElementById('dressingBtnModel2');
-
-    const resetBtn = (btn) => {
-        if (!btn) return;
-        btn.style.background = 'transparent';
-        btn.style.color = '#64748b';
-        btn.style.boxShadow = 'none';
-    };
-
-    resetBtn(btn1);
-    resetBtn(btn2);
-
-    if (isK2 && btn2) {
-        btn2.style.background = 'linear-gradient(135deg, #a855f7, #7e22ce)';
-        btn2.style.color = '#ffffff';
-        btn2.style.boxShadow = '0 2px 6px rgba(126, 34, 206, 0.4)';
-    } else if (btn1) {
-        btn1.style.background = 'linear-gradient(135deg, #38bdf8, #0284c7)';
-        btn1.style.color = '#ffffff';
-        btn1.style.boxShadow = '0 2px 6px rgba(2, 132, 199, 0.4)';
-    }
-}
-window.updateDressingModelUI = updateDressingModelUI;
-
+// --- Karakter değiştirme ---
 function switchDressingModel(modelId) {
     if (!dressingAvatar) return;
-    const validModel = (modelId === 'karakter_2' || modelId === 'character_2') ? 'karakter_2' : 'classic_2';
-    if (dressingAvatar.model === validModel) return;
-
-    dressingAvatar.model = validModel;
-
-    if (validModel === 'karakter_2') {
-        const isFem = (dressingAvatar.isFemale || dressingAvatar.gender === 'female');
-        if (!dressingAvatar.hairColor) dressingAvatar.hairColor = 'original';
-        if (!dressingAvatar.hat || dressingAvatar.hat === 'none' || dressingAvatar.hat === 'bere') {
-            dressingAvatar.hat = isFem ? 'hair_k2_wavy_shoulder' : 'hair_k2_anime_spiky';
+    const a = dressingAvatar, model = normalizeAvatarModel(modelId);
+    if (a.model === model) return;
+    const pick = () => Object.fromEntries(DRESSING_WEAR_KEYS.map((k) => [k, a[k]]));
+    dressingWear[a.model] = JSON.parse(JSON.stringify(pick()));
+    a.model = model;
+    if (dressingWear[model]) Object.assign(a, dressingWear[model]);
+    else if (model !== 'k4c') {
+        // Yeni karaktere olmayan parçalar çıkar, üst ve alt başlangıç parçasına döner
+        const base = dressingDefaults();
+        for (const cat in DRESSING_CATEGORIES) {
+            const part = DRESSING_CATEGORIES[cat].part, id = a[part];
+            if (!id || id === 'none' || getDressingOwnedItems(cat, model).some((i) => i.id === id)) continue;
+            a[part] = base[part] || (cat === 'outfits' ? null : cat === 'shoes' ? 'sneakers' : 'none');
+            if (cat !== 'hair') a[part + 'Color'] = 'original';
         }
-        if (dressingAvatar.outfit === 'outfit_c2_gentleman') {
-            dressingAvatar.outfit = null;
+        if (!a.outfit) {
+            a.shirt = a.shirt || base.shirt;
+            a.pants = a.pants || base.pants;
+            a.color = /^#/.test(a.shirtColor || '') ? a.shirtColor : a.shirt;
         }
-        if (!dressingAvatar.outfit) {
-            if (!dressingAvatar.shirt || dressingAvatar.shirt === '#3b82f6' || dressingAvatar.shirt === '#ec4899') {
-                dressingAvatar.shirt = isFem ? 'top_k2_cyber_crop' : 'k2_cyber_street';
-                dressingAvatar.color = dressingAvatar.shirt;
-            }
-            if (!dressingAvatar.pants || dressingAvatar.pants === 'pants_classic_jeans') {
-                dressingAvatar.pants = isFem ? 'pants_k2_cargo_mini' : 'pants_k2_tactical_jogger';
-            }
-        }
-    } else {
-        if (dressingAvatar.hat && dressingAvatar.hat.startsWith('hair_k2_')) {
-            dressingAvatar.hat = 'bere';
-        }
-        if (!dressingAvatar.outfit) {
-            if (dressingAvatar.shirt && dressingAvatar.shirt.startsWith('k2_')) {
-                dressingAvatar.shirt = '#3b82f6';
-                dressingAvatar.color = '#3b82f6';
-            }
-            if (dressingAvatar.pants && dressingAvatar.pants.startsWith('pants_k2_')) {
-                dressingAvatar.pants = 'pants_classic_jeans';
-            }
-        }
+    } else if (a.heldItem && a.heldItem !== 'none' && typeof showFloatingToast === 'function') {
+        showFloatingToast('🧪 K4C henüz eline eşya alamıyor');
     }
-
-    updateDressingModelUI();
-    updateDressingCategoryCounts();
-    renderDressingCategoryUI();
-    renderDressingAvatar();
+    dressingDeleteId = '';
+    renderDressingRoom();
 }
 window.switchDressingModel = switchDressingModel;
 
-// Renk seçimi yalnızca satın alırken (Gardırop) yapılır; Kıyafetlerim sekmesinde her renk ayrı eşyadır.
+// --- Kombinler ---
+const DRESSING_LOOK_PARTS = ['hat', 'hair', 'face', 'watch', 'shoes', 'outfit', 'shirt', 'pants'];
+function dressingWithLook(look) {
+    const a = { ...dressingAvatar };
+    if (look.k4c) return { ...a, k4c: { ...look.k4c }, outfit: null, costume: null };
+    for (const p of DRESSING_LOOK_PARTS) {
+        a[p] = look[p] || (['outfit', 'shirt', 'pants'].includes(p) ? null : 'none');
+        if (p !== 'watch' && p !== 'hair') a[p + 'Color'] = look[p + 'Color'] || 'original';
+    }
+    if (look.hairColor) a.hairColor = look.hairColor;
+    a.costume = a.outfit && a.outfit.startsWith('costume_') ? a.outfit : null;
+    a.color = a.outfit ? a.outfitColor : (/^#/.test(a.shirtColor) ? a.shirtColor : a.shirt);
+    return a;
+}
+function dressingWearsLook(look) {
+    const a = dressingAvatar;
+    if (look.k4c) return !a.costume && Object.keys(look.k4c).every((k) => (a.k4c[k] || 'none') === look.k4c[k]);
+    const hex = (v) => (/^#/.test(v || '') ? v : 'original');
+    return DRESSING_LOOK_PARTS.every((p) => {
+        const v = a.outfit && (p === 'shirt' || p === 'pants') ? 'none' : (a[p] || 'none');
+        if (v !== (look[p] || 'none')) return false;
+        return ['watch', 'hair'].includes(p) || v === 'none' || hex(a[p + 'Color']) === hex(look[p + 'Color']) || hex(a[p + 'Color']) === v;
+    });
+}
+function setDressingLooks(looks) {
+    dressingLooks = looks && typeof looks === 'object' ? looks : {};
+    if (isDressingRoomOpen && dressingPanel === 'looks') renderDressingPanel();
+}
+socket.on('loginSuccess', (data) => { if (data && data.looks) setDressingLooks(data.looks); });
+socket.on('looksUpdate', (data) => {
+    if (!data) return;
+    setDressingLooks(data.looks);
+    if (data.note && typeof showFloatingToast === 'function') showFloatingToast('⭐ ' + data.note);
+});
 
+// --- Kaydet ---
+function saveAndApplyDressingOutfit() {
+    if (!dressingAvatar) return;
+    socket.emit('saveDressingOutfit', { avatar: dressingAvatar });
+    if (dressingAvatar.outfit !== 'costume_invisibility') {
+        dressingAvatar.invisibilityExpiresAt = 0;
+        if (typeof players !== 'undefined' && players[myId]) players[myId].invisibilityExpiresAt = 0;
+    }
+    // Sunucu yanıtı gelene kadar yeni görünüm hemen çizilir; reddedilen parça wardrobeUpdate ile düzelir
+    myAvatar = { ...myAvatar, ...dressingAvatar };
+    window.previewAvatar = { ...myAvatar };
+    if (typeof players !== 'undefined' && players[myId]) {
+        Object.assign(players[myId], myAvatar);
+        if (players[myId].avatar) Object.assign(players[myId].avatar, myAvatar);
+    }
+    if (typeof updateModelSelectorUI === 'function') updateModelSelectorUI();
+    closeDressingRoomModal();
+}
+window.saveAndApplyDressingOutfit = saveAndApplyDressingOutfit;
+
+// --- Olaylar ---
+(function bindDressingRoom() {
+    const panel = dressingEl('dressingPanel'), header = dressingEl('dressingHeader'), modal = dressingEl('dressingRoomModal');
+    if (!panel || !header) return;
+    const act = (e) => {
+        const el = e.target.closest('[data-act]');
+        if (!el) return;
+        const looks = dressingLooks[dressingAvatar.model] || [];
+        const look = looks.find((l) => l.id === el.dataset.id);
+        const kind = el.dataset.act;
+        if (kind !== 'look-del') dressingDeleteId = '';
+        if (kind === 'wear') {
+            const item = dressingOwned(dressingPanel)[+el.dataset.i];
+            if (!item) return;
+            if (dressingPanel === 'outfits' && dressingWorn('outfits') === item.id) takeOffDressingItem('outfits');
+            else wearDressingItem(dressingPanel, item);
+        } else if (kind === 'off') takeOffDressingItem(dressingPanel);
+        else if (kind === 'look' && look) { Object.assign(dressingAvatar, dressingWithLook(look)); renderDressingRoom(); }
+        else if (kind === 'look-save') socket.emit('saveLook', { avatar: dressingAvatar });
+        else if (kind === 'look-del' && look) {
+            if (dressingDeleteId === look.id) { dressingDeleteId = ''; socket.emit('deleteLook', { model: dressingAvatar.model, id: look.id }); }
+            else { dressingDeleteId = look.id; renderDressingPanel(); }
+        }
+    };
+    panel.addEventListener('click', act);
+    panel.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.bz-dslot')) { e.preventDefault(); act(e); }
+    });
+
+    let from = null;
+    header.addEventListener('pointerdown', (e) => {
+        if (!dressingCanDrag() || e.target.closest('button')) return;
+        from = { x: e.clientX - dressingShift.x, y: e.clientY - dressingShift.y };
+        header.setPointerCapture(e.pointerId);
+    });
+    header.addEventListener('pointermove', (e) => {
+        if (!from) return;
+        const card = header.parentElement, limX = Math.max(0, (modal.clientWidth - card.offsetWidth) / 2), limY = Math.max(0, (modal.clientHeight - card.offsetHeight) / 2);
+        dressingShift.x = Math.max(-limX, Math.min(limX, e.clientX - from.x));
+        dressingShift.y = Math.max(-limY, Math.min(limY, e.clientY - from.y));
+        moveDressingStage();
+        if (dressingPanel) { panel.classList.toggle('sol', dressingSide() === 'sol'); panel.classList.toggle('sag', dressingSide() === 'sag'); }
+    });
+    const drop = () => { from = null; };
+    header.addEventListener('pointerup', drop);
+    header.addEventListener('pointercancel', drop);
+    window.addEventListener('bazaar:layout', () => { if (isDressingRoomOpen) { dressingShift.x = dressingShift.y = 0; renderDressingRoom(); } });
+})();

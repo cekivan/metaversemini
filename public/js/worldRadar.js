@@ -2,20 +2,38 @@
 (function () {
     'use strict';
 
+    // Sıra, img/ui/places.jpg içindeki küçük resimlerin sırasıdır (4 sütun x 3 satır); değişirse resim de değişmeli
     const RADAR_PLACES = [
-        { id: 'dostlar_kiraathanesi', icon: '☕', name: 'Dostlar Kıraathanesi', sub: '101 Okey · Batak · Tavla · Bilardo', cat: 'game', accent: '#f59e0b' },
-        { id: 'kafe',                 icon: '🎮', name: 'VIP Oyun Salonu',      sub: '101 · Satranç · XOX · Amiral',       cat: 'game', accent: '#38bdf8' },
-        { id: 'sokak',                icon: '🌳', name: 'Ana Meydan',           sub: 'Buluşma · Market · Emlak Ofisi',     cat: 'explore', accent: '#10b981' },
-        { id: 'meydan_neon',          icon: '🌃', name: 'Yeni Meydan 1',        sub: 'İzometrik Mahalle & Sohbet',         cat: 'explore', accent: '#22d3ee' },
-        { id: 'sahilv2',              icon: '🏖️', name: 'Sahil V2',             sub: 'Balık Tutma · Kuğu Tekne',           cat: 'game', accent: '#06b6d4' },
-        { id: 'sahil_yolu',           icon: '🌴', name: 'Sahil Yolu Kordonu',   sub: 'Kıyı Gezintisi & Gün Batımı',        cat: 'explore', accent: '#0ea5e9' },
-        { id: 'avm_kat1',             icon: '🛍️', name: 'Grand Sahil AVM',      sub: '2 Katlı Trend Butikler',             cat: 'explore', accent: '#ec4899' },
-        { id: 'star_caddesi',         icon: '🌟', name: 'Star Caddesi',         sub: 'Moda · Vitrin · Buluşma',            cat: 'explore', accent: '#facc15' },
-        { id: 'dedenin_yeri',         icon: '🎰', name: 'Dedenin Yeri',         sub: 'Blackjack 21 · Rulet · Slot',        cat: 'game', accent: '#a855f7' },
-        { id: 'kultur_merkezi_lobi',  icon: '🎭', name: 'Kültür Merkezi',       sub: 'Konser Sahnesi · Sinema',            cat: 'explore', accent: '#f43f5e' },
-        { id: 'housing_portal',       icon: '🏡', name: 'Konutlar & Evler',     sub: 'Kendi Evin & Arkadaş Ziyareti',      cat: 'explore', accent: '#8b5cf6' },
-        { id: 'cadde2',               icon: '⛏️', name: '2. Cadde & Maden',     sub: 'Kaya Madeni · Botanik · VIP',        cat: 'game', accent: '#fb923c' }
+        { id: 'dostlar_kiraathanesi', name: 'Dostlar Kıraathanesi', sub: 'Okey, batak, tavla' },
+        { id: 'kafe',                 name: 'Oyun Salonu',          sub: 'Bilardo, satranç, XOX' },
+        { id: 'meydan_neon',          name: 'Yeni Meydan',          sub: 'Buluşma ve sohbet' },
+        { id: 'sokak',                name: 'Ana Meydan',           sub: 'Market, emlak ofisi' },
+        { id: 'sahilv2',              name: 'Sahil',                sub: 'Balık, kuğu tekne' },
+        { id: 'sahil_yolu',           name: 'Sahil Yolu',           sub: 'Kıyı gezintisi' },
+        { id: 'avm_kat1',             name: 'AVM',                  sub: 'İki kat butik' },
+        { id: 'star_caddesi',         name: 'Star Caddesi',         sub: 'Moda ve vitrin' },
+        { id: 'dedenin_yeri',         name: 'Dedenin Yeri',         sub: 'Blackjack, rulet, slot' },
+        { id: 'kultur_merkezi_lobi',  name: 'Kültür Merkezi',       sub: 'Konser ve sinema' },
+        { id: 'housing_portal',       name: 'Konutlar',             sub: 'Evin ve arkadaşların' },
+        { id: 'cadde2',               name: '2. Cadde ve Maden',    sub: 'Maden, botanik' }
     ];
+
+    // Haritada ayrı kartı olmayan odalar hangi kartın içinde sayılır
+    const PARENT_PLACE = {
+        avm_kat2: 'avm_kat1',
+        sahil: 'sahilv2',
+        mine_cave: 'cadde2',
+        botanic_shop: 'cadde2',
+        kultur_merkezi_sahne: 'kultur_merkezi_lobi',
+        kultur_merkezi_sinema: 'kultur_merkezi_lobi',
+        kultur_merkezi_kulis: 'kultur_merkezi_lobi'
+    };
+    function placeOf(roomId) {
+        const r = String(roomId || '');
+        if (r.startsWith('house_')) return 'housing_portal';
+        if (r.startsWith('avm_magaza_')) return 'avm_kat1';
+        return PARENT_PLACE[r] || r;
+    }
 
     const ROOM_NAME_MAP = {};
     RADAR_PLACES.forEach(p => { ROOM_NAME_MAP[p.id] = p.name; });
@@ -52,8 +70,8 @@
         hottestCount: 0,
         ts: 0
     };
-    let activeFilter = 'all'; // 'all' | 'game' | 'explore'
     let pollTimer = null;
+    let lastHtml = '';
 
     function esc(s) {
         if (typeof window.escapeHtml === 'function') return window.escapeHtml(s);
@@ -95,17 +113,6 @@
         }
     }
 
-    function updateHotDot() {
-        const dot = document.getElementById('mmRadarHotDot');
-        if (!dot) return;
-        const hasWaiting = Array.isArray(radarState.openTables) && radarState.openTables.length > 0;
-        dot.style.display = hasWaiting ? 'inline-block' : 'none';
-        if (hasWaiting) {
-            const top = radarState.openTables[0];
-            dot.title = `${top.name}: ${top.isActive ? 'Canlı oyun (boş bot koltuğu)' : top.waitingFor + ' kişi aranıyor!'}`;
-        }
-    }
-
     function requestRadar() {
         if (window.socket && window.socket.connected) {
             window.socket.emit('getWorldRadar');
@@ -121,20 +128,12 @@
         }
     }
 
-    function setFilter(cat, ev) {
-        if (ev && ev.stopPropagation) ev.stopPropagation();
-        activeFilter = cat || 'all';
-        render();
-    }
-
     function closeRadarMenu() {
         const menu = document.getElementById('placesDropdownMenu');
         if (menu) {
             menu.style.display = 'none';
             menu.classList.remove('active');
         }
-        const arrow = document.getElementById('placesArrow');
-        if (arrow) arrow.style.transform = 'rotate(0deg)';
     }
 
     function jumpToPlace(placeId) {
@@ -208,117 +207,49 @@
         const counts = Object.assign({}, window.roomPlayerCounts || {}, radarState.roomCounts || {});
         const totalOnline = Math.max(1, Number(radarState.totalOnline) || Object.values(counts).reduce((a, b) => a + (Number(b) || 0), 0) || 1);
 
-        // 1) Açık / Bekleyen Oyun Masaları bölümü (yalnızca canlı masa varsa görünür)
-        let tablesHtml = '';
-        if (radarState.openTables && radarState.openTables.length > 0) {
-            const rows = radarState.openTables.slice(0, 3).map(t => {
-                const em = GAME_EMOJI[t.category] || '🎲';
-                const statusBadge = t.isActive
-                    ? `<span class="mm-radar-pill live">Canlı · ${t.waitingFor} Bot Koltuğu</span>`
-                    : `<span class="mm-radar-pill hot">${t.seated}/${t.min} · ${t.waitingFor} Kişi Aranıyor!</span>`;
-                const betTag = t.bet > 0 ? ` · ${t.bet} TL` : ' · Ücretsiz';
-                return `
-                    <button type="button" class="mm-radar-table-card" onclick="window.WorldRadar.jumpToTable('${escJs(t.targetRoom)}','${escJs(t.baseType)}','${escJs(t.name)}')">
-                        <span class="mm-radar-table-ic">${em}</span>
-                        <div class="mm-radar-table-meta">
-                            <div class="mm-radar-table-name">${esc(t.name)}<span class="mm-radar-table-bet">${betTag}</span></div>
-                            <div class="mm-radar-table-sub">${statusBadge}</div>
-                        </div>
-                        <span class="mm-radar-go">Katıl →</span>
-                    </button>
-                `;
-            }).join('');
-            tablesHtml = `
-                <div class="mm-radar-sec">
-                    <div class="mm-radar-sec-title"><span>🔥 Açık Oyun Masaları</span></div>
-                    <div class="mm-radar-table-list">${rows}</div>
-                </div>
-            `;
-        }
+        const table = (radarState.openTables || [])[0];
+        const tableHtml = table ? `
+            <button type="button" class="bz-hmm" onclick="window.WorldRadar.jumpToTable('${escJs(table.targetRoom)}','${escJs(table.baseType)}','${escJs(table.name)}')">
+                <i>${GAME_EMOJI[table.category] || '🎲'}</i>
+                <span><b>${esc(table.name)}</b><small>${table.isActive ? 'Oyun sürüyor' : table.seated + '/' + table.min} · ${table.isActive ? table.waitingFor + ' bot koltuğu boş' : table.waitingFor + ' kişi aranıyor'} · ${table.bet > 0 ? Number(table.bet).toLocaleString('tr-TR') + ' TL' : 'Ücretsiz'}</small></span>
+                <em>Katıl</em>
+            </button>` : '';
 
-        // 2) Çevrimiçi Arkadaşlar bölümü (yalnızca çevrimiçi arkadaş varsa görünür)
-        let friendsHtml = '';
-        if (radarState.onlineFriends && radarState.onlineFriends.length > 0) {
-            const chips = radarState.onlineFriends.slice(0, 6).map(f => {
-                const loc = getRoomTitle(f.room);
-                const actionLabel = f.isInSameRoom ? 'Yanında' : 'Git →';
-                return `
-                    <button type="button" class="mm-radar-friend-chip ${f.isInSameRoom ? 'same' : ''}" onclick="window.WorldRadar.jumpToPlayerRoom('${escJs(f.room)}','${escJs(f.username)}')" title="${esc(f.username)} · ${esc(loc)}">
-                        <span class="mm-radar-live-dot"></span>
-                        <span class="mm-radar-friend-name">${esc(f.username)}</span>
-                        <span class="mm-radar-friend-loc">${esc(loc)}</span>
-                        <span class="mm-radar-friend-go">${actionLabel}</span>
-                    </button>
-                `;
-            }).join('');
-            friendsHtml = `
-                <div class="mm-radar-sec">
-                    <div class="mm-radar-sec-title"><span>👥 Çevrimiçi Arkadaşlar</span></div>
-                    <div class="mm-radar-friends-wrap">${chips}</div>
-                </div>
-            `;
-        }
+        const perPlace = {};
+        Object.keys(counts).forEach((r) => {
+            const p = placeOf(r);
+            perPlace[p] = (perPlace[p] || 0) + (Number(counts[r]) || 0);
+        });
+        const friendAt = {};
+        (radarState.onlineFriends || []).forEach((f) => {
+            const p = placeOf(f.room);
+            (friendAt[p] = friendAt[p] || []).push(f.username);
+        });
+        const busiest = Math.max(...RADAR_PLACES.map((p) => perPlace[p.id] || 0));
+        const herePlace = placeOf(curRoom);
 
-        // 3) Canlı Mekan Kartları (Kategori filtresi + canlı kalabalık sırası)
-        const list = RADAR_PLACES
-            .filter(p => activeFilter === 'all' || p.cat === activeFilter)
-            .map((p, idx) => {
-                let cnt = Number(counts[p.id]) || 0;
-                if (p.id === 'avm_kat1') cnt += (Number(counts.avm_kat2) || 0);
-                if (p.id === 'sahilv2') cnt += (Number(counts.sahil) || 0);
-                if (p.id === 'cadde2') cnt += (Number(counts.mine_cave) || 0) + (Number(counts.botanic_shop) || 0);
-                if (p.id === 'kultur_merkezi_lobi') cnt += (Number(counts.kultur_merkezi_sahne) || 0) + (Number(counts.kultur_merkezi_sinema) || 0);
-                const isHere = (curRoom === p.id) || (p.id === 'housing_portal' && String(curRoom).startsWith('house_'));
-                return { ...p, cnt, isHere, origIdx: idx };
-            })
-            .sort((a, b) => {
-                if (b.cnt !== a.cnt) return b.cnt - a.cnt;
-                return a.origIdx - b.origIdx;
-            });
-
-        const cardsHtml = list.map(p => {
-            let subText = p.sub;
-            if (p.id === 'sahilv2' && radarState.fishingCount > 0) {
-                subText = `🎣 ${radarState.fishingCount} kişi şu an balıkta!`;
-            }
-            const badgeHtml = p.isHere
-                ? `<span class="mm-radar-cnt here">BURADASIN${p.cnt > 0 ? ' · ' + p.cnt : ''}</span>`
-                : (p.cnt > 0
-                    ? `<span class="mm-radar-cnt active">🔥 ${p.cnt}</span>`
-                    : `<span class="mm-radar-cnt">0</span>`);
-            return `
-                <button type="button" class="mm-radar-card ${p.isHere ? 'is-here' : ''} ${p.cnt > 0 ? 'has-players' : ''}" style="--radar-accent:${p.accent};" onclick="window.WorldRadar.jumpToPlace('${p.id}')">
-                    <span class="mm-radar-card-ic">${p.icon}</span>
-                    <div class="mm-radar-card-body">
-                        <div class="mm-radar-card-top">
-                            <span class="mm-radar-card-name">${p.name}</span>
-                            ${badgeHtml}
-                        </div>
-                        <div class="mm-radar-card-sub">${subText}</div>
-                    </div>
-                </button>
-            `;
+        const cardsHtml = RADAR_PLACES.map((p, i) => {
+            const cnt = perPlace[p.id] || 0;
+            const isHere = herePlace === p.id;
+            const friends = friendAt[p.id] || [];
+            const sub = (p.id === 'sahilv2' && radarState.fishingCount > 0) ? `${radarState.fishingCount} kişi balık tutuyor` : p.sub;
+            const label = `${p.name}, ${cnt} kişi${friends.length ? ', ' + friends.join(', ') + ' orada' : ''}${isHere ? ', buradasın' : ''}`;
+            const badge = isHere
+                ? '<small class="bz-hmn">📍 Buradasın</small>'
+                : (cnt ? `<small class="bz-hmn">${cnt === busiest ? '🔥' : '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4.5" r="3.5"/><path d="M1 15a7 6 0 0 1 14 0z"/></svg>'}${cnt}</small>` : '');
+            const friend = friends.length ? `<small class="bz-hmf"><u></u>${esc(friends[0])}${friends.length > 1 ? ' +' + (friends.length - 1) : ''}</small>` : '';
+            return `<button type="button" class="bz-hmy${isHere ? ' is-here' : ''}" ${curRoom === p.id ? 'disabled' : ''} aria-label="${esc(label)}" onclick="window.WorldRadar.jumpToPlace('${p.id}')"><span class="bz-hmr"><i style="background-position:${(i % 4) / 3 * 100}% ${Math.floor(i / 4) * 50}%"></i>${badge}${friend}</span><b>${p.name}</b><p>${sub}</p></button>`;
         }).join('');
 
-        root.innerHTML = `
-            <div class="mm-radar-head">
-                <div class="mm-radar-head-left">
-                    <span class="mm-radar-title">🌍 Dünya Radarı</span>
-                    <span class="mm-radar-online-pill"><span class="mm-radar-live-dot"></span>${totalOnline} Çevrimiçi</span>
-                </div>
-                <button type="button" class="mm-radar-fun-btn" onclick="window.WorldRadar.jumpToFun()" title="En hareketli mekana veya açık oyun masasına tek tıkla git">
-                    🔥 Eğlenceye Git
-                </button>
-            </div>
-            ${tablesHtml}
-            ${friendsHtml}
-            <div class="mm-radar-tabs" role="tablist">
-                <button type="button" class="mm-radar-tab ${activeFilter === 'all' ? 'active' : ''}" onclick="window.WorldRadar.setFilter('all', event)">✨ Tümü</button>
-                <button type="button" class="mm-radar-tab ${activeFilter === 'game' ? 'active' : ''}" onclick="window.WorldRadar.setFilter('game', event)">🎲 Oyun & Aktivite</button>
-                <button type="button" class="mm-radar-tab ${activeFilter === 'explore' ? 'active' : ''}" onclick="window.WorldRadar.setFilter('explore', event)">🌴 Gezi & Alışveriş</button>
-            </div>
-            <div class="mm-radar-list">${cardsHtml}</div>
-        `;
+        const html = `
+            <div class="bz-hmb"><i>🗺️</i><div><h2>Harita</h2><p><u></u>${totalOnline} kişi<span>oyunda</span></p></div>
+                <button type="button" class="bz-hme" onclick="window.WorldRadar.jumpToFun()">🔥 Eğlenceye Git</button>
+                <button type="button" class="bz-hmx" onclick="togglePlacesMenu(event)" aria-label="Kapat">✕</button></div>
+            ${tableHtml}
+            <div class="bz-hmg">${cardsHtml}</div>`;
+        if (html === lastHtml) return; // 25 sn'de bir gelen yoklama odağı ve kaydırmayı bozmasın
+        lastHtml = html;
+        root.innerHTML = html;
     }
 
     function onMenuOpen() {
@@ -335,7 +266,6 @@
                 ...payload,
                 roomCounts: payload.roomCounts || radarState.roomCounts || {}
             };
-            updateHotDot();
             const menu = document.getElementById('placesDropdownMenu');
             if (menu && (menu.style.display === 'flex' || menu.classList.contains('active'))) {
                 render();
@@ -369,7 +299,6 @@
         refresh: requestRadar,
         render,
         onMenuOpen,
-        setFilter,
         syncRoomCounts,
         jumpToPlace,
         jumpToTable,

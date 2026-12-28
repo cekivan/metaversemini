@@ -1,10 +1,8 @@
 // public/js/core/hudShell.js
-// Birleşik Oyun Çerçevesi (64px Sol Şerit + Sabit Üst Bar + Aktif Süreler + Canlı Avatar Portresi)
+// Oyun ekranının canlı bilgileri: avatar portresi, seviye halkası ve süreli haklar
 
 (function () {
     'use strict';
-
-    const XP_RING_CIRCUMFERENCE = 150.8; // 2 * PI * 24
 
     const ROOM_LABELS = {
         sokak: 'Meydan',
@@ -54,10 +52,8 @@
         jammer: 0
     };
 
-    const STORAGE_KEY_RAIL_OPEN = 'mm_leftRailOpen';
     let lastAvatarFingerprint = '';
     let syncTimer = null;
-    let isLeftRailOpen = true;
 
     function _el(id) {
         return window.DOMCache ? window.DOMCache.get(id) : document.getElementById(id);
@@ -223,20 +219,6 @@
         lastAvatarFingerprint = fp;
     }
 
-    function syncRoomInfo() {
-        const roomNameEl = _el('mmCurrentRoomName');
-        const roomCountEl = _el('mmCurrentRoomCount');
-        const room = (typeof currentRoom !== 'undefined' && currentRoom) ? currentRoom : window.currentRoom;
-        if (roomNameEl) {
-            roomNameEl.textContent = formatRoomLabel(room);
-        }
-        if (roomCountEl) {
-            const map = (typeof players !== 'undefined' && players) ? players : window.players;
-            const count = map ? Object.keys(map).length : 0;
-            roomCountEl.textContent = String(Math.max(1, count));
-        }
-    }
-
     function syncLevelAndProfile() {
         const lc = window.LevelClient;
         const level = (lc && lc.currentLevel) ? Math.max(1, Number(lc.currentLevel)) : Math.max(1, Number(window.myLevel || 1));
@@ -244,26 +226,15 @@
         const target = (lc && lc.targetXP && lc.targetXP > 0) ? Number(lc.targetXP) : 20;
         const ratio = Math.max(0, Math.min(1, progress / target));
 
-        const arcEl = _el('mmXpRingArc');
-        if (arcEl) {
-            const offset = XP_RING_CIRCUMFERENCE * (1 - ratio);
-            arcEl.setAttribute('stroke-dashoffset', offset.toFixed(2));
+        const meBtn = _el('myProfileNavBtn');
+        if (meBtn) {
+            meBtn.style.setProperty('--xp', Math.round(ratio * 100) + '%');
+            meBtn.title = `Profilim · Seviye ${level} · ${progress} / ${target} XP`;
         }
 
         const badgeEl = _el('mmRailLevelBadge');
         if (badgeEl) badgeEl.textContent = String(level);
 
-        const me = getMyPlayerObj();
-        const username = (me && me.username) || window.myUsername || 'Oyuncu';
-        const nameEl = _el('mmProfileTooltipName');
-        const lvlEl = _el('mmProfileTooltipLevel');
-        const xpEl = _el('mmProfileTooltipXp');
-        if (nameEl) nameEl.textContent = username;
-        if (lvlEl) lvlEl.textContent = `· Lv.${level}`;
-        if (xpEl) {
-            const pct = Math.round(ratio * 100);
-            xpEl.textContent = `XP: ${progress} / ${target} (%${pct}) · Profili Aç`;
-        }
     }
 
     function setBuffProgress(barId, secLeft, key) {
@@ -283,14 +254,12 @@
     function syncBuffs() {
         const me = getMyPlayerObj();
         const now = Date.now();
-        let activeCount = 0;
 
         // 1. At Kiralama (#horseMountActiveBadge — ganyan.js görünürlüğünü ve sayacı yönetir)
         const horseBadge = _el('horseMountActiveBadge');
         const horseVisible = !!(horseBadge && horseBadge.style.display !== 'none');
         setSlotVisible(horseBadge, horseVisible);
         if (horseVisible) {
-            activeCount++;
             const mounted = !!(me && me.hasHorse);
             horseBadge.classList.toggle('is-dismounted', !mounted);
             const horseTip = _el('mmHorseTooltip');
@@ -311,7 +280,6 @@
         const pickaxeVisible = !!(pickaxeBadge && pickaxeBadge.style.display !== 'none');
         setSlotVisible(pickaxeBadge, pickaxeVisible);
         if (pickaxeVisible) {
-            activeCount++;
             const timerEl = _el('pickaxeTimerText');
             const sec = parseCountdownToSeconds(timerEl ? timerEl.textContent : '');
             setBuffProgress('mmPickaxeProgress', sec, 'pickaxe');
@@ -326,7 +294,6 @@
             const swanVisible = swanSec > 0;
             setSlotVisible(swanBadge, swanVisible);
             if (swanVisible) {
-                activeCount++;
                 swanBadge.style.display = 'flex';
                 const ridingSwan = !!(me && me.hasSwanBoat);
                 swanBadge.classList.toggle('is-dismounted', !ridingSwan);
@@ -356,7 +323,6 @@
             const invisVisible = invisExp > now;
             setSlotVisible(invisBadge, invisVisible);
             if (invisVisible) {
-                activeCount++;
                 const sec = Math.ceil((invisExp - now) / 1000);
                 invisBadge.style.display = 'flex';
                 const txt = _el('mmInvisTimerText');
@@ -375,7 +341,6 @@
             const jammerVisible = jammerExp > now;
             setSlotVisible(jammerBadge, jammerVisible);
             if (jammerVisible) {
-                activeCount++;
                 const sec = Math.ceil((jammerExp - now) / 1000);
                 jammerBadge.style.display = 'flex';
                 const txt = _el('mmJammerTimerText');
@@ -387,35 +352,11 @@
             }
         }
 
-        const divider = _el('mmBuffDivider');
-        if (divider) {
-            divider.style.display = activeCount > 0 ? 'block' : 'none';
-        }
-    }
-
-    function syncDailyRewardDot() {
-        const dot = _el('mmDailyRewardDot');
-        const tip = _el('mmDailyTooltip');
-        const toggleBtn = _el('mmRailToggleBtn');
-        const status = (window.DailyRewardClient && typeof window.DailyRewardClient.getStatus === 'function')
-            ? window.DailyRewardClient.getStatus()
-            : null;
-        const canClaim = !!(status && status.canClaim);
-        if (dot) dot.style.display = canClaim ? 'block' : 'none';
-        if (tip) {
-            tip.textContent = canClaim ? '🎁 Günlük Ödül Hazır!' : 'Günlük Ödül';
-        }
-        if (toggleBtn) {
-            const reqCount = Array.isArray(window.myFriendRequests) ? window.myFriendRequests.length : 0;
-            toggleBtn.classList.toggle('has-alert', canClaim || reqCount > 0);
-        }
     }
 
     function syncAll() {
-        syncRoomInfo();
         syncLevelAndProfile();
         syncBuffs();
-        syncDailyRewardDot();
         drawAvatarPortrait(false);
     }
 
@@ -428,44 +369,8 @@
         });
     }
 
-    function setLeftRailOpen(open, save = true) {
-        isLeftRailOpen = !!open;
-        const rail = _el('mmLeftRail');
-        const toggleBtn = _el('mmRailToggleBtn');
-        if (rail) {
-            rail.classList.toggle('is-collapsed', !isLeftRailOpen);
-        }
-        if (toggleBtn) {
-            toggleBtn.setAttribute('aria-expanded', isLeftRailOpen ? 'true' : 'false');
-            toggleBtn.title = isLeftRailOpen ? 'Sol Menüyü Gizle' : 'Sol Menüyü Aç';
-        }
-        if (!isLeftRailOpen && typeof window.closeSocialMenu === 'function') {
-            window.closeSocialMenu();
-        }
-        if (save) {
-            try {
-                localStorage.setItem(STORAGE_KEY_RAIL_OPEN, isLeftRailOpen ? '1' : '0');
-            } catch (e) {}
-        }
-    }
-
-    function toggleLeftRail() {
-        setLeftRailOpen(!isLeftRailOpen, true);
-    }
-
-    function restoreLeftRailState() {
-        let initialOpen = window.innerWidth > 768;
-        try {
-            const saved = localStorage.getItem(STORAGE_KEY_RAIL_OPEN);
-            if (saved === '1') initialOpen = true;
-            else if (saved === '0') initialOpen = false;
-        } catch (e) {}
-        setLeftRailOpen(initialOpen, false);
-    }
-
     function init() {
         if (syncTimer) clearInterval(syncTimer);
-        restoreLeftRailState();
         bindInstantBuffObservers();
         syncAll();
         // 500ms hafif senkron döngüsü (avatar yalnızca değişince yeniden çizilir)
@@ -475,8 +380,6 @@
     window.HudShell = {
         init,
         syncAll,
-        toggleLeftRail,
-        setLeftRailOpen,
         refreshAvatarPortrait: () => drawAvatarPortrait(true),
         formatRoomLabel
     };

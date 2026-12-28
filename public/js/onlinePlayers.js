@@ -273,7 +273,7 @@ function whisperToPlayer(username) {
     const chatPanel = document.getElementById('sideChatContainer');
     if (!chatPanel || chatPanel.style.display === 'none' || getComputedStyle(chatPanel).display === 'none') {
         if (typeof toggleChatPanel === 'function') {
-            toggleChatPanel();
+            toggleChatPanel({ currentTarget: document.getElementById('chatToggleBtn') });
         }
     }
 
@@ -285,8 +285,9 @@ function whisperToPlayer(username) {
         }
     }
 
-    // Input kutusuna /w <username> yaz ve odakla
-    const input = document.getElementById('sideChatInput');
+    // Input kutusuna /w <username> yaz ve odakla (geçmiş ana ekrana yaslıysa yazı yeri alttaki kutudur)
+    const docked = chatPanel && chatPanel.classList.contains('bz-docked');
+    const input = document.getElementById(docked ? 'bottomChatInput' : 'sideChatInput');
     if (input) {
         input.value = `/w ${username} `;
         input.focus();
@@ -325,7 +326,7 @@ if (window.socket) {
         if (modalBadge) modalBadge.innerText = `${total} Kişi Aktif`;
     });
 
-    // Oda bazlı canlı kişi sayısı (Kapı hover etiketleri & Dünya Radarı için)
+    // Oda bazlı canlı kişi sayısı (Kapı hover etiketleri & Harita için)
     window.socket.on('roomCountsUpdate', (counts) => {
         if (counts && typeof counts === 'object') {
             window.roomPlayerCounts = counts;

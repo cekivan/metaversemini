@@ -976,7 +976,7 @@
 
         // 1. Statik Arka Planı Çiz
         if (!petShopBgCache || petShopBgCache.width !== CANV_W || petShopBgCache.height !== CANV_H) {
-            petShopBgCache = document.createElement('canvas');
+            petShopBgCache = window.SharpCanvas.wrap(document.createElement('canvas'));
             petShopBgCache.width = CANV_W;
             petShopBgCache.height = CANV_H;
             const bctx = petShopBgCache.getContext('2d');

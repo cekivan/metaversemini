@@ -460,7 +460,6 @@
     to { transform: scale(1); opacity: 1; }
 }
 
-
 /* ==========================================================
    🟢 ÇEVRİMİÇİ OYUNCULAR (ONLINE PLAYERS) MODAL & BUTON STİLLERİ
    ========================================================== */
@@ -493,7 +492,6 @@
     transform: translateY(-1px);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4), 0 0 15px rgba(14, 165, 233, 0.15);
 }
-
 
 /* ========================================================
    AYARLAR MODALI SEKME BUTONLARI

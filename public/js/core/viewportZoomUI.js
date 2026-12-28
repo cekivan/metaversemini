@@ -1,28 +1,17 @@
 // public/js/core/viewportZoomUI.js - Mekanlar Açılır Menüsü ve Ekran / Oyun İçi (Modal) Zoom Yöneticisi
+// Yakınlaştırma: %100 = sahne ekranı tam kaplar (js/bazaar/bazaarLayout.js). Eski 'mm_canvasZoom' piksel
+// genişliğine göreydi, anlamı değiştiği için yeni anahtar kullanılır.
+const ZOOM_KEY = 'mm_sceneZoom';
+const ZOOM_MIN = 70, ZOOM_MAX = 200;
 let currentGameZoom = 100;
-let hasSavedGameZoom = false;
 try {
-    const savedZoom = localStorage.getItem('mm_canvasZoom');
-    if (savedZoom) {
-        const parsed = parseInt(savedZoom, 10);
-        if (!isNaN(parsed) && parsed >= 60 && parsed <= 220) {
-            currentGameZoom = parsed;
-            hasSavedGameZoom = true;
-        }
-    }
+    const parsed = parseInt(localStorage.getItem(ZOOM_KEY), 10);
+    if (!isNaN(parsed) && parsed >= ZOOM_MIN && parsed <= ZOOM_MAX) currentGameZoom = parsed;
 } catch (e) {}
 window.currentGameZoom = currentGameZoom;
 
 function _getDom(id) {
     return window.DOMCache ? window.DOMCache.get(id) : document.getElementById(id);
-}
-
-function _isCurrentRoomWide() {
-    const r = (typeof currentRoom !== 'undefined' && currentRoom) ? currentRoom : window.currentRoom;
-    if (window.ClientRoomRegistry && typeof window.ClientRoomRegistry.isWideScreenRoom === 'function') {
-        return window.ClientRoomRegistry.isWideScreenRoom(r);
-    }
-    return false;
 }
 
 function _closeHudDropdown(menuId, arrowId) {
@@ -55,8 +44,6 @@ window.toggleSocialMenu = function (e) {
         _closeHudDropdown('zoomDropdownMenu', 'zoomArrow');
         menu.style.display = 'flex';
         menu.classList.add('active');
-        const arrow = _getDom('socialArrow');
-        if (arrow) arrow.style.transform = 'rotate(180deg)';
     }
 };
 
@@ -76,8 +63,6 @@ window.togglePlacesMenu = function (e) {
             _closeHudDropdown('zoomDropdownMenu', 'zoomArrow');
             menu.style.display = 'flex';
             menu.classList.add('active');
-            const arrow = _getDom('placesArrow');
-            if (arrow) arrow.style.transform = 'rotate(180deg)';
             if (window.WorldRadar && typeof window.WorldRadar.onMenuOpen === 'function') {
                 window.WorldRadar.onMenuOpen();
             }
@@ -91,8 +76,6 @@ window.selectPlace = function (place) {
         menu.style.display = 'none';
         menu.classList.remove('active');
     }
-    const arrow = _getDom('placesArrow');
-    if (arrow) arrow.style.transform = 'rotate(0deg)';
     if (place === 'housing_portal') {
         if (typeof openHousingPortalModal === 'function') openHousingPortalModal();
         return;
@@ -102,16 +85,9 @@ window.selectPlace = function (place) {
     }
 };
 
-// 🔍 EKRAN ZOOM / ÇÖZÜNÜRLÜK KONTROL SİSTEMİ
-// Oyuncu elle bir yüzde seçmediyse ekrana göre yeniden sığdırır, seçtiyse o yüzdeyi korur.
-// Geniş mekanlar (1000x625) dar olanlardan (800x500) büyük olduğu için her mekan değişiminde çağrılmalı;
-// yoksa alttaki sohbet satırı ekranın dışına taşar.
+// 🔍 SAHNE YAKINLAŞTIRMA
 window.syncGameZoom = function () {
-    if (!hasSavedGameZoom && window.innerWidth > 768) {
-        window.fitZoomToScreen(false);
-    } else {
-        window.applyGameZoom(currentGameZoom, false);
-    }
+    window.applyGameZoom(currentGameZoom, false);
 };
 
 window.initGameZoom = function () {
@@ -151,43 +127,16 @@ window.toggleZoomMenu = function (e) {
 };
 
 window.applyGameZoom = function (zoomPercent, save = true) {
-    if (typeof zoomPercent === 'number' || typeof zoomPercent === 'string') {
-        const num = parseInt(zoomPercent, 10);
-        if (!isNaN(num)) {
-            currentGameZoom = Math.max(60, Math.min(220, num));
-            window.currentGameZoom = currentGameZoom;
-        }
+    const num = parseInt(zoomPercent, 10);
+    if (!isNaN(num)) {
+        currentGameZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, num));
+        window.currentGameZoom = currentGameZoom;
     }
     if (save) {
-        hasSavedGameZoom = true;
-        try {
-            localStorage.setItem('mm_canvasZoom', currentGameZoom);
-        } catch (e) {}
+        try { localStorage.setItem(ZOOM_KEY, currentGameZoom); } catch (e) {}
     }
-
-    const isWide = _isCurrentRoomWide();
-    const baseWidth = isWide ? 1000 : 800;
-    const baseHeight = isWide ? 625 : 500;
-    const scaledWidth = Math.round(baseWidth * (currentGameZoom / 100));
-    const isMobileLayout = window.innerWidth <= 768;
-    const maxCanvasCssWidth = isMobileLayout ? 'calc(100vw - 10px)' : 'calc(100vw - 26px)';
-    const targetCanvas = (typeof canvas !== 'undefined' && canvas) ? canvas : _getDom('gameCanvas');
-    if (targetCanvas) {
-        targetCanvas.style.setProperty('width', scaledWidth + 'px', 'important');
-        targetCanvas.style.setProperty('height', 'auto', 'important');
-        targetCanvas.style.setProperty('max-width', maxCanvasCssWidth);
-        targetCanvas.style.setProperty('aspect-ratio', baseWidth + ' / ' + baseHeight);
-    }
-
+    if (window.BazaarLayout) window.BazaarLayout.snap();
     syncZoomUI();
-
-    if (window.HudShell && typeof window.HudShell.syncAll === 'function') {
-        window.HudShell.syncAll();
-    }
-
-    if (typeof updateCanvasRect === 'function') {
-        updateCanvasRect();
-    }
 };
 
 window.stepZoom = function (delta) {
@@ -198,47 +147,9 @@ window.handleZoomSliderInput = function (val) {
     window.applyGameZoom(val);
 };
 
-// save = true (Ayarlar'daki "Ekrana Sığdır"): elle seçilmiş yüzdeyi siler, her mekanda otomatik sığdırmaya döner.
-window.fitZoomToScreen = function (save = true) {
-    if (save) {
-        hasSavedGameZoom = false;
-        try {
-            localStorage.removeItem('mm_canvasZoom');
-        } catch (e) {}
-    }
-    const isWide = _isCurrentRoomWide();
-    const baseWidth = isWide ? 1000 : 800;
-    const baseHeight = isWide ? 625 : 500;
-    const aspect = baseWidth / baseHeight;
-
-    const topNav = document.querySelector('.top-nav');
-    const bottomBar = _getDom('gameBottomControlBar');
-    const topNavH = topNav ? topNav.offsetHeight : 40;
-    const bottomH = bottomBar ? bottomBar.offsetHeight : 46;
-
-    // Çerçevenin dış boşlukları ekran yüksekliğine göre değişir (topHud.css: 18-116px), bu yüzden sabit sayı yerine okunur.
-    let outerSpace = 40;
-    const shell = _getDom('mmGameShell');
-    if (shell) {
-        const shellStyle = getComputedStyle(shell);
-        const bodyStyle = getComputedStyle(document.body);
-        outerSpace = [
-            shellStyle.marginTop, shellStyle.marginBottom, shellStyle.borderTopWidth, shellStyle.borderBottomWidth,
-            bodyStyle.paddingTop, bodyStyle.paddingBottom
-        ].reduce((sum, v) => sum + (parseFloat(v) || 0), 0);
-    }
-
-    const maxAvailableWidth = Math.max(300, window.innerWidth - 32);
-    const maxAvailableHeight = Math.max(260, window.innerHeight - topNavH - bottomH - outerSpace);
-
-    const widthFromHeight = maxAvailableHeight * aspect;
-    const optimalWidth = Math.min(maxAvailableWidth, widthFromHeight);
-
-    // Aşağı yuvarlanır: yukarı yuvarlamak sohbet satırını ekranın dışına taşırabilir.
-    let targetZoom = Math.floor((optimalWidth / baseWidth) * 100 / 5) * 5;
-    targetZoom = Math.max(60, Math.min(200, targetZoom));
-
-    window.applyGameZoom(targetZoom, false);
+// Ayarlar'daki "Ekrana Sığdır": sahnenin ekranı tam kapladığı %100'e döner
+window.fitZoomToScreen = function () {
+    window.applyGameZoom(100);
 };
 
 function syncZoomUI() {
@@ -354,11 +265,9 @@ document.addEventListener('click', (e) => {
     const dropdown = _getDom('placesDropdownMenu');
     const btn = _getDom('placesDropdownBtn');
     if (dropdown && (dropdown.style.display === 'flex' || dropdown.classList.contains('active'))) {
-        if (!dropdown.contains(e.target) && e.target !== btn && !btn?.contains(e.target)) {
-            dropdown.style.display = 'none';
-            dropdown.classList.remove('active');
-            const arrow = _getDom('placesArrow');
-            if (arrow) arrow.style.transform = 'rotate(0deg)';
+        // Kartlardaki süzgeç/yenileme düğmeleri tıklanınca yeniden çizilir; o yüzden isConnected de sorulur
+        if (e.target.isConnected && !dropdown.contains(e.target) && e.target !== btn && !btn?.contains(e.target)) {
+            _closeHudDropdown('placesDropdownMenu');
         }
     }
 
@@ -380,19 +289,4 @@ document.addEventListener('click', (e) => {
             if (arrow) arrow.style.transform = 'rotate(0deg)';
         }
     }
-});
-
-let _shellResizeTimer = null;
-window.addEventListener('resize', () => {
-    clearTimeout(_shellResizeTimer);
-    _shellResizeTimer = setTimeout(() => {
-        // Dokunmatik cihazda klavye açılınca da resize gelir; o sırada sahneyi küçültme.
-        const el = document.activeElement;
-        const isTyping = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
-        if (isTyping && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
-            window.applyGameZoom(currentGameZoom, false);
-        } else {
-            window.syncGameZoom();
-        }
-    }, 120);
 });

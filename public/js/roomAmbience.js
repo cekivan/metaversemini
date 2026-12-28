@@ -497,63 +497,26 @@
         }
     }
 
-    // --- ŞIK, ETKİLEŞİMLİ EKRAN ÜSTÜ MÜZİK KONTROLÜ (HUD FLOATING PILL) ---
+    // --- Mekân müziği düğmesi: müziği olan odada sağ üstteki küçük düğmelerin başında durur ---
     function updateToggleUI() {
-        let pill = document.getElementById('room-music-pill');
+        const row = document.getElementById('bzExtra');
         const activeTrack = ROOM_TRACK_MAP[currentTrackName];
-
-        if (!activeTrack) {
-            if (pill) pill.style.display = 'none';
-            return;
+        let btn = document.getElementById('roomMusicBtn');
+        if (!row || (!activeTrack && !btn)) return;
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.id = 'roomMusicBtn';
+            btn.className = 'bz-mini';
+            btn.addEventListener('click', toggleMute);
+            row.prepend(btn);
         }
-
-        if (!pill) {
-            pill = document.createElement('div');
-            pill.id = 'room-music-pill';
-            pill.style.cssText = `
-                position: fixed;
-                top: 14px;
-                right: 24px;
-                background: rgba(15, 23, 42, 0.90);
-                backdrop-filter: blur(10px);
-                border: 1px solid rgba(56, 189, 248, 0.4);
-                border-radius: 20px;
-                padding: 6px 14px;
-                color: #e2e8f0;
-                font-family: 'Segoe UI', Tahoma, sans-serif;
-                font-size: 12px;
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                cursor: pointer;
-                z-index: 10001;
-                box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
-                transition: all 0.2s ease;
-                user-select: none;
-            `;
-            pill.title = 'Mekan Ambiyans Müziğini Aç / Kapat (Opsiyonel)';
-            pill.addEventListener('click', (e) => {
-                e.stopPropagation();
-                toggleMute();
-            });
-            document.body.appendChild(pill);
-        }
-
-        pill.style.display = 'flex';
-        if (isMuted) {
-            pill.style.borderColor = 'rgba(239, 68, 68, 0.4)';
-            pill.innerHTML = `
-                <span style="font-size: 14px;">🔇</span>
-                <span style="color: #94a3b8;">${activeTrack.label} (Kapalı)</span>
-            `;
-        } else {
-            pill.style.borderColor = 'rgba(56, 189, 248, 0.6)';
-            pill.innerHTML = `
-                <span style="font-size: 14px; animation: pulse 2s infinite;">🎵</span>
-                <span style="color: #38bdf8; font-weight: 600;">${activeTrack.label}</span>
-                <span style="font-size: 10px; background: rgba(56, 189, 248, 0.2); color: #7dd3fc; padding: 2px 6px; border-radius: 10px;">Açık</span>
-            `;
-        }
+        btn.style.display = activeTrack ? '' : 'none';
+        if (!activeTrack) return;
+        btn.textContent = isMuted ? '🔇' : '🎵';
+        btn.title = `${activeTrack.label}: ${isMuted ? 'müzik kapalı' : 'müzik açık'}`;
+        btn.setAttribute('aria-label', 'Mekân müziği');
+        btn.setAttribute('aria-pressed', String(!isMuted));
     }
 
     // Kullanıcı ilk etkileşiminde AudioContext'i canlandır

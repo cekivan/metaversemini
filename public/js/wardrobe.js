@@ -649,7 +649,15 @@ var previewAvatar = {
 };
 window.previewAvatar = previewAvatar;
 
+function normalizeAvatarModel(model) {
+    if (model === 'karakter_2' || model === 'character_2') return 'karakter_2';
+    return model === 'k4c' ? 'k4c' : 'classic_2';
+}
+window.normalizeAvatarModel = normalizeAvatarModel;
+
 function itemMatchesModel(itemModel, currentModel, item = null) {
+    // K4C kendi parçalarını giyer; mağazadakilerden yalnızca tüm karakteri kaplayan kostümler ona olur
+    if (currentModel === 'k4c') return !!(item && item.id && item.id.startsWith('costume_'));
     const isK2User = (currentModel === 'karakter_2' || currentModel === 'character_2');
 
     // İstisnalar: Görünmezlik pelerini, kostümler, Sokak Kova Şapka ve Bileklikli Sneakers her iki karaktere de aittir
@@ -694,12 +702,12 @@ function itemMatchesModel(itemModel, currentModel, item = null) {
 
 function sanitizeAvatarForModel(av, targetModel) {
     if (!av) return;
-    targetModel = (targetModel === 'karakter_2' || targetModel === 'character_2') ? 'karakter_2' : 'classic_2';
+    targetModel = normalizeAvatarModel(targetModel);
     if (!av.watch) av.watch = 'none';
     av.model = targetModel;
 
     // Eğer K1 (Klasik) modeline geçildiyse, K2 özel kıyafetlerini klasik varsayılanlara sıfırla
-    if (targetModel !== 'karakter_2') {
+    if (targetModel === 'classic_2') {
         if (av.shirt && (av.shirt.startsWith('top_k2_') || av.shirt === 'k2_cyber_street' || av.shirt === 'k2_graffiti_oversize')) {
             av.shirt = '#3b82f6';
             av.color = '#3b82f6';
@@ -724,7 +732,7 @@ function sanitizeAvatarForModel(av, targetModel) {
 window.sanitizeAvatarForModel = sanitizeAvatarForModel;
 
 function selectAvatarBodyModel(modelId) {
-    let validModel = (modelId === 'karakter_2' || modelId === 'character_2') ? 'karakter_2' : 'classic_2';
+    let validModel = normalizeAvatarModel(modelId);
     if (!previewAvatar) previewAvatar = { ...myAvatar };
     previewAvatar.model = validModel;
     myAvatar.model = validModel;
@@ -746,45 +754,28 @@ function selectAvatarBodyModel(modelId) {
 }
 window.selectAvatarBodyModel = selectAvatarBodyModel;
 
+// Karakter düğmeleri: [düğme, rozet yazısı, rozet rengi, düğme zemini, düğme kenarı]
+const WARDROBE_MODEL_BUTTONS = {
+    classic_2: ['btnModelClassic', '🚶 Karakter 1 (Klasik)', '#34d399', '#10b981, #059669', '#a7f3d0'],
+    karakter_2: ['btnModelKarakter2', '🌟 Karakter 2 (Eklemli)', '#facc15', '#f59e0b, #d97706', '#fde68a'],
+    k4c: ['btnModelK4C', '🧪 K4C (Deneme)', '#7dd3fc', '#0ea5e9, #0369a1', '#bae6fd']
+};
+
 function updateModelSelectorUI() {
-    let cur = (previewAvatar && previewAvatar.model) || (myAvatar && myAvatar.model) || 'classic_2';
-    let isK2 = (cur === 'karakter_2');
-    
-    let modelBadge = document.getElementById('currentModelBadge');
-    if (modelBadge) {
-        if (isK2) {
-            modelBadge.innerText = '🌟 Karakter 2 (Eklemli)';
-            modelBadge.style.color = '#facc15';
-        } else {
-            modelBadge.innerText = '🚶 Karakter 1 (Klasik)';
-            modelBadge.style.color = '#34d399';
-        }
+    const cur = normalizeAvatarModel((previewAvatar && previewAvatar.model) || (myAvatar && myAvatar.model));
+    const badge = document.getElementById('currentModelBadge');
+    if (badge) {
+        badge.innerText = WARDROBE_MODEL_BUTTONS[cur][1];
+        badge.style.color = WARDROBE_MODEL_BUTTONS[cur][2];
     }
-
-    let btnClassic = document.getElementById('btnModelClassic');
-    let btnK2 = document.getElementById('btnModelKarakter2');
-
-    const resetBtn = (btn) => {
-        if (!btn) return;
-        btn.style.background = 'rgba(30, 41, 59, 0.6)';
-        btn.style.border = '1px solid rgba(255, 255, 255, 0.15)';
-        btn.style.color = '#94a3b8';
-        btn.style.boxShadow = 'none';
-    };
-
-    resetBtn(btnClassic);
-    resetBtn(btnK2);
-
-    if (isK2 && btnK2) {
-        btnK2.style.background = 'linear-gradient(135deg, #f59e0b, #d97706)';
-        btnK2.style.border = '1.5px solid #fde68a';
-        btnK2.style.color = '#ffffff';
-        btnK2.style.boxShadow = '0 0 12px rgba(245, 158, 11, 0.4)';
-    } else if (btnClassic) {
-        btnClassic.style.background = 'linear-gradient(135deg, #10b981, #059669)';
-        btnClassic.style.border = '1.5px solid #a7f3d0';
-        btnClassic.style.color = '#ffffff';
-        btnClassic.style.boxShadow = '0 0 12px rgba(16, 185, 129, 0.4)';
+    for (const model in WARDROBE_MODEL_BUTTONS) {
+        const [id, , , fill, edge] = WARDROBE_MODEL_BUTTONS[model];
+        const btn = document.getElementById(id), on = model === cur;
+        if (!btn) continue;
+        btn.setAttribute('aria-pressed', String(on));
+        btn.style.background = on ? `linear-gradient(135deg, ${fill})` : 'rgba(30, 41, 59, 0.6)';
+        btn.style.border = on ? `1.5px solid ${edge}` : '1px solid rgba(255, 255, 255, 0.15)';
+        btn.style.color = on ? '#ffffff' : '#94a3b8';
     }
 }
 window.updateModelSelectorUI = updateModelSelectorUI;
@@ -986,6 +977,7 @@ function switchWardrobeTab(tabName) {
     if (genderBar) {
         genderBar.style.display = (tabName === 'boxes') ? 'none' : 'flex';
     }
+    document.getElementById('wardrobeModal')?.classList.toggle('is-boxes', tabName === 'boxes');
 
     // Sekme değiştiğinde renk seçimini otomatik olarak o eşyanın orijinaline sıfırla
     selectedWardrobeColor = 'original';
@@ -1339,7 +1331,7 @@ function renderWardrobeActiveGrid() {
 
             let visualHtml = "";
             if (item.icon) {
-                visualHtml = `<div style="font-size:30px; line-height: 1; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.6)); margin-bottom: 2px;">${item.icon}</div>`;
+                visualHtml = `<div class="wardrobe-item-icon" style="font-size:30px; line-height: 1; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.6)); margin-bottom: 2px;">${item.icon}</div>`;
             } else if (item.color) {
                 let isRound = currentWardrobeTab === 'skins';
                 visualHtml = `<div style="width:26px; height:26px; border-radius:${isRound ? '50%' : '6px'}; background:${item.color}; border:2px solid rgba(255,255,255,0.7); box-shadow:0 3px 6px rgba(0,0,0,0.4); margin-bottom: 2px;"></div>`;
@@ -1423,7 +1415,7 @@ function renderWardrobeActiveGrid() {
         } else {
             // Boş Slot (3x3 ızgarayı sabit tutar)
             html += `
-                <div class="wardrobe-empty-slot" style="background: rgba(15, 23, 42, 0.35); border: 1.5px dashed rgba(255,255,255,0.08); border-radius: 10px; display: flex; align-items: center; justify-content: center; height: 102px; box-sizing: border-box;">
+                <div class="wardrobe-empty-slot" style="background: rgba(15, 23, 42, 0.35); border: 1.5px dashed rgba(255,255,255,0.08); border-radius: 10px; display: flex; align-items: center; justify-content: center; box-sizing: border-box;">
                     <span style="color: rgba(255,255,255,0.12); font-size: 16px; font-weight: 800;">-</span>
                 </div>
             `;
@@ -1649,11 +1641,11 @@ function updateWardrobeColorPickerUI() {
         }
 
         return `
-            <div title="${titleText}"
+            <button type="button" class="bz-eb" title="${titleText}" aria-label="${titleText}" aria-pressed="${isSelected}"
                  onclick="selectWardrobeColor('${opt.id}', '${opt.hex}', event)"
-                 style="position: relative; width: 16px; height: 16px; border-radius: 50%; background: ${bgStyle}; cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; justify-content: center; ${activeClass}">
+                 style="width: 16px; height: 16px; padding: 0; border-radius: 50%; background: ${bgStyle}; cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; justify-content: center; ${activeClass}">
                 ${innerHtml}
-            </div>
+            </button>
         `;
     }).join('');
 }
@@ -1734,7 +1726,7 @@ socket.on('wardrobeUpdate', (data) => {
         }
         if (!myAvatar.shoes) myAvatar.shoes = (window.myGender === 'female' ? 'flats' : 'sneakers');
         if (data.avatar.model) {
-            myAvatar.model = (data.avatar.model === 'karakter_2' || data.avatar.model === 'character_2') ? 'karakter_2' : 'classic_2';
+            myAvatar.model = normalizeAvatarModel(data.avatar.model);
         } else if (!myAvatar.model) {
             myAvatar.model = 'classic_2';
         }
@@ -1768,7 +1760,7 @@ socket.on('wardrobeUpdate', (data) => {
 socket.on('playerAvatarChange', (data) => {
     let av = data.avatar || {};
     av = {
-        model: (data.model === 'karakter_2' || (data.avatar && data.avatar.model === 'karakter_2')) ? 'karakter_2' : 'classic_2',
+        model: normalizeAvatarModel((data.avatar && data.avatar.model) || data.model),
         hat: data.hat !== undefined ? data.hat : (data.avatar && data.avatar.hat !== undefined ? data.avatar.hat : 'none'),
         hair: data.hair || (data.avatar && data.avatar.hair) || 'none',
         face: data.face !== undefined ? data.face : (data.avatar && data.avatar.face !== undefined ? data.avatar.face : 'none'),
@@ -1781,7 +1773,7 @@ socket.on('playerAvatarChange', (data) => {
         heldItem: data.heldItem || (data.avatar && data.avatar.heldItem) || 'none',
         shoes: data.shoes || (data.avatar && data.avatar.shoes) || 'sneakers'
     };
-    av.model = (data.avatar && (data.avatar.model === 'karakter_2' || data.avatar.model === 'character_2')) ? 'karakter_2' : (data.model === 'karakter_2' ? 'karakter_2' : (av.model || 'classic_2'));
+    if (data.avatar && data.avatar.k4c) av.k4c = data.avatar.k4c;
     if (!av.shirt) av.shirt = av.color || '#3b82f6';
     if (!av.pants) av.pants = 'pants_classic_jeans';
     if (!av.watch) av.watch = data.watch || 'none';

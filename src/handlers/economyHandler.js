@@ -3,6 +3,7 @@ const dataManager = require('../dataManager');
 const petManager = require('../petManager');
 const { checkRateLimit, getOwn } = require('../utils/securityUtils');
 const { registerMysteryBoxHandlers } = require('./mysteryBoxHandler');
+const { MAX_LOOKS, normalizeModel, cleanK4C, looksOf } = require('../config/avatarModels');
 
 // Kuğu Bisikleti 5 Dakikalık Kiralama Zamanlayıcıları Havuzu
 const playerSwanTimers = {};
@@ -369,9 +370,12 @@ function registerEconomyHandlers(io, socket, players, helpers) {
 
         const newAv = data.avatar;
         if (newAv.model !== undefined) {
-            let validModel = (newAv.model === 'karakter_2' || newAv.model === 'character_2') ? 'karakter_2' : 'classic_2';
+            let validModel = normalizeModel(newAv.model);
             userData.avatar.model = validModel;
             players[socket.id].model = validModel;
+        }
+        if (userData.avatar.model === 'k4c') {
+            userData.avatar.k4c = cleanK4C(newAv.k4c, userData.avatar.k4c, userData.gender === 'female');
         }
         if (newAv.hat !== undefined && userOwnsAvatarPart(userData, ['hats'], newAv.hat)) userData.avatar.hat = newAv.hat;
         if (newAv.hair !== undefined && userOwnsAvatarPart(userData, ['hair', 'hats'], newAv.hair)) {
@@ -523,6 +527,62 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         socket.emit('systemMessage', "✨ Kıyafet kombinasyonunuz başarıyla kaydedildi!");
     });
 
+    // 1.045 KOMBİNLER: üstündekini kaydet / sil. Giymek istemcide seçilip saveDressingOutfit ile yapılır.
+    const LOOK_PARTS = { hat: ['hats'], hair: ['hair', 'hats'], face: ['faces'], watch: ['watches'], shoes: ['shoes'], outfit: ['outfits', 'costumes', 'shirts'], shirt: ['tshirts', 'shirts'], pants: ['pants'] };
+    const LOOK_COLORS = ['hat', 'hair', 'face', 'outfit', 'shirt', 'pants', 'shoes'];
+    function looksOwner() {
+        if (!players[socket.id]) return null;
+        const username = players[socket.id].name;
+        const uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
+        return dataManager.persistentData.users[uKey] || null;
+    }
+    function cleanLook(userData, av, model) {
+        if (model === 'k4c') return { k4c: cleanK4C(av.k4c, null, userData.gender === 'female') };
+        const look = {};
+        for (const part of Object.keys(LOOK_PARTS)) {
+            const v = av[part];
+            const known = typeof v === 'string' && v !== 'costume_invisibility' && userOwnsAvatarPart(userData, LOOK_PARTS[part], v);
+            look[part] = known ? v : (['outfit', 'shirt', 'pants'].includes(part) ? null : 'none');
+        }
+        if (look.outfit === 'none') look.outfit = null;
+        if (look.outfit) look.shirt = look.pants = null;
+        for (const part of LOOK_COLORS) look[part + 'Color'] = sanitizeHexColor(av[part + 'Color'], 'original');
+        // Berberde alınan boya kombine girmez (ücretli); yalnızca renkli satın alınmış saç rengi saklanır
+        look.hairColor = ownsHairVariant(userData, look.hair, look.hairColor) ? look.hairColor : null;
+        return look;
+    }
+    const sameLook = (a, b) => Object.keys(b).every(k => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
+
+    socket.on('saveLook', (data) => {
+        const userData = looksOwner();
+        if (!userData || !data || !data.avatar || typeof data.avatar !== 'object') return;
+        if (!checkRateLimit(socket, 'saveLook', 10, 5000)) return;
+        const model = normalizeModel(data.avatar.model);
+        const looks = looksOf(userData);
+        const list = Array.isArray(looks[model]) ? looks[model] : [];
+        const look = cleanLook(userData, data.avatar, model);
+        if (list.some(l => sameLook(l, look))) return socket.emit('looksUpdate', { looks, note: 'Bu kombin zaten kayıtlı' });
+        if (list.length >= MAX_LOOKS) return socket.emit('looksUpdate', { looks, note: `En fazla ${MAX_LOOKS} kombin kaydedebilirsin` });
+        const lastId = list.reduce((m, l) => Math.max(m, parseInt(String(l.id).replace(/\D/g, ''), 10) || 0), 0);
+        looks[model] = [...list, { id: 'k' + (lastId + 1), ...look }];
+        userData.looks = looks;
+        dataManager.savePersistentData();
+        socket.emit('looksUpdate', { looks, note: 'Kombin kaydedildi' });
+    });
+
+    socket.on('deleteLook', (data) => {
+        const userData = looksOwner();
+        if (!userData || !data || typeof data.id !== 'string') return;
+        if (!checkRateLimit(socket, 'deleteLook', 10, 5000)) return;
+        const model = normalizeModel(data.model);
+        const looks = looksOf(userData);
+        if (!Array.isArray(looks[model])) return;
+        looks[model] = looks[model].filter(l => l.id !== data.id);
+        userData.looks = looks;
+        dataManager.savePersistentData();
+        socket.emit('looksUpdate', { looks });
+    });
+
     // 1.05 BERBERDE SAÇ BOYAMA (ücretli)
     socket.on('setAvatarHairColor', (data) => {
         if (!players[socket.id] || !data || !data.hairColor) return;
@@ -566,9 +626,13 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         let userData = dataManager.persistentData.users[uKey];
         if (!userData) return;
 
-        let model = (data && (data.model === 'karakter_2' || data.model === 'character_2')) ? 'karakter_2' : 'classic_2';
+        let model = normalizeModel(data && data.model);
         if (!userData.avatar) userData.avatar = {};
         userData.avatar.model = model;
+        if (model === 'k4c') {
+            userData.avatar.k4c = cleanK4C(null, userData.avatar.k4c, userData.gender === 'female');
+            players[socket.id].k4c = userData.avatar.k4c;
+        }
         players[socket.id].model = model;
 
         dataManager.savePersistentData();
@@ -947,7 +1011,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         // Yalnızca sunucudaki mevcut (doğrulanmış) avatarı veya sahip olunan parçaları slot'a kaydet
         let reqAv = (data.avatar && typeof data.avatar === 'object') ? data.avatar : userData.avatar;
         let baseAv = userData.avatar || {};
-        let safeModel = (reqAv.model === 'karakter_2' || reqAv.model === 'character_2') ? 'karakter_2' : (baseAv.model || 'classic_2');
+        let safeModel = (reqAv.model === 'karakter_2' || reqAv.model === 'character_2') ? 'karakter_2' : normalizeModel(baseAv.model);
         let safeHat = userOwnsAvatarPart(userData, ['hats'], reqAv.hat) ? (reqAv.hat || 'bere') : (baseAv.hat || 'bere');
         let safeHair = userOwnsAvatarPart(userData, ['hair', 'hats'], reqAv.hair) ? (reqAv.hair || 'none') : (baseAv.hair || 'none');
         let safeFace = userOwnsAvatarPart(userData, ['faces'], reqAv.face) ? (reqAv.face || 'none') : (baseAv.face || 'none');

@@ -153,7 +153,7 @@ socket.on('loginSuccess', (data) => {
         if (adminBtn) {
             if (isUserAdmin) {
                 adminBtn.style.display = 'inline-flex';
-                adminBtn.innerHTML = '👑 <span class="hud-hide-md">Admin</span>';
+                adminBtn.textContent = '👑';
                 adminBtn.title = 'Admin Kontrol & Yönetim Paneli';
                 adminBtn.style.background = 'linear-gradient(135deg, #ef4444, #991b1b)';
                 adminBtn.style.borderColor = 'rgba(248, 113, 113, 0.6)';
@@ -180,7 +180,7 @@ socket.on('loginSuccess', (data) => {
             }
         }, 350);
 
-        // 5 Saniye Sonra Günlük Ödül Kontrolü ve Açılışı (Misafirde otomatik patlatma — sol şeritten kendisi açabilir)
+        // 5 Saniye Sonra Günlük Ödül Kontrolü ve Açılışı (Misafirde otomatik patlatma — Görevler penceresinden kendisi açabilir)
         setTimeout(() => {
             if (window.isGuestSession || isResuming) {
                 if (window.socket && window.socket.connected) window.socket.emit('dailyReward:getStatus');
@@ -658,19 +658,14 @@ function changeRoom(newRoom, targetSpawn, skipEmit) {
         const isWide = window.ClientRoomRegistry
             ? window.ClientRoomRegistry.isWideScreenRoom(newRoom)
             : (newRoom === 'star_caddesi' || newRoom === 'meydanv2' || newRoom === 'meydan_neon' || newRoom === 'dostlar_kiraathanesi' || newRoom === 'sahilv2' || newRoom === 'kafe' || newRoom === 'sahil_yolu' || newRoom === 'cadde2' || newRoom === 'mine_cave' || newRoom === 'vip_club' || newRoom === 'optik' || newRoom === 'optika' || newRoom === 'botanic_shop' || newRoom === 'kultur_merkezi_lobi' || newRoom === 'kultur_merkezi_sahne' || newRoom === 'kultur_merkezi_kulis' || newRoom === 'kultur_merkezi_sinema' || newRoom === 'avm_kat1' || newRoom === 'avm_kat2' || (newRoom && newRoom.startsWith('avm_magaza_')) || (newRoom && newRoom.startsWith('house_')) || newRoom === 'pet_shop');
-        const bottomBar = window.DOMCache ? window.DOMCache.get('gameBottomControlBar') : document.getElementById('gameBottomControlBar');
         if (isWide) {
             canvas.width = 1000;
             canvas.height = 625;
-            canvas.style.aspectRatio = '1000 / 625';
             canvas.classList.add('wide-screen');
-            if (bottomBar) bottomBar.classList.add('wide-screen');
         } else {
             canvas.width = 800;
             canvas.height = 500;
-            canvas.style.aspectRatio = '800 / 500';
             canvas.classList.remove('wide-screen');
-            if (bottomBar) bottomBar.classList.remove('wide-screen');
         }
         if (typeof syncGameZoom === 'function') {
             syncGameZoom();
@@ -821,7 +816,7 @@ function updateSwanBoatButtonUI() {
     const swanBtn = document.getElementById('btnSwanBoatAction');
     if (swanBtn) {
         const isBeach = (currentRoom === 'sahil' || currentRoom === 'sahilv2');
-        // Kiralanmış kuğu aktifken süre ve İn/Bin kontrolü sol şeritteki birleşik süre panelinde görünür
+        // Kiralanmış kuğu aktifken süre ve İn/Bin kontrolü birleşik süre panelinde görünür
         if (isBeach && swanBoatSecondsLeft <= 0) {
             swanBtn.style.display = 'flex';
             swanBtn.innerText = "🦢 Kuğu Kirala (20 TL)";
@@ -1328,7 +1323,11 @@ function closeTopmostGeneralModal() {
     if (isVisible('miningShopModal')) { if (window.miningClient) window.miningClient.closeMiningShopModal(); return true; }
     if (isVisible('wardrobeModal')) { if (typeof closeWardrobe === 'function') closeWardrobe(); return true; }
     if (isVisible('itemInventoryModal')) { if (typeof closeItemInventoryModal === 'function') closeItemInventoryModal(); return true; }
+    if (isVisible('profilePanelModal')) { closeProfilePanelModal(); return true; }
     if (isVisible('playerInteractionModal')) { if (typeof closePlayerInteractionModal === 'function') closePlayerInteractionModal(); return true; }
+    if (isVisible('dressingRoomModal')) { if (typeof dressingEscape === 'function') dressingEscape(); return true; }
+    if (isVisible('placesDropdownMenu')) { if (typeof togglePlacesMenu === 'function') togglePlacesMenu(); return true; }
+    if (isVisible('emoteDropdownMenu')) { if (typeof toggleEmoteMenu === 'function') toggleEmoteMenu(); return true; }
     if (isVisible('sendMoneyModal')) { if (typeof closeSendMoneyModal === 'function') closeSendMoneyModal(); return true; }
     if (isVisible('giftItemModal')) { if (typeof closeGiftItemModal === 'function') closeGiftItemModal(); return true; }
     if (isVisible('onlinePlayersModal')) { if (typeof closeOnlinePlayersModal === 'function') closeOnlinePlayersModal(); return true; }
@@ -1360,7 +1359,7 @@ function closeTopmostGeneralModal() {
 
     // Diğer pencereler: kimliği "xyzModal", kapatma işlevi "closeXyzModal" olanlar
     const others = ['animalCostumeBoutiqueModal', 'avmDirectoryModal', 'avmElevatorModal', 'badgeLevelSystemModal',
-        'barberStudioModal', 'billboardAdModal', 'botanicMarketModal', 'botanicSupplierModal', 'dressingRoomModal',
+        'barberStudioModal', 'billboardAdModal', 'botanicMarketModal', 'botanicSupplierModal',
         'editMottoModal', 'fishingResultModal', 'furniturePlacementModal', 'ganyanWinModal', 'grantMicModal', 'horseRentalModal', 'isgSafetyShopModal', 'kulturBillboardModal',
         'kulturBufeModal', 'kulturGiseModal', 'lemonadeStandModal', 'moodPickerModal', 'stageInviteModal', 'starCaddeInspectModal', 'stageQueueModal',
         'tavlaOrientationModal', 'updatesModal'];
@@ -2192,8 +2191,6 @@ window.addEventListener('keydown', (e) => {
         if (emoteDropdown && emoteDropdown.style.display === 'flex') {
             e.preventDefault();
             emoteDropdown.style.display = 'none';
-            const arrow = document.getElementById('emoteMenuArrow');
-            if (arrow) arrow.style.transform = 'rotate(0deg)';
             return;
         }
 
@@ -2384,6 +2381,8 @@ function gameLoop(timestamp) {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (window.BazaarLayout) window.BazaarLayout.frame(dt);
 
     let isCamActive = (currentRoom === 'sanalika_cadde' && (sanalikaCamera.x !== 0 || sanalikaCamera.y !== 0));
     if (isCamActive) {
@@ -3048,7 +3047,7 @@ window.closeInGameAlert = closeInGameAlert;
 
 function openAndFocusChat() {
     const sidePanel = document.getElementById('sideChatContainer');
-    const isSideOpen = sidePanel && sidePanel.style.display !== 'none' && !sidePanel.classList.contains('chat-minimized');
+    const isSideOpen = sidePanel && sidePanel.style.display !== 'none' && !sidePanel.classList.contains('chat-minimized') && !sidePanel.classList.contains('bz-docked');
 
     if (isSideOpen) {
         const sideInput = document.getElementById('sideChatInput');
@@ -3145,7 +3144,8 @@ if (typeof window !== 'undefined' && window.visualViewport) {
         const keyboardHeight = window.innerHeight - vv.height;
 
         if (!isPinchZoomed && isCoarsePointer && isBottomChatFocused && keyboardHeight > 140) {
-            bottomBar.style.transform = `translateY(-${keyboardHeight - 6}px)`;
+            const lift = keyboardHeight - (parseFloat(getComputedStyle(bottomBar).bottom) || 0) + 6;
+            bottomBar.style.transform = `translateY(-${Math.max(0, lift)}px)`;
             bottomBar.style.zIndex = '15000';
         } else {
             bottomBar.style.transform = '';

@@ -4,6 +4,7 @@ const tableManager = require('../tableManager');
 const { getActiveGames } = require('../coordinators/gameState');
 const { checkRateLimit, getOwn } = require('../utils/securityUtils');
 const { calculateLevel, getRequiredTotalXP, getDeltaXP } = require('../utils/levelSystem');
+const { PROFILE_PANELS, isPanel, ownedPanels, ownsPanel, panelOf } = require('../config/profilePanels');
 const { canTransferMoney, MIN_TRANSFER_LEVEL, TRANSFER_LEVEL_MESSAGE } = require('../utils/transferRules');
 const PROP_NAMES = {
     'baglama': 'Oyma Dut Bağlama',
@@ -1284,6 +1285,7 @@ function registerSocialHandlers(io, socket, players, helpers) {
             userRating: userRating,
             motto: tData.motto || tData.statusMessage || "",
             mood: tData.mood || 'none',
+            profilePanel: panelOf(tData),
             badgeUnlockOrder: unlockOrder,
             badgeLevels: badgeLevels,
             gameStats: userStatsForSelf,
@@ -1317,6 +1319,39 @@ function registerSocialHandlers(io, socket, players, helpers) {
 
         socket.emit('playerMottoUpdated', { username: callerName, motto: motto });
         io.emit('playerMottoChanged', { username: callerName, motto: motto });
+    });
+
+    // 12.15 PROFİL PANELİ: sahip olunanı seç, elmaslı olanı satın al (alınca hemen seçilir)
+    function applyProfilePanel(uData, id, note) {
+        uData.profilePanel = id;
+        players[socket.id].profilePanel = id;
+        dataManager.savePersistentData();
+        socket.emit('profilePanelUpdate', { panel: id, owned: ownedPanels(uData), note });
+        const room = players[socket.id].room;
+        if (room) socket.to(room).emit('playerProfilePanel', { id: socket.id, panel: id });
+    }
+    function profilePanelOwner(id) {
+        const p = players[socket.id];
+        if (!p || !isPanel(id)) return null;
+        const key = (dataManager.findUserKey ? dataManager.findUserKey(p.name) : null) || p.name;
+        return dataManager.persistentData.users[key] || null;
+    }
+    socket.on('selectProfilePanel', (data) => {
+        const id = data && data.panel, uData = profilePanelOwner(id);
+        if (!uData || !checkRateLimit(socket, 'selectProfilePanel', 10, 3000) || !ownsPanel(uData, id)) return;
+        applyProfilePanel(uData, id);
+    });
+    socket.on('buyProfilePanel', (data) => {
+        const id = data && data.panel, uData = profilePanelOwner(id);
+        if (!uData || !checkRateLimit(socket, 'buyProfilePanel', 5, 3000)) return;
+        if (ownsPanel(uData, id)) return applyProfilePanel(uData, id);
+        const { name, price } = PROFILE_PANELS[id], gems = Number(uData.diamonds) || 0;
+        if (gems < price) return socket.emit('gameError', `${name} paneli ${price} elmas. ${price - gems} elmas daha lazım.`);
+        uData.diamonds = gems - price;
+        players[socket.id].diamonds = uData.diamonds;
+        uData.profilePanels = [...ownedPanels(uData), id];
+        socket.emit('diamondUpdate', uData.diamonds);
+        applyProfilePanel(uData, id, `${name} paneli artık senin`);
     });
 
     // 12.2 OYUNCU RUH HALİ (MOOD) GÜNCELLEME (10 Farklı Ruh Hali Modu = 5 Çift)

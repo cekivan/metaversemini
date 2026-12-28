@@ -130,6 +130,17 @@ function rotateInteractionAvatar(delta) {
 }
 window.rotateInteractionAvatar = rotateInteractionAvatar;
 
+// Kendi profilinde rütbenin yanındaki küçük ayar: profil panelini seçtirir
+function profilePanelButtonHtml() {
+    return '<button type="button" class="bz-ppay" onclick="openProfilePanelModal()" title="Profil panelini seç" aria-label="Profil panelini seç">' + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>' + '</button>';
+}
+
+function isMyProfileOpen() {
+    const modal = document.getElementById('playerInteractionModal');
+    return !!(currentInteractingPlayer && currentInteractingPlayer.isSelf && modal && modal.style.display === 'flex');
+}
+window.isMyProfileOpen = isMyProfileOpen;
+
 function openPlayerInteractionModal(targetId, targetPlayer) {
     if (!targetPlayer && targetId && typeof targetId === 'object') {
         targetPlayer = targetId;
@@ -159,6 +170,9 @@ function openPlayerInteractionModal(targetId, targetPlayer) {
     if (!isSelf && isTargetInvis) {
         return; // Görünmez oyuncunun profili açılamaz!
     }
+
+    currentInteractingPlayer.isSelf = !!isSelf;
+    const wasOpen = modal.style.display === 'flex';
 
     const isTargetAnon = !isSelf && !!(targetPlayer.isAnon || (targetPlayer.anonMaskExpiresAt && targetPlayer.anonMaskExpiresAt > Date.now()));
 
@@ -227,7 +241,7 @@ function openPlayerInteractionModal(targetId, targetPlayer) {
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#039;');
-            nameEl.innerHTML = '<span style="color:#0f172a; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + safeTargetName + '</span> ' + levelBadgeHtml + ' ' + badgeHtml;
+            nameEl.innerHTML = '<span style="color:#0f172a; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + safeTargetName + '</span> ' + levelBadgeHtml + ' ' + badgeHtml + (isSelf ? profilePanelButtonHtml() : '');
         }
     }
 
@@ -246,12 +260,12 @@ function openPlayerInteractionModal(targetId, targetPlayer) {
             const titleEl = document.getElementById('profileLiveXpTitle');
             const textEl = document.getElementById('profileLiveXpText');
             const fillEl = document.getElementById('profileLiveXpFill');
-            if (titleEl) titleEl.innerHTML = '<span>⚡</span> Seviye ' + curLvl + ' İlerlemesi';
+            if (titleEl) titleEl.innerHTML = '<span>⚡</span> <em style="font-style:normal">Seviye ' + curLvl + '<span class="bz-pct"> İlerlemesi</span></em>';
             if (curLvl >= 100) {
                 if (textEl) textEl.textContent = 'Maksimum Seviye (Yaşayan Efsane) %100';
                 if (fillEl) fillEl.style.width = '100%';
             } else {
-                if (textEl) textEl.textContent = curXP.toLocaleString('tr-TR') + ' / ' + tgtXP.toLocaleString('tr-TR') + ' XP (%' + pct + ')';
+                if (textEl) textEl.innerHTML = curXP.toLocaleString('tr-TR') + ' / ' + tgtXP.toLocaleString('tr-TR') + ' XP<span class="bz-pct"> (%' + pct + ')</span>';
                 if (fillEl) fillEl.style.width = pct + '%';
             }
         }
@@ -262,28 +276,9 @@ function openPlayerInteractionModal(targetId, targetPlayer) {
     updateProfileMoodUI(initialMood, isSelf);
 
     // Beğeni / Saygı Durumu
-    // Sürüklenebilir pencereyi başlat ve ortala
-    initProfileDraggable();
-    if (modalBox) {
-        const sideTabAllowance = 38;
-        const w = (window.innerWidth <= 420) ? Math.min(272, window.innerWidth - 52) : 304;
-        const h = (window.innerHeight <= 500) ? 330 : 390;
-        if (!modalBox.dataset.hasBeenPositioned || window.innerWidth <= 480 || window.innerHeight <= 500) {
-            const cX = Math.max(8, Math.floor((window.innerWidth - (w + sideTabAllowance)) / 2));
-            const cY = Math.max(6, Math.floor((window.innerHeight - h) / 2));
-            modalBox.style.left = cX + 'px';
-            modalBox.style.top = cY + 'px';
-            modalBox.style.transform = 'none';
-            modalBox.dataset.hasBeenPositioned = 'true';
-        } else {
-            const curLeft = parseFloat(modalBox.style.left) || 10;
-            const curTop = parseFloat(modalBox.style.top) || 10;
-            const maxAllowedLeft = Math.max(8, window.innerWidth - w - sideTabAllowance - 6);
-            const maxAllowedTop = Math.max(6, window.innerHeight - 60);
-            modalBox.style.left = Math.max(8, Math.min(curLeft, maxAllowedLeft)) + 'px';
-            modalBox.style.top = Math.max(6, Math.min(curTop, maxAllowedTop)) + 'px';
-        }
-    }
+    // Pencere ortada açılır; masaüstünde başlığından taşınır
+    BazaarDrag.attach('playerInteractionModalBox', 'playerInteractionHeader');
+    BazaarProfile.layout();
 
     // İlk Rozet & Like UI Görüntüleme
     updateRatingButtonsUI(isTargetAnon ? 0 : (targetPlayer.likes || 0), isTargetAnon ? 0 : (targetPlayer.dislikes || 0), null);
@@ -406,6 +401,8 @@ function openPlayerInteractionModal(targetId, targetPlayer) {
     updateFriendshipButtonState(targetPlayer.name);
 
     modal.style.display = 'flex';
+    if (!wasOpen) BazaarDrag.center('playerInteractionModalBox');
+    BazaarProfile.show(isTargetAnon ? 'beyaz' : (isSelf ? BazaarProfile.mine() : targetPlayer.profilePanel));
 }
 window.openPlayerInteractionModal = openPlayerInteractionModal;
 
@@ -417,6 +414,8 @@ function closePlayerInteractionModal() {
     }
     const modal = document.getElementById('playerInteractionModal');
     if (modal) modal.style.display = 'none';
+    closeProfilePanelModal();
+    BazaarProfile.repaint();
     currentInteractingPlayer = null;
 }
 window.closePlayerInteractionModal = closePlayerInteractionModal;
@@ -466,13 +465,15 @@ function drawInteractingAvatar(player, facing = null) {
     const canvas = document.getElementById('interactionAvatarCanvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(canvas.width / 88, canvas.width / 88); // çizim 88x118 birimlik, tuval keskin dursun diye büyük
 
     if (!facing) {
         facing = INTERACTION_FACINGS[interactionFacingIdx] || 'down';
     }
 
-    const cX = canvas.width / 2;
+    const cX = 44;
     const cY = 82;
 
     // Zemin Sanalika Mor/Lacivert Elips Gölgesi
@@ -494,6 +495,7 @@ function drawInteractingAvatar(player, facing = null) {
     const pAv = player.avatar || {};
     const av = {
         model: player.model || pAv.model || 'classic_2',
+        k4c: player.k4c || pAv.k4c || undefined,
         color: player.color || pAv.color || '#3b82f6',
         shirt: player.shirt || pAv.shirt || player.color || pAv.color || '#3b82f6',
         pants: player.pants || pAv.pants || 'pants_classic_jeans',
@@ -1571,14 +1573,6 @@ window.getFishBadgeTier = function(count) {
     return getProfileBadgeTier(count, 'fish');
 };
 
-// --- SÜRÜKLENEBİLİR PROFİL PENCERESİ (makeModalDraggable Entegrasyonu) ---
-function initProfileDraggable() {
-    if (typeof makeModalDraggable === 'function') {
-        makeModalDraggable('playerInteractionModalBox', 'playerInteractionHeader');
-    }
-}
-window.initProfileDraggable = initProfileDraggable;
-
 // --- LIKE / DISLIKE BUTON VE SOCKET ETKİLEŞİMİ ---
 function updateRatingButtonsUI(likes, dislikes, userRating) {
     const likeNum = document.getElementById('interactionLikesNum');
@@ -2278,30 +2272,6 @@ let bagFilter = 'all'; // 'all', 'foods', 'tools', 'pets'
 let bagSearchQuery = '';
 let bagHoveredItemKey = null;
 
-// --- EŞYA ÇANTASI TAŞIMA VE ORTALAMA YÖNETİCİSİ (makeModalDraggable Entegrasyonu) ---
-function initBagDraggable() {
-    if (typeof makeModalDraggable === 'function') {
-        makeModalDraggable('itemInventoryModalCard', 'itemInventoryHeader');
-    }
-}
-window.initBagDraggable = initBagDraggable;
-
-function resetItemInventoryPosition() {
-    const card = document.getElementById('itemInventoryModalCard');
-    if (!card) return;
-    const w = card.offsetWidth || Math.min(350, window.innerWidth - 16);
-    const h = card.offsetHeight || 440;
-    const cX = Math.max(5, Math.floor((window.innerWidth - w) / 2));
-    const cY = Math.max(5, Math.floor((window.innerHeight - h) / 2));
-    card.style.position = 'fixed';
-    card.style.left = cX + 'px';
-    card.style.top = cY + 'px';
-    card.style.right = 'auto';
-    card.style.bottom = 'auto';
-    card.style.transform = 'none';
-}
-window.resetItemInventoryPosition = resetItemInventoryPosition;
-
 function openItemInventoryModal() {
     isItemInventoryOpen = true;
     bagPage = 1;
@@ -2311,8 +2281,8 @@ function openItemInventoryModal() {
     renderItemInventoryUI();
     const modal = document.getElementById('itemInventoryModal');
     if (modal) modal.style.display = 'flex';
-    initBagDraggable();
-    resetItemInventoryPosition();
+    BazaarDrag.attach('itemInventoryModalCard', 'itemInventoryHeader');
+    BazaarDrag.center('itemInventoryModalCard');
 }
 window.openItemInventoryModal = openItemInventoryModal;
 
@@ -2320,7 +2290,6 @@ function closeItemInventoryModal() {
     isItemInventoryOpen = false;
     const modal = document.getElementById('itemInventoryModal');
     if (modal) modal.style.display = 'none';
-    resetItemInventoryPosition();
 }
 window.closeItemInventoryModal = closeItemInventoryModal;
 
@@ -2549,17 +2518,17 @@ function renderItemInventoryUI() {
 
                 let inHandBadge = '';
                 if (isMaskActive) {
-                    inHandBadge = '<div style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #6366f1; color: #ffffff; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">🎭 TAKILI</div>';
+                    inHandBadge = '<div class="bz-btag" style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #6366f1; color: #ffffff; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">🎭 TAKILI</div>';
                 } else if (isGuard) {
                     inHandBadge = isGuardActive
-                        ? '<div style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #10b981; color: #ffffff; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">🕴️ AKTİF</div>'
-                        : '<div style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #64748b; color: #ffffff; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">💤 DİNLENMEDE</div>';
+                        ? '<div class="bz-btag" style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #10b981; color: #ffffff; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">🕴️ AKTİF</div>'
+                        : '<div class="bz-btag" style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #64748b; color: #ffffff; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">💤 DİNLENMEDE</div>';
                 } else if (isDoberman) {
                     inHandBadge = isDobermanActive
-                        ? '<div style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #10b981; color: #ffffff; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">🐕‍🦺 AKTİF</div>'
-                        : '<div style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #64748b; color: #ffffff; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">💤 DİNLENMEDE</div>';
+                        ? '<div class="bz-btag" style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #10b981; color: #ffffff; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">🐕‍🦺 AKTİF</div>'
+                        : '<div class="bz-btag" style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #64748b; color: #ffffff; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">💤 DİNLENMEDE</div>';
                 } else if (isHeld) {
-                    inHandBadge = '<div style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #f59e0b; color: #1e1e1e; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">🖐️ ELİNDE</div>';
+                    inHandBadge = '<div class="bz-btag" style="position: absolute; top: 2px; left: 2px; font-size: 7px; font-weight: 900; background: #f59e0b; color: #1e1e1e; padding: 1px 3px; border-radius: 3px; line-height: 1.1; box-shadow: 0 1px 2px rgba(0,0,0,0.2);">🖐️ ELİNDE</div>';
                 }
 
                 const redBar = isItemActive
@@ -2595,7 +2564,7 @@ function renderItemInventoryUI() {
                     '</div>';
             } else {
                 // Boş Sanalika Çanta Yuvası (Recessed Vault Slot)
-                html += '<div style="aspect-ratio: 1; border-radius: 8px; background: rgba(241, 245, 249, 0.7); border: 1.5px dashed #cbd5e1; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 2px rgba(0,0,0,0.03);">' +
+                html += '<div class="sanalika-bag-slot is-empty" style="aspect-ratio: 1; border-radius: 8px; background: rgba(241, 245, 249, 0.7); border: 1.5px dashed #cbd5e1; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 2px rgba(0,0,0,0.03);">' +
                     '<span style="color: #cbd5e1; font-size: 11px; font-weight: 800;">+</span>' +
                     '</div>';
             }
@@ -2842,6 +2811,8 @@ if (typeof socket !== 'undefined') {
             const uname = (typeof window.myUsername !== 'undefined' && window.myUsername) ? window.myUsername : (typeof myUsername !== 'undefined' ? myUsername : '');
             const isSelf = !!data.isSelf;
 
+            BazaarProfile.show(data.isAnon ? 'beyaz' : data.profilePanel);
+
             if (data.isAnon && !isSelf) {
                 updateRatingButtonsUI(0, 0, null);
                 updateProfileMottoUI(data.motto || '🎭 Kimliği gizlenmiş gizemli yabancı...', false);
@@ -2891,8 +2862,8 @@ if (typeof socket !== 'undefined') {
                     const tEl = document.getElementById('profileLiveXpTitle');
                     const txtEl = document.getElementById('profileLiveXpText');
                     const fEl = document.getElementById('profileLiveXpFill');
-                    if (tEl) tEl.innerHTML = '<span>⚡</span> Seviye ' + lvl + ' İlerlemesi';
-                    if (txtEl) txtEl.textContent = cur.toLocaleString('tr-TR') + ' / ' + tgt.toLocaleString('tr-TR') + ' XP (%' + pct + ')';
+                    if (tEl) tEl.innerHTML = '<span>⚡</span> <em style="font-style:normal">Seviye ' + lvl + '<span class="bz-pct"> İlerlemesi</span></em>';
+                    if (txtEl) txtEl.innerHTML = cur.toLocaleString('tr-TR') + ' / ' + tgt.toLocaleString('tr-TR') + ' XP<span class="bz-pct"> (%' + pct + ')</span>';
                     if (fEl) fEl.style.width = pct + '%';
                 }
             }
@@ -2955,7 +2926,7 @@ if (typeof socket !== 'undefined') {
                     const tEl = document.getElementById('profileLiveXpTitle');
                     const txtEl = document.getElementById('profileLiveXpText');
                     const fEl = document.getElementById('profileLiveXpFill');
-                    if (tEl) tEl.innerHTML = '<span>⚡</span> Seviye ' + lvl + ' İlerlemesi';
+                    if (tEl) tEl.innerHTML = '<span>⚡</span> <em style="font-style:normal">Seviye ' + lvl + '<span class="bz-pct"> İlerlemesi</span></em>';
                     if (txtEl) txtEl.textContent = residentBadge.currentCount.toLocaleString('tr-TR') + ' / ' + residentBadge.targetCount.toLocaleString('tr-TR') + ' XP (%' + residentBadge.progressPct + ')';
                     if (fEl) fEl.style.width = residentBadge.progressPct + '%';
                 }

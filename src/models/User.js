@@ -87,6 +87,9 @@ const UserSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.Mixed,
         default: {}
     },
+    looks: { type: mongoose.Schema.Types.Mixed }, // Dolabım kombinleri: { model: [kombin] }
+    profilePanel: { type: String, default: 'beyaz' }, // Profil penceresinin seçili paneli
+    profilePanels: { type: [String], default: [] }, // Elmasla alınan paneller
     dailyQuests: {
         date: { type: String, default: '' },
         quests: [{

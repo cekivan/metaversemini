@@ -2929,6 +2929,8 @@ function drawClassic2Torso(targetCtx, pX, pY, p, facing, isFemale) {
 
 function drawClassic2Avatar(ctx, pX, pY, p, facing, isSitting, legSwing, playerWalkCycle, isMoving, isPreview, legFilter = 'all') {
     facing = normalize8WayFacing(facing || 'down');
+    // 1. ve 2. karakter dışındaki model (K4C) kendi çizicisine gider
+    if (p.model === 'k4c' && window.K4CAvatar && window.K4CAvatar.draw(ctx, pX, pY, p, facing, isSitting, legSwing, playerWalkCycle, isMoving, isPreview)) return;
     let isFemale = isFemaleAvatar(p, p.color, p.hat, p.shoes);
     let skinColor = p.skinColor || "#ffd1a4";
     let watchId = p.watch || 'none';
@@ -3139,9 +3141,12 @@ function drawAvatarPreview() {
     }
     if (!previewCanvas || !_cachedPreviewCtx) return;
     const pCtx = _cachedPreviewCtx;
+    pCtx.setTransform(1, 0, 0, 1, 0, 0);
     pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+    // Çizim 150x175 birimliktir; tuval keskin dursun diye daha büyük açılır
+    pCtx.scale(previewCanvas.width / 150, previewCanvas.width / 150);
 
-    let cX = previewCanvas.width / 2;
+    let cX = 75;
     let cY = 116;
 
     pCtx.fillStyle = "rgba(56, 189, 248, 0.12)";
@@ -3207,7 +3212,7 @@ function drawAvatarPreview() {
 
     let facing = (typeof window !== 'undefined' && window.previewFacing) ? window.previewFacing : 'down';
     let previewCycle = Date.now() / 250;
-    let isK2Preview = (activeAv.model === 'karakter_2' || (typeof window !== 'undefined' && window.selectedModelId === 'karakter_2'));
+    let isK2Preview = activeAv.model !== 'k4c' && (activeAv.model === 'karakter_2' || (typeof window !== 'undefined' && window.selectedModelId === 'karakter_2'));
     let costumeId = activeAv.costume || (activeAv.outfit && activeAv.outfit.startsWith('costume_') ? activeAv.outfit : null);
     let isZombieCostumeActive = (typeof ZombieCostumeRenderer !== 'undefined' && ZombieCostumeRenderer.isCostume(costumeId));
     let isCostumeActive = isZombieCostumeActive || (typeof AnimalCostumeRenderer !== 'undefined' && AnimalCostumeRenderer.isCostume(costumeId));
@@ -3289,13 +3294,14 @@ function drawAnimatedPlayer(p, id) {
         ? getGardenHouseElevationOffset(p.x, p.y)
         : 0;
     let pY = p.y + (isSitting && !isRidingSwan && !isMounted ? (p.action === 'sit_floor' ? 6.5 : 7) : (isRidingSwan ? -3 + swanBob : (isMounted ? -10 + gallopBob : bob))) - elevOffset;
-    let isK2 = (p.model === 'karakter_2' || (isSelf && typeof myAvatar !== 'undefined' && myAvatar && myAvatar.model === 'karakter_2') || (p.outfit === 'outfit_k2_cat' || p.outfit === 'outfits_outfit_k2_cat'));
+    const isK4C = p.model === 'k4c';
+    let isK2 = !isK4C && (p.model === 'karakter_2' || (isSelf && typeof myAvatar !== 'undefined' && myAvatar && myAvatar.model === 'karakter_2') || (p.outfit === 'outfit_k2_cat' || p.outfit === 'outfits_outfit_k2_cat'));
     let costumeId = p.costume || (p.outfit && p.outfit.startsWith('costume_') ? p.outfit : null);
     let isZombieCostumeActive = (typeof ZombieCostumeRenderer !== 'undefined' && ZombieCostumeRenderer.isCostume(costumeId));
     let isCostumeActive = isZombieCostumeActive || (typeof AnimalCostumeRenderer !== 'undefined' && AnimalCostumeRenderer.isCostume(costumeId));
 
     let isDancing = (p.action === 'dance');
-    let isK2Pre = (p.model === 'karakter_2' || (isSelf && typeof myAvatar !== 'undefined' && myAvatar && myAvatar.model === 'karakter_2'));
+    let isK2Pre = isK4C || (p.model === 'karakter_2' || (isSelf && typeof myAvatar !== 'undefined' && myAvatar && myAvatar.model === 'karakter_2'));
     let danceTilt = (isDancing && !isK2Pre) ? Math.sin(Date.now() / 140) * 0.15 : 0;
 
     ctx.save();
@@ -3346,7 +3352,7 @@ function drawAnimatedPlayer(p, id) {
     }
 
     // K2 and animal costumes draw their own ground shadows alongside their models.
-    if (!isInvisible && !isRidingSwan && !isMounted && !isK2 && !isCostumeActive) {
+    if (!isInvisible && !isRidingSwan && !isMounted && !isK2 && !isK4C && !isCostumeActive) {
         ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
         ctx.beginPath();
         ctx.ellipse(pX, pY + (isSitting ? 16 : 22), isSitting ? 14 : 12, isSitting ? 5.5 : 5, 0, 0, Math.PI * 2);
@@ -3354,7 +3360,7 @@ function drawAnimatedPlayer(p, id) {
     }
 
     // Klasik Model (K1) Sokak Kaykayı Ulaşım Aracı
-    if (!isInvisible && !isRidingSwan && !isMounted && !isK2 && !isSitting && p.heldItem === 'k2_skateboard' && typeof Karakter2Renderer !== 'undefined' && typeof Karakter2Renderer.drawSkateboard === 'function') {
+    if (!isInvisible && !isRidingSwan && !isMounted && !isK2 && !isK4C && !isSitting && p.heldItem === 'k2_skateboard' && typeof Karakter2Renderer !== 'undefined' && typeof Karakter2Renderer.drawSkateboard === 'function') {
         // 'facing' bu fonksiyonda daha aşağıda tanımlanıyor; burada kendi yönünü hesapla
         const boardFacing = normalize8WayFacing(isSelf && typeof myFacing !== 'undefined' ? myFacing : (p.facing || 'down'));
         ctx.save();
@@ -3456,14 +3462,14 @@ function drawAnimatedPlayer(p, id) {
 
         ctx.restore();
     } else {
-        if (!isK2 && p && p.model && p.model !== 'classic_2') {
+        if (!isK2 && !isK4C && p && p.model && p.model !== 'classic_2') {
             let activeHeld = p.heldItem || (p.hasTea ? 'cay' : 'none');
             _safeDrawHeldItem(ctx, pX, pY, activeHeld, false, facing, false, 'classic', p);
         }
     }
 
     // Karakter 1 (Klasik) için eski overlay emotelar (Karakter 2 kendi eklemli kollarıyla yapar!)
-    if (!isK2) {
+    if (!isK2 && !isK4C) {
         // 8. El Sallama Animasyonu
         if (p.action === 'wave') {
             let waveArmAngle = Math.sin(Date.now() / 90) * 0.4 - 0.7;
@@ -3549,7 +3555,7 @@ function drawAnimatedPlayer(p, id) {
     let npKey = `${finalDisplayName}|${isNeonRed ? 1 : 0}|${isSelf ? 1 : 0}`;
 
     if (!p._nameplateCache || p._nameplateCache.key !== npKey) {
-        const npCanvas = (p._nameplateCache && p._nameplateCache.canvas) || document.createElement('canvas');
+        const npCanvas = (p._nameplateCache && p._nameplateCache.canvas) || window.SharpCanvas.wrap(document.createElement('canvas'));
         const npCtx = npCanvas.getContext('2d');
         npCtx.font = "bold 11px sans-serif";
         const measuredW = Math.ceil(npCtx.measureText(finalDisplayName).width);

@@ -43,6 +43,26 @@ function getChatRoomLabel(roomKey) {
     return roomKey;
 }
 
+// Listeye satır ekler. Oyuncu yukarıda eski mesajları okuyorsa okuduğu yer kaymaz;
+// zaten en alttaysa ya da mesajı kendi yazdıysa en son mesaja iner.
+function addChatHistoryLine(historyDiv, line, isOwn) {
+    const atBottom = historyDiv.scrollHeight - historyDiv.scrollTop - historyDiv.clientHeight <= 40;
+    const lastLine = historyDiv.lastElementChild;
+    const lastLineTop = lastLine ? lastLine.getBoundingClientRect().top : 0;
+
+    historyDiv.appendChild(line);
+    while (historyDiv.children.length > MAX_CHAT_LOG) {
+        historyDiv.removeChild(historyDiv.firstChild);
+    }
+
+    if (atBottom || isOwn || !lastLine) {
+        historyDiv.scrollTop = historyDiv.scrollHeight;
+    } else {
+        // En üstten eski satır silindiyse liste yukarı kayar; o kadar geri al
+        historyDiv.scrollTop += lastLine.getBoundingClientRect().top - lastLineTop;
+    }
+}
+
 function appendChatMessageToHistory(itemOrName, msg, channel, room) {
     const historyDiv = document.getElementById('chatHistory');
     if (!historyDiv) return;
@@ -71,9 +91,7 @@ function appendChatMessageToHistory(itemOrName, msg, channel, room) {
         line.className = 'chat-msg-row chat-msg-system';
         line.style.cssText = "background: rgba(245, 158, 11, 0.15); border-left: 3px solid #f59e0b; padding: 4px 8px; border-radius: 5px; margin: 3px 0; font-size: 11.5px;";
         line.innerHTML = `<span style="font-weight: 800; color: #fde047; margin-right: 6px;">📡 BİLDİRİM</span><span style="color: #fef08a; font-weight: 600;">${escFn(item.msg)}</span>`;
-        historyDiv.appendChild(line);
-        while (historyDiv.children.length > MAX_CHAT_LOG) historyDiv.removeChild(historyDiv.firstChild);
-        historyDiv.scrollTop = historyDiv.scrollHeight;
+        addChatHistoryLine(historyDiv, line, false);
         return;
     }
 
@@ -146,12 +164,9 @@ function appendChatMessageToHistory(itemOrName, msg, channel, room) {
     span.style.color = '#ffffff';
     line.appendChild(span);
 
-    historyDiv.appendChild(line);
-
-    while (historyDiv.children.length > MAX_CHAT_LOG) {
-        historyDiv.removeChild(historyDiv.firstChild);
-    }
-    historyDiv.scrollTop = historyDiv.scrollHeight;
+    const ownId = (typeof myId !== 'undefined' ? myId : window.myId);
+    const isOwn = !!item.id && item.id === ownId;
+    addChatHistoryLine(historyDiv, line, isOwn);
 }
 
 function renderChatHistory() {
@@ -190,9 +205,6 @@ function setActiveSendChannel(channel) {
     const label = document.getElementById('chatChannelLabel');
     const input = document.getElementById('sideChatInput');
 
-    const bBtn = document.getElementById('bottomChannelToggleBtn');
-    const bIcon = document.getElementById('bottomChannelIcon');
-    const bLabel = document.getElementById('bottomChannelLabel');
     const bInput = document.getElementById('bottomChatInput');
 
     if (activeSendChannel === 'all') {
@@ -207,10 +219,7 @@ function setActiveSendChannel(channel) {
             input.placeholder = '🌍 Genel evren sohbetine yaz (maks 50)...';
             input.style.borderColor = 'rgba(245, 158, 11, 0.45)';
         }
-        if (bBtn) bBtn.classList.add('is-global');
-        if (bIcon) bIcon.innerText = '🌍';
-        if (bLabel) bLabel.innerText = 'Genel';
-        if (bInput) bInput.placeholder = '🌍 Genel evren sohbetine yaz ve Enter\'a bas...';
+        if (bInput) bInput.placeholder = 'Herkese yaz';
     } else {
         if (btn) {
             btn.style.borderColor = 'rgba(45, 212, 191, 0.4)';
@@ -223,25 +232,9 @@ function setActiveSendChannel(channel) {
             input.placeholder = '🏠 Oda sohbetine yaz (maks 50)...';
             input.style.borderColor = 'rgba(45, 212, 191, 0.35)';
         }
-        if (bBtn) bBtn.classList.remove('is-global');
-        if (bIcon) bIcon.innerText = '🏠';
-        if (bLabel) bLabel.innerText = 'Oda';
-        if (bInput) bInput.placeholder = '🏠 Oda sohbetine yaz ve Enter\'a bas...';
+        if (bInput) bInput.placeholder = 'Odaya yaz';
     }
 }
-
-function toggleBottomEmojiPopover(e) {
-    if (e && e.stopPropagation) e.stopPropagation();
-    const pop = document.getElementById('bottomEmojiPopover');
-    if (!pop) return;
-    pop.style.display = (pop.style.display === 'flex') ? 'none' : 'flex';
-}
-function closeBottomEmojiPopover() {
-    const pop = document.getElementById('bottomEmojiPopover');
-    if (pop) pop.style.display = 'none';
-}
-window.toggleBottomEmojiPopover = toggleBottomEmojiPopover;
-window.closeBottomEmojiPopover = closeBottomEmojiPopover;
 
 function pushMiniChatFeedItem(item) {
     const feed = document.getElementById('mmMiniChatFeed');
@@ -521,8 +514,13 @@ function toggleChatPanel(e) {
     const isHidden = (panel.style.display === 'none' || getComputedStyle(panel).display === 'none');
 
     if (isHidden) {
+        // Ana ekrandaki düğmeden açılınca sohbet kutusunun üstüne yerleşir (css/bazaar.css .bz-docked);
+        // oyun masalarından açılınca eskisi gibi serbest pencere kalır.
+        const fromHud = !!(e && e.currentTarget && e.currentTarget.id === 'chatToggleBtn');
+        panel.classList.toggle('bz-docked', fromHud);
+        if (fromHud && isChatMinimized) toggleChatMinimize();
         panel.style.display = 'flex';
-        if (window.innerWidth <= 768) {
+        if (!fromHud && window.innerWidth <= 768) {
             const rect = panel.getBoundingClientRect();
             const isOutOfBounds = (rect.right > window.innerWidth + 4 || rect.left < 0 || rect.top < 4 || rect.top > window.innerHeight - 44);
             if (!panel.dataset.mobilePositioned || isOutOfBounds) {
@@ -713,18 +711,16 @@ function handleSideChatKeydown(e) {
 function toggleEmoteMenu(e) {
     if (e && e.stopPropagation) e.stopPropagation();
     const menu = document.getElementById('emoteDropdownMenu');
-    const arrow = document.getElementById('emoteMenuArrow');
     if (!menu) return;
     const isHidden = (menu.style.display === 'none' || !menu.style.display);
     if (isHidden) {
+        if (window.BazaarHud) window.BazaarHud.closeOthers('move');
         const hasZombie = typeof isWearingZombieCostume === 'function' && isWearingZombieCostume();
         const attackButton = document.getElementById('zombieAttackAction');
         if (attackButton) attackButton.style.display = hasZombie ? 'flex' : 'none';
         menu.style.display = 'flex';
-        if (arrow) arrow.style.transform = 'rotate(180deg)';
     } else {
         menu.style.display = 'none';
-        if (arrow) arrow.style.transform = 'rotate(0deg)';
     }
 }
 
@@ -733,9 +729,7 @@ function triggerEmoteAction(action) {
         if (typeof standUpIfSitting === 'function') standUpIfSitting();
         else if (window.socket) window.socket.emit('playerAction', { action: 'stand' });
         const menu = document.getElementById('emoteDropdownMenu');
-        const arrow = document.getElementById('emoteMenuArrow');
         if (menu) menu.style.display = 'none';
-        if (arrow) arrow.style.transform = 'rotate(0deg)';
         return;
     }
     if (action === 'zombie_attack' && typeof triggerZombieAttack === 'function') {
@@ -746,9 +740,7 @@ function triggerEmoteAction(action) {
         window.socket.emit('playerAction', { action: action });
     }
     const menu = document.getElementById('emoteDropdownMenu');
-    const arrow = document.getElementById('emoteMenuArrow');
     if (menu) menu.style.display = 'none';
-    if (arrow) arrow.style.transform = 'rotate(0deg)';
 }
 
 function triggerCigaretteSmoke() {
@@ -765,9 +757,7 @@ function triggerCigaretteSmoke() {
         }
     }
     const menu = document.getElementById('emoteDropdownMenu');
-    const arrow = document.getElementById('emoteMenuArrow');
     if (menu) menu.style.display = 'none';
-    if (arrow) arrow.style.transform = 'rotate(0deg)';
 }
 
 function toggleAvatarModelQuick() {
@@ -777,9 +767,7 @@ function toggleAvatarModelQuick() {
         selectAvatarBodyModel(next);
     }
     const menu = document.getElementById('emoteDropdownMenu');
-    const arrow = document.getElementById('emoteMenuArrow');
     if (menu) menu.style.display = 'none';
-    if (arrow) arrow.style.transform = 'rotate(0deg)';
 }
 
 function handleSpecialChatCommands(rawMsg) {
@@ -850,11 +838,9 @@ function handleSpecialChatCommands(rawMsg) {
 document.addEventListener('click', (e) => {
     const menu = document.getElementById('emoteDropdownMenu');
     const toggleBtn = document.getElementById('btnEmoteMenuToggle');
-    const arrow = document.getElementById('emoteMenuArrow');
     if (menu && menu.style.display === 'flex') {
         if (!menu.contains(e.target) && (!toggleBtn || !toggleBtn.contains(e.target))) {
             menu.style.display = 'none';
-            if (arrow) arrow.style.transform = 'rotate(0deg)';
         }
     }
     const emoPop = document.getElementById('bottomEmojiPopover');

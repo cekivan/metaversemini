@@ -175,6 +175,8 @@
         if (socket) socket.emit('getDailyQuests');
         const modal = document.getElementById('dailyQuestsModal');
         if (modal) modal.style.display = 'flex';
+        if (window.socket) window.socket.emit('dailyReward:getStatus');
+        if (window.BazaarQuests) window.BazaarQuests.refresh();
     }
 
     function closeDailyQuestsModal() {
@@ -188,48 +190,7 @@
         if (window.playSound) window.playSound('coin');
     }
 
-    if (socket) {
-        socket.on('dailyQuestsData', (quests) => {
-            const container = document.getElementById('dailyQuestsContainer');
-            if (!container) return;
-
-            if (!quests || quests.length === 0) {
-                container.innerHTML = "<div style='color:#94a3b8; font-style:italic; padding:20px;'>Bugün için aktif görev bulunamadı.</div>";
-                return;
-            }
-
-            container.innerHTML = quests.map(q => {
-                let isCompleted = q.current >= q.target;
-                let isClaimed = !!q.claimed;
-                let progressPct = Math.min(100, Math.round((q.current / q.target) * 100));
-
-                let actionBtn = '';
-                if (isClaimed) {
-                    actionBtn = `<span style="padding:6px 12px; background:rgba(255,255,255,0.08); color:#94a3b8; border-radius:8px; font-size:12px; font-weight:bold;">✅ Alındı</span>`;
-                } else if (isCompleted) {
-                    actionBtn = `<button onclick="claimDailyQuest('${q.id}')" style="padding:8px 16px; background:linear-gradient(135deg, #10b981, #059669); color:white; border:none; border-radius:8px; font-weight:800; font-size:13px; cursor:pointer; box-shadow:0 0 10px rgba(16,185,129,0.5);">🎁 Ödülü Al (${q.reward} TL)</button>`;
-                } else {
-                    actionBtn = `<span style="padding:6px 12px; background:rgba(255,255,255,0.05); color:#64748b; border-radius:8px; font-size:12px; font-weight:bold;">${q.current} / ${q.target}</span>`;
-                }
-
-                return `
-                    <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid ${isCompleted && !isClaimed ? '#10b981' : 'rgba(255,255,255,0.08)'}; border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left;">
-                        <div style="flex: 1;">
-                            <div style="font-weight: 800; font-size: 14px; color: ${isCompleted ? '#34d399' : '#f8fafc'};">${q.title}</div>
-                            <div style="font-size: 12px; color: #94a3b8; margin: 2px 0 6px 0;">${q.desc}</div>
-                            <div style="background: rgba(0,0,0,0.4); border-radius: 10px; height: 6px; width: 100%; max-width: 220px; overflow: hidden;">
-                                <div style="background: ${isCompleted ? '#10b981' : '#38bdf8'}; width: ${progressPct}%; height: 100%; transition: width 0.3s;"></div>
-                            </div>
-                        </div>
-                        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
-                            <div style="font-size: 13px; font-weight: 900; color: #facc15;">+${q.reward} TL</div>
-                            ${actionBtn}
-                        </div>
-                    </div>
-                `;
-            }).join('');
-        });
-    }
+    // Görev kartlarını js/bazaar/bazaarQuests.js çizer
 
     // --- 4. EL BOZMA OYLAMASI (BATAK & 101 OKEY) ---
     let voidHandCountdownInterval = null;

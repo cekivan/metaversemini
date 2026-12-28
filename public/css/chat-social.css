@@ -193,7 +193,6 @@
     transform: scale(1.03);
 }
 
-
 /* --- WEBRTC CANLI SESLİ SOHBET (VOICE CHAT) STİLLERİ --- */
 .modal-voice-btn {
     padding: 5px 12px;
@@ -279,7 +278,6 @@
     transform: translateX(-50%) translateY(0);
 }
 
-
 /* =========================================================
    CANLI SESLİ SOHBET (VOICE CHAT) & "C" TUŞU GÖSTERGELERİ
    ========================================================= */
@@ -352,17 +350,10 @@
     100% { height: 12px; }
 }
 
-/* Üst Bar Sesli Sohbet Butonu Hover & Efekt */
-#globalVoiceNavBtn:hover {
-    transform: translateY(-2px);
-    filter: brightness(1.15);
-}
-
 #bjVoiceToggleBtn:hover {
     transform: translateY(-1px);
     filter: brightness(1.15);
 }
-
 
 /* Sanalika Profil Etkileşim Butonları Efektleri */
 .profile-action-btn {
@@ -494,7 +485,6 @@
    ÖZEL EŞYA BUTONLARI & TEMATİK CANLI ANİMASYONLARI
    (Zeus'un Şimşeği, Sinyal Kesici Jammer, Gasp Bıçağı)
    ============================================================== */
-
 
 /* ============================================================== */
 /* 🏅 KARE ROZET SİSTEMİ (12 Yuvalı 4x3 Izgara & Seviye Parlamaları) */
@@ -912,59 +902,6 @@
     to { opacity: 1; transform: translateY(0); }
 }
 
-
-
-/* ========================================================
-   ALT PANEL EYLEM & EŞYA & KIYAFET BUTONLARI (İCON-ONLY & BÜYÜTÜLMÜŞ)
-   ======================================================== */
-.bottom-action-icon-btn {
-    position: relative;
-    width: 42px;
-    height: 42px;
-    border-radius: 12px;
-    color: #ffffff;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    user-select: none;
-    box-sizing: border-box;
-    flex-shrink: 0;
-    transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
-}
-
-.bottom-action-icon-btn .bottom-btn-icon {
-    font-size: 22px;
-    line-height: 1;
-    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
-    transition: transform 0.15s ease;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.bottom-action-icon-btn:hover .bottom-btn-icon {
-    transform: scale(1.16);
-}
-
-.bottom-action-icon-btn:active {
-    transform: translateY(1px) scale(0.95);
-}
-
-/* 🎒 Eşyalarım Butonu: Parlak Sıcak Kehribar / Altın Macera Teması */
-#btnBottomInventory {
-    background: linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #b45309 100%) !important;
-    border: 1.5px solid #fde68a !important;
-    box-shadow: 0 4px 14px rgba(217, 119, 6, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.5) !important;
-}
-
-#btnBottomInventory:hover {
-    transform: translateY(-2px) scale(1.06) !important;
-    border-color: #ffffff !important;
-    box-shadow: 0 6px 18px rgba(245, 158, 11, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.7) !important;
-    filter: brightness(1.08) !important;
-}
-
 /* 🎒 Eşya Çantası Adet Sayacı Rozeti */
 #myPropsCountBadge {
     position: absolute;
@@ -985,58 +922,6 @@
     border: 1.5px solid #ffffff;
     line-height: 1;
 }
-
-/* 🪝/ASKI Kıyafetlerim Butonu: Kraliyet Moru / Büyüleyici Moda Teması */
-#btnBottomDressingRoom {
-    background: linear-gradient(135deg, #a855f7 0%, #9333ea 50%, #7e22ce 100%) !important;
-    border: 1.5px solid #f5d0fe !important;
-    box-shadow: 0 4px 14px rgba(147, 51, 234, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.5) !important;
-}
-
-#btnBottomDressingRoom:hover {
-    transform: translateY(-2px) scale(1.06) !important;
-    border-color: #ffffff !important;
-    box-shadow: 0 6px 18px rgba(168, 85, 247, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.7) !important;
-    filter: brightness(1.08) !important;
-}
-
-/* 🕺 Eylemler Butonu: Canlı İndigo Dans Teması */
-#btnEmoteMenuToggle {
-    width: 42px !important;
-    height: 42px !important;
-    padding: 0 !important;
-    border-radius: 12px !important;
-    background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
-    border: 1.5px solid #c7d2fe !important;
-    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.3) !important;
-    color: white !important;
-    cursor: pointer !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    flex-shrink: 0 !important;
-    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, filter 0.15s ease !important;
-}
-
-#btnEmoteMenuToggle:hover {
-    transform: translateY(-2px) scale(1.06) !important;
-    box-shadow: 0 6px 18px rgba(99, 102, 241, 0.65) !important;
-    border-color: #ffffff !important;
-    filter: brightness(1.08) !important;
-}
-
-@media (max-width: 580px) {
-    .bottom-action-icon-btn,
-    #btnEmoteMenuToggle {
-        width: 38px !important;
-        height: 38px !important;
-        border-radius: 10px !important;
-    }
-    .bottom-action-icon-btn .bottom-btn-icon {
-        font-size: 20px;
-    }
-}
-
 
 /* Ruh Hali Seçici (Mood Picker) Stilleri - Minimalist & Emojisiz */
 .mood-select-btn {

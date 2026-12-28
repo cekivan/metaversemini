@@ -18,7 +18,7 @@
                 const activeRoom = window.currentRoom;
                 const roomList = activeRoom ? (
                     activeRoom.startsWith('house_') ? ROOM_SCRIPTS.house_
-                    : activeRoom.startsWith('avm_magaza_') ? ['js/renderers/renderAvmMall.js?v=20261225_1', 'js/renderers/renderAvmShops.js?v=20261225_1']
+                    : activeRoom.startsWith('avm_magaza_') ? ['js/renderers/renderAvmMall.js?v=20261228_carsi1', 'js/renderers/renderAvmShops.js?v=20261228_carsi1']
                     : (ROOM_SCRIPTS[activeRoom] || [])
                 ) : [];
                 if (roomList.includes(src) && typeof window.invalidateBgCache === 'function') {
@@ -123,13 +123,13 @@
         mine_cave: ['js/renderers/renderMineCave.js?v=1'],
         botanic_shop: ['js/renderers/renderBotanicShop.js?v=1'],
         pet_shop: [
-            'js/renderers/renderPetShop.js?v=20261108_drselim'
+            'js/renderers/renderPetShop.js?v=20261228_carsi1'
         ],
         ganyan: [
             'js/renderers/renderCasino.js?v=1'
         ],
-        avm_kat1: ['js/renderers/renderAvmMall.js?v=20261225_1'],
-        avm_kat2: ['js/renderers/renderAvmMall.js?v=20261225_1'],
+        avm_kat1: ['js/renderers/renderAvmMall.js?v=20261228_carsi1'],
+        avm_kat2: ['js/renderers/renderAvmMall.js?v=20261228_carsi1'],
         house_: [
             'js/furnitureDrawers.js?v=2',
             'js/renderers/renderIsometricGardenHouse.js?v=20261108_botanic',
@@ -140,7 +140,7 @@
 
     const ALL_LAZY_SCRIPTS = Array.from(new Set([
         ...Object.values(ROOM_SCRIPTS).flat(),
-        'js/renderers/renderAvmShops.js?v=20261225_1'
+        'js/renderers/renderAvmShops.js?v=20261228_carsi1'
     ]));
 
     let _idlePreloadStarted = false;
@@ -154,8 +154,8 @@
             }
             if (room.startsWith('avm_magaza_')) {
                 return loadParallel([
-                    'js/renderers/renderAvmMall.js?v=20261225_1',
-                    'js/renderers/renderAvmShops.js?v=20261225_1'
+                    'js/renderers/renderAvmMall.js?v=20261228_carsi1',
+                    'js/renderers/renderAvmShops.js?v=20261228_carsi1'
                 ]);
             }
             const list = ROOM_SCRIPTS[room];
