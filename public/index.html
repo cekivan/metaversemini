@@ -21,7 +21,7 @@
     <link rel="stylesheet" href="css/mobile.css?v=20261228_carsi1">
     <link rel="stylesheet" href="css/hudLevel.css?v=20261228_carsi1">
     <link rel="stylesheet" href="css/badgeShowcase.css?v=20261109_v2">
-    <link rel="stylesheet" href="css/dailyReward.css?v=20261228_carsi1">
+    <link rel="stylesheet" href="css/dailyReward.css?v=20261229_prism1">
     <link rel="stylesheet" href="css/betaShowcase.css?v=20261109_v14">
     <link rel="stylesheet" href="css/topHud.css?v=20261228_carsi1">
     <link rel="stylesheet" href="css/bazaar.css?v=20261229_v16">
@@ -711,70 +711,62 @@
         </div>
     </div>
 
-    <!-- GÜNLÜK GİRİŞ ÖDÜLÜ MODALI (KOMPAKT TASLAK 3: ODAK KARTI & YARIN TEASER) -->
+    <!-- GÜNLÜK GİRİŞ ÖDÜLÜ MODALI (HOLOGRAFİK PRİZMA) -->
     <div id="dailyRewardModal" onclick="if(event.target===this)window.DailyRewardClient.closeModal()">
         <div class="dr-dialog dr-compact-dialog">
-            <!-- Modal Üst Başlık -->
-            <div class="dr-header">
-                <div class="dr-header-left">
-                    <div class="dr-header-icon">🎁</div>
-                    <div>
-                        <h2 class="dr-title">Günlük Ödül</h2>
-                        <div class="dr-subtitle">Her gün gir, ödülleri katla!</div>
-                    </div>
-                </div>
-                <div class="dr-header-right">
-                    <!-- Seri Ateşi (Streak) Rozeti: Seviyeye Göre Renk Değişir -->
-                    <div id="drStreakBadge" class="dr-streak-badge dr-streak-tier-1" title="Aralıksız Giriş Serisi">
-                        <span class="dr-flame-icon">🔥</span>
-                        <span id="drStreakCount">0</span> Gün
-                    </div>
-                    <button class="dr-close-btn" onclick="window.DailyRewardClient.closeModal()" title="Kapat">✕</button>
-                </div>
-            </div>
-
-            <!-- Ana Kart: Bugünün Ödülü -->
-            <div class="dr-today-card">
-                <div class="dr-chest-wrapper">
-                    <div id="drChestIcon" class="dr-chest-icon">🎁</div>
-                    <div class="dr-chest-glow"></div>
-                </div>
-
-                <div class="dr-today-meta">
-                    <div id="drTodayBadge" class="dr-today-badge">BUGÜN: 1. GÜN</div>
-                    <div id="drTodayTitle" class="dr-today-title">Giriş Hediyesi</div>
-                </div>
-
-                <div class="dr-rewards-chips" id="drRewardsChips">
-                    <div class="dr-reward-chip dr-chip-money">
-                        <span class="dr-chip-icon">💵</span>
-                        <span id="drRewardMoneyText">+500 TL</span>
-                    </div>
-                    <div class="dr-reward-chip dr-chip-diamond">
-                        <span class="dr-chip-icon">💎</span>
-                        <span id="drRewardDiamondText">+1 Elmas</span>
+            <div class="dr-prism-card">
+                <!-- Üst Satır: Gün Sayacı + Seri Rozeti + Kapat -->
+                <div class="dr-header">
+                    <span id="drDayCounter" class="dr-prism-tag">◆ GÜNLÜK ÖDÜL • 1/30</span>
+                    <div class="dr-header-right">
+                        <div id="drStreakBadge" class="dr-streak-badge dr-streak-tier-1" title="Aralıksız Giriş Serisi">
+                            <span class="dr-flame-icon">🔥</span>
+                            <span id="drStreakCount">0</span> Gün
+                        </div>
+                        <button class="dr-close-btn" onclick="window.DailyRewardClient.closeModal()" title="Kapat">✕</button>
                     </div>
                 </div>
 
-                <!-- Aksiyon Bölgesi: Buton / Alındı Durumu / Can Simidi -->
-                <div id="drActionContainer" class="dr-action-container">
-                    <button class="dr-btn dr-btn-claim" onclick="window.DailyRewardClient.claim(false)">
-                        🎁 Ödülü Topla!
-                    </button>
-                </div>
-            </div>
+                <!-- 7 Günlük Cam Düğüm Şeridi -->
+                <div id="drWeekStrip" class="dr-week-strip"></div>
 
-            <!-- Alt Teaser: Yarının Ödülü -->
-            <div class="dr-tomorrow-teaser" id="drTomorrowTeaser">
-                <div class="dr-tomorrow-header">
-                    <span class="dr-tomorrow-sparkle">🔮</span>
-                    <span class="dr-tomorrow-label">YARIN GELİRSEN SENİ BEKLEYEN:</span>
+                <!-- Ana Kart: Holografik Kristal & Bugünün Ödülü -->
+                <div class="dr-today-card">
+                    <div class="dr-chest-wrapper">
+                        <div id="drChestIcon" class="dr-chest-icon"></div>
+                    </div>
+
+                    <div class="dr-today-meta">
+                        <div id="drTodayBadge" class="dr-today-badge">BUGÜN: 1. GÜN</div>
+                        <h2 id="drTodayTitle" class="dr-today-title">Giriş Hediyesi</h2>
+                    </div>
+
+                    <div class="dr-rewards-chips" id="drRewardsChips">
+                        <div class="dr-reward-chip dr-chip-money">
+                            <span class="dr-chip-icon">💵</span>
+                            <span id="drRewardMoneyText">+500 TL</span>
+                        </div>
+                        <div class="dr-reward-chip dr-chip-diamond">
+                            <span class="dr-chip-icon">💎</span>
+                            <span id="drRewardDiamondText">+1 Elmas</span>
+                        </div>
+                    </div>
+
+                    <!-- Aksiyon Bölgesi: Buton / Alındı Durumu / Can Simidi -->
+                    <div id="drActionContainer" class="dr-action-container">
+                        <button class="dr-btn dr-btn-claim" onclick="window.DailyRewardClient.claim(false)">
+                            ✨ 1. Gün Ödülünü Topla
+                        </button>
+                    </div>
                 </div>
-                <div class="dr-tomorrow-content">
-                    <span class="dr-tomorrow-lock">🔒</span>
-                    <span id="drTomorrowDayText" class="dr-tomorrow-day">2. Gün:</span>
-                    <span id="drTomorrowRewardText" class="dr-tomorrow-reward">+1.000 TL & +2 💎</span>
-                    <span id="drTomorrowMilestoneBadge" class="dr-tomorrow-milestone" style="display:none;"></span>
+
+                <!-- Alt Teaser: Yarının Ödülü -->
+                <div class="dr-tomorrow-teaser" id="drTomorrowTeaser">
+                    <span class="dr-tomorrow-left">🔒 Yarın (<span id="drTomorrowDayText" class="dr-tomorrow-day">2. Gün</span>):</span>
+                    <span class="dr-tomorrow-right">
+                        <strong id="drTomorrowRewardText" class="dr-tomorrow-reward">+1.000 TL &amp; +2 💎</strong>
+                        <span id="drTomorrowMilestoneBadge" class="dr-tomorrow-milestone" style="display:none;"></span>
+                    </span>
                 </div>
             </div>
         </div>
@@ -5019,7 +5011,7 @@
     <script src="js/renderers/izbandutRenderer.js?v=1"></script>
     <script src="js/renderers/dobermanPetRenderer.js?v=20261109"></script>
     <script src="js/voiceChat.js?v=20261228_carsi1"></script>
-    <script src="js/dailyRewardClient.js?v=20261228_carsi1"></script>
+    <script src="js/dailyRewardClient.js?v=20261229_prism1"></script>
     <script src="js/betaShowcase.js?v=20261109_v14"></script>
 </body>
 </html>

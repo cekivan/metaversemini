@@ -92,8 +92,13 @@
         ctx.restore();
     }
 
+    const _garmentPalCache = new Map();
+
     class GarmentEngine {
         static _pal(style, hex, far) {
+            const key = `${hex || ''}|${far ? 1 : 0}`;
+            const cached = _garmentPalCache.get(key);
+            if (cached) return cached;
             const shade = style.shade;
             const base = far ? shade(hex, -14) : shade(hex, 0);
             // Beyaz / çok açık renk kıyafetlerde dış konturun krem zeminde erimemesi için yeterli kontrast garantisi
@@ -102,13 +107,16 @@
             const line = m
                 ? `rgb(${Math.min(92, +m[1])},${Math.min(96, +m[2])},${Math.min(106, +m[3])})`
                 : lineRaw;
-            return {
+            const pal = {
                 base,
                 light: shade(base, 18),
                 shadow: shade(base, -30),
                 deep: shade(base, -52),
                 line
             };
+            if (_garmentPalCache.size >= 256) _garmentPalCache.clear();
+            _garmentPalCache.set(key, pal);
+            return pal;
         }
 
         // ======================================================================

@@ -17,9 +17,10 @@ var myInventory = {
 };
 window.myInventory = myInventory;
 var myAvatar = {
-    model: 'karakter_2',
+    model: 'k4c',
+    k4c: { hair: 'hair_fade_quiff', hat: 'none', shirt: 'tee_street_04', pants: 'pants_cargo', shoes: 'sneaker_street' },
     hat: 'none',
-    hair: 'hair_k2_fade_pompadour',
+    hair: 'none',
     face: 'none',
     skinColor: '#ffd1a4',
     color: 'k2_cyber_street',
@@ -1344,8 +1345,9 @@ function unequipWardrobeItem(category, itemId) {
         socket.emit('buyWardrobeItem', { category: 'costumes', id: 'costume_none' });
         if (typeof showGameNotification === 'function') showGameNotification('🎭 Kostüm çıkarıldı.');
     } else if (category === 'outfits') {
-        const defShirt = (myAvatar.model === 'karakter_2' ? 'k2_cyber_street' : '#3b82f6');
-        const defPants = (myAvatar.model === 'karakter_2' ? 'pants_k2_tactical_jogger' : 'pants_classic_jeans');
+        const isK4C = (myAvatar.model === 'k4c');
+        const defShirt = isK4C ? null : (myAvatar.model === 'karakter_2' ? 'k2_cyber_street' : '#3b82f6');
+        const defPants = isK4C ? null : (myAvatar.model === 'karakter_2' ? 'pants_k2_tactical_jogger' : 'pants_classic_jeans');
         myAvatar.outfit = null;
         myAvatar.costume = null;
         myAvatar.shirt = defShirt;
@@ -1380,7 +1382,7 @@ function unequipWardrobeItem(category, itemId) {
                 shirtColor: 'original',
                 pants: defPants,
                 pantsColor: 'original',
-                shoes: myAvatar.shoes || 'sneakers',
+                shoes: myAvatar.shoes || (isK4C ? 'none' : 'sneakers'),
                 hat: myAvatar.hat || 'none',
                 face: myAvatar.face || 'none'
             }
@@ -1411,14 +1413,15 @@ function unequipWardrobeItem(category, itemId) {
         socket.emit('buyWardrobeItem', { category: 'watches', id: 'none' });
         if (typeof showGameNotification === 'function') showGameNotification('⌚ Saat çıkarıldı.');
     } else if (category === 'shoes') {
-        const defShoes = (window.myGender === 'female' ? 'flats' : 'sneakers');
+        const defShoes = (myAvatar.model === 'k4c' ? 'none' : (window.myGender === 'female' ? 'flats' : 'sneakers'));
         myAvatar.shoes = defShoes;
         if (typeof previewAvatar !== 'undefined' && previewAvatar) previewAvatar.shoes = defShoes;
         if (typeof players !== 'undefined' && players[myId]) players[myId].shoes = defShoes;
         socket.emit('buyWardrobeItem', { category: 'shoes', id: defShoes });
         if (typeof showGameNotification === 'function') showGameNotification('👟 Ayakkabı varsayılana döndürüldü.');
     } else if (category === 'tshirts' || category === 'shirts') {
-        const defShirt = (myAvatar.model === 'karakter_2' ? 'k2_cyber_street' : '#3b82f6');
+        const isK4C = (myAvatar.model === 'k4c');
+        const defShirt = isK4C ? null : (myAvatar.model === 'karakter_2' ? 'k2_cyber_street' : '#3b82f6');
         myAvatar.shirt = defShirt;
         myAvatar.color = defShirt;
         myAvatar.shirtColor = 'original';
@@ -1432,10 +1435,15 @@ function unequipWardrobeItem(category, itemId) {
             players[myId].color = defShirt;
             players[myId].shirtColor = 'original';
         }
-        socket.emit('buyWardrobeItem', { category: 'shirts', id: defShirt });
+        if (isK4C) {
+            socket.emit('saveDressingOutfit', { avatar: { ...myAvatar, shirt: null, shirtColor: 'original' } });
+        } else {
+            socket.emit('buyWardrobeItem', { category: 'shirts', id: defShirt });
+        }
         if (typeof showGameNotification === 'function') showGameNotification('👕 Tişört varsayılana döndürüldü.');
     } else if (category === 'pants') {
-        const defPants = (myAvatar.model === 'karakter_2' ? 'pants_k2_tactical_jogger' : 'pants_classic_jeans');
+        const isK4C = (myAvatar.model === 'k4c');
+        const defPants = isK4C ? null : (myAvatar.model === 'karakter_2' ? 'pants_k2_tactical_jogger' : 'pants_classic_jeans');
         myAvatar.pants = defPants;
         myAvatar.pantsColor = 'original';
         if (typeof previewAvatar !== 'undefined' && previewAvatar) {
@@ -1446,7 +1454,11 @@ function unequipWardrobeItem(category, itemId) {
             players[myId].pants = defPants;
             players[myId].pantsColor = 'original';
         }
-        socket.emit('buyWardrobeItem', { category: 'pants', id: defPants });
+        if (isK4C) {
+            socket.emit('saveDressingOutfit', { avatar: { ...myAvatar, pants: null, pantsColor: 'original' } });
+        } else {
+            socket.emit('buyWardrobeItem', { category: 'pants', id: defPants });
+        }
         if (typeof showGameNotification === 'function') showGameNotification('👖 Pantolon varsayılana döndürüldü.');
     } else if (category === 'props') {
         if (typeof unequipCurrentProp === 'function') unequipCurrentProp();
@@ -1651,24 +1663,28 @@ socket.on('wardrobeUpdate', (data) => {
 });
 
 socket.on('playerAvatarChange', (data) => {
-    let av = data.avatar || {};
-    av = {
-        model: normalizeAvatarModel((data.avatar && data.avatar.model) || data.model),
-        hat: data.hat !== undefined ? data.hat : (data.avatar && data.avatar.hat !== undefined ? data.avatar.hat : 'none'),
-        hair: data.hair || (data.avatar && data.avatar.hair) || 'none',
-        face: data.face !== undefined ? data.face : (data.avatar && data.avatar.face !== undefined ? data.avatar.face : 'none'),
-        skinColor: data.skinColor || (data.avatar && data.avatar.skinColor) || '#facc15',
-        color: data.color || (data.avatar && data.avatar.color) || '#3b82f6',
-        shirt: data.shirt || (data.avatar && (data.avatar.shirt || data.avatar.color)) || '#3b82f6',
-        pants: data.pants || (data.avatar && data.avatar.pants) || 'pants_classic_jeans',
-        outfit: (data.outfit !== undefined ? data.outfit : (data.avatar && data.avatar.outfit)) || null,
-        watch: data.watch || (data.avatar && data.avatar.watch) || 'none',
-        heldItem: data.heldItem || (data.avatar && data.avatar.heldItem) || 'none',
-        shoes: data.shoes || (data.avatar && data.avatar.shoes) || 'sneakers'
+    const rawAv = data.avatar || {};
+    const avModel = normalizeAvatarModel(rawAv.model || data.model);
+    const isK4C = (avModel === 'k4c');
+    const av = {
+        model: avModel,
+        hat: data.hat !== undefined ? data.hat : (rawAv.hat !== undefined ? rawAv.hat : 'none'),
+        hair: data.hair !== undefined ? data.hair : (rawAv.hair !== undefined ? rawAv.hair : 'none'),
+        face: data.face !== undefined ? data.face : (rawAv.face !== undefined ? rawAv.face : 'none'),
+        skinColor: data.skinColor || rawAv.skinColor || '#ffd1a4',
+        color: isK4C ? (data.color || rawAv.color || null) : (data.color || rawAv.color || '#3b82f6'),
+        shirt: isK4C ? (data.shirt || rawAv.shirt || null) : (data.shirt || rawAv.shirt || rawAv.color || '#3b82f6'),
+        pants: isK4C ? (data.pants || rawAv.pants || null) : (data.pants || rawAv.pants || 'pants_classic_jeans'),
+        outfit: (data.outfit !== undefined ? data.outfit : rawAv.outfit) || null,
+        watch: data.watch || rawAv.watch || 'none',
+        heldItem: data.heldItem || rawAv.heldItem || 'none',
+        shoes: data.shoes !== undefined ? data.shoes : (rawAv.shoes !== undefined ? rawAv.shoes : (isK4C ? 'none' : 'sneakers'))
     };
-    if (data.avatar && data.avatar.k4c) av.k4c = data.avatar.k4c;
-    if (!av.shirt) av.shirt = av.color || '#3b82f6';
-    if (!av.pants) av.pants = 'pants_classic_jeans';
+    if (data.k4c || rawAv.k4c) av.k4c = data.k4c || rawAv.k4c;
+    if (!isK4C) {
+        if (!av.shirt) av.shirt = av.color || '#3b82f6';
+        if (!av.pants) av.pants = 'pants_classic_jeans';
+    }
     if (!av.watch) av.watch = data.watch || 'none';
     if (data.hairColor !== undefined) {
         av.hairColor = data.hairColor;

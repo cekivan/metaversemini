@@ -9,7 +9,7 @@ const { calculateLevel, getRequiredTotalXP, getDeltaXP } = require('../utils/lev
 const { checkRateLimit } = require('../utils/securityUtils');
 const guestSessions = require('../guestSessions');
 const databaseGate = require('../databaseGate');
-const { looksOf } = require('../config/avatarModels');
+const { looksOf, defaultK4C } = require('../config/avatarModels');
 const { panelOf, ownedPanels } = require('../config/profilePanels');
 
 function registerAuthHandlers(io, socket, players, helpers) {
@@ -19,7 +19,10 @@ function registerAuthHandlers(io, socket, players, helpers) {
     function onLoginSuccess(uData, username, extra = {}) {
         const previousModel = uData.avatar && uData.avatar.model;
         if (!uData.avatar) uData.avatar = {};
-        if (!uData.avatar.model) uData.avatar.model = 'karakter_2';
+        if (!uData.avatar.model) uData.avatar.model = 'k4c';
+        if (uData.avatar.model === 'k4c' && !uData.avatar.k4c) {
+            uData.avatar.k4c = defaultK4C(uData.gender === 'female');
+        }
         if (uData.avatar.model === 'karakter_2') {
             const isFem = (uData.gender === 'female');
             if (!uData.avatar.shirt && !uData.avatar.outfit) {
@@ -77,18 +80,19 @@ function registerAuthHandlers(io, socket, players, helpers) {
             }
         }
 
+        const isK4C = uData.avatar.model === 'k4c';
         players[socket.id] = {
             name: username,
             isGuest: !!uData.isGuest,
             x: 400, y: 280,
             model: uData.avatar.model,
-            k4c: uData.avatar.k4c || undefined,
-            color: uData.avatar.shirtColor || '#3b82f6',
-            shirt: (uData.avatar && uData.avatar.shirt) || (uData.avatar && uData.avatar.shirtColor) || '#3b82f6',
-            pants: (uData.avatar && uData.avatar.pants) || 'pants_classic_jeans',
+            k4c: uData.avatar.k4c || (isK4C ? defaultK4C(uData.gender === 'female') : undefined),
+            color: isK4C ? (uData.avatar.shirtColor || 'original') : (uData.avatar.shirtColor || '#3b82f6'),
+            shirt: isK4C ? (uData.avatar.shirt || null) : ((uData.avatar && uData.avatar.shirt) || (uData.avatar && uData.avatar.shirtColor) || '#3b82f6'),
+            pants: isK4C ? (uData.avatar.pants || null) : ((uData.avatar && uData.avatar.pants) || 'pants_classic_jeans'),
             outfit: (uData.avatar && uData.avatar.outfit) || null,
-            skinColor: uData.avatar.skinColor || '#facc15',
-            hat: uData.avatar.hat || 'bere',
+            skinColor: uData.avatar.skinColor || '#ffd1a4',
+            hat: uData.avatar.hat !== undefined ? uData.avatar.hat : (isK4C ? 'none' : 'bere'),
             hair: uData.avatar.hair || 'none',
             hairColor: (uData.avatar && uData.avatar.hairColor) || null,
             face: uData.avatar.face || 'none',

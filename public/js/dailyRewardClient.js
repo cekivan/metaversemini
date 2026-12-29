@@ -624,13 +624,54 @@
         announceStatus();
     }
 
-    // Sandık ve Aşama İkon Yardımcısı
-    function getChestIconForDay(day) {
-        if (day === 30) return '👑';
-        if (day === 21) return '🧰';
-        if (day === 14) return '📦';
-        if (day === 7) return '🎁';
-        return '🎁';
+    // Holografik Prizma Vektör Sanatı (Işık kıran kristal elmas / 30. gün holografik taç)
+    function getPrismArtworkSVG(day, isClaimed) {
+        if (day === 30) {
+            return `<svg width="78" height="78" viewBox="0 0 74 74" fill="none" aria-hidden="true">
+                <defs>
+                    <linearGradient id="drPcCrown" x1="12" y1="8" x2="62" y2="66">
+                        <stop offset="0%" stop-color="#fef9c3"/>
+                        <stop offset="50%" stop-color="#facc15"/>
+                        <stop offset="100%" stop-color="#f472b6"/>
+                    </linearGradient>
+                </defs>
+                <ellipse cx="37" cy="60" rx="23" ry="5" fill="#facc15" fill-opacity="0.24"/>
+                <polygon points="15,50 12,24 26,35 37,14 48,35 62,24 59,50" fill="url(#drPcCrown)" fill-opacity="0.38" stroke="url(#drPcCrown)" stroke-width="2.2" stroke-linejoin="round"/>
+                <polygon points="37,14 45,38 37,50 29,38" fill="#fef9c3" fill-opacity="0.55"/>
+                <polygon points="37,30 41,38 37,46 33,38" fill="#38bdf8" stroke="#fff" stroke-width="1"/>
+                <circle cx="12" cy="21" r="2.8" fill="#fef08a"/>
+                <circle cx="37" cy="11" r="3.4" fill="#ffffff"/>
+                <circle cx="62" cy="21" r="2.8" fill="#fef08a"/>
+            </svg>`;
+        }
+        const isMs = (day === 7 || day === 14 || day === 21);
+        const cTop = isClaimed ? '#fef08a' : (isMs ? '#fef3c7' : '#e0f2fe');
+        const cMid = isClaimed ? '#34d399' : (isMs ? '#f59e0b' : '#38bdf8');
+        const cBot = isClaimed ? '#38bdf8' : (isMs ? '#ec4899' : '#a855f7');
+        return `<svg width="76" height="76" viewBox="0 0 74 74" fill="none" aria-hidden="true">
+            <defs>
+                <linearGradient id="drPcMain" x1="18" y1="6" x2="58" y2="68">
+                    <stop offset="0%" stop-color="${cTop}"/>
+                    <stop offset="48%" stop-color="${cMid}"/>
+                    <stop offset="100%" stop-color="${cBot}"/>
+                </linearGradient>
+                <linearGradient id="drPcFacet" x1="37" y1="10" x2="37" y2="64">
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9"/>
+                    <stop offset="100%" stop-color="${cMid}" stop-opacity="0.1"/>
+                </linearGradient>
+            </defs>
+            <ellipse cx="37" cy="60" rx="22" ry="5" fill="${cMid}" fill-opacity="0.22"/>
+            <ellipse cx="37" cy="60" rx="13" ry="2.8" fill="#ffffff" fill-opacity="0.35"/>
+            <polygon points="37,5 54,28 37,61 20,28" fill="url(#drPcMain)" fill-opacity="0.32" stroke="url(#drPcMain)" stroke-width="2"/>
+            <polygon points="37,5 46,28 37,61 28,28" fill="url(#drPcFacet)" fill-opacity="0.55"/>
+            <polyline points="20,28 37,33 54,28" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.3"/>
+            <line x1="37" y1="5" x2="37" y2="61" stroke="#ffffff" stroke-opacity="0.65" stroke-width="1.1"/>
+            <polygon points="11,22 14,17 17,22 14,27" fill="#7dd3fc" fill-opacity="0.85"/>
+            <polygon points="58,18 61,13 64,18 61,23" fill="#e9d5ff" fill-opacity="0.85"/>
+            <circle cx="60" cy="44" r="2.2" fill="${isClaimed ? '#fef08a' : cMid}"/>
+            <circle cx="13" cy="42" r="1.8" fill="${cBot}"/>
+            ${isClaimed ? '<polygon points="37,16 40,26 50,28 40,31 37,41 34,31 24,28 34,26" fill="#fef08a" fill-opacity="0.95"/>' : ''}
+        </svg>`;
     }
 
     function getMilestoneTitleForDay(day) {
@@ -664,6 +705,26 @@
         // Seri Ateşi (Streak) Rozeti Güncelle
         updateStreakBadge(streakCount);
 
+        // Üst Gün Sayacı ve 7 Günlük Cam Düğüm Şeridi
+        const dayCounterEl = document.getElementById('drDayCounter');
+        if (dayCounterEl) dayCounterEl.textContent = `◆ GÜNLÜK ÖDÜL • ${todayDay}/30`;
+
+        const weekStripEl = document.getElementById('drWeekStrip');
+        if (weekStripEl) {
+            const startDay = Math.min(24, Math.floor((todayDay - 1) / 7) * 7 + 1);
+            const nodes = [];
+            for (let i = 0; i < 7; i++) {
+                const d = startDay + i;
+                const isDone = (d < todayDay) || (d === todayDay && !status.canClaim);
+                const isToday = (d === todayDay);
+                const isMs = (d === 7 || d === 14 || d === 21 || d === 30);
+                const cls = ['dr-prism-node', isDone ? 'is-done' : '', isToday ? 'is-today' : '', isMs ? 'is-milestone' : ''].filter(Boolean).join(' ');
+                const label = isDone ? '✓' : (isMs ? '★' : `+${d}💎`);
+                nodes.push(`<div class="${cls}" title="${d}. Gün: +${(d * 500).toLocaleString('tr-TR')} TL & +${d} 💎">G${d}<b>${label}</b></div>`);
+            }
+            weekStripEl.innerHTML = nodes.join('');
+        }
+
         // 2. Bugünün Ödül Bilgileri
         const todayMoney = todayDay * 500;
         const todayDiamonds = todayDay * 1;
@@ -675,7 +736,7 @@
         const moneyTextEl = document.getElementById('drRewardMoneyText');
         const diamondTextEl = document.getElementById('drRewardDiamondText');
 
-        if (chestEl) chestEl.textContent = getChestIconForDay(todayDay);
+        if (chestEl) chestEl.innerHTML = getPrismArtworkSVG(todayDay, !status.canClaim);
         if (badgeEl) badgeEl.textContent = `BUGÜN: ${todayDay}. GÜN`;
         if (titleEl) {
             titleEl.textContent = todayMilestone ? `⭐ ${todayMilestone}` : 'Giriş Hediyesi';
@@ -719,7 +780,7 @@
                 stopCountdownTicker();
                 actionContainer.innerHTML = `
                     <button class="dr-btn dr-btn-claim" onclick="window.DailyRewardClient.claim(false)">
-                        🎁 ${todayDay}. Gün Ödülünü Topla!
+                        ✨ ${todayDay}. Gün Ödülünü Topla
                     </button>
                 `;
             }
@@ -734,7 +795,7 @@
         const tomorrowRewardText = document.getElementById('drTomorrowRewardText');
         const tomorrowMilestoneBadge = document.getElementById('drTomorrowMilestoneBadge');
 
-        if (tomorrowDayText) tomorrowDayText.textContent = `${tomorrowDay}. Gün:`;
+        if (tomorrowDayText) tomorrowDayText.textContent = `${tomorrowDay}. Gün`;
         if (tomorrowRewardText) tomorrowRewardText.textContent = `+${tomorrowMoney.toLocaleString('tr-TR')} TL & +${tomorrowDiamonds} 💎`;
         if (tomorrowMilestoneBadge) {
             if (tomorrowMilestone) {

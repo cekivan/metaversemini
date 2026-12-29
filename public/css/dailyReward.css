@@ -1,4 +1,4 @@
-/* public/css/dailyReward.css - Kompakt Günlük Giriş Ödülü (Taslak 3: Odak Kartı, Seri Ateşi & Yarın Teaser) */
+/* public/css/dailyReward.css - Holografik Prizma (Uzamsal Buzlu Cam & Işık Kıran Kristal) */
 
 #dailyRewardModal {
     display: none;
@@ -7,103 +7,114 @@
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(3, 7, 18, 0.85);
+    background: radial-gradient(circle at 50% 45%, rgba(6, 12, 28, 0.52), rgba(3, 7, 18, 0.82));
     z-index: 30000;
     justify-content: center;
     align-items: center;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     padding: 16px;
     box-sizing: border-box;
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
 }
 
-/* Kompakt Dialog */
-.dr-dialog.dr-compact-dialog {
-    background: linear-gradient(165deg, #0f172a 0%, #0b1120 50%, #070d18 100%);
-    border: 2px solid rgba(250, 204, 21, 0.45);
-    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.95), 0 0 45px rgba(234, 179, 8, 0.18);
-    border-radius: 22px;
+/* Yanardöner 1.5px Prizma Dış Çerçeve */
+#dailyRewardModal .dr-dialog.dr-compact-dialog {
     width: 100%;
-    max-width: 390px;
-    display: flex;
-    flex-direction: column;
-    color: #f8fafc;
+    max-width: 424px;
+    padding: 1.5px;
+    border-radius: 26px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.88), rgba(192, 132, 252, 0.72), rgba(52, 211, 153, 0.82), rgba(250, 204, 21, 0.68));
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.76), 0 0 46px rgba(56, 189, 248, 0.22);
+    border: none;
     position: relative;
     overflow: hidden;
-    animation: drPopIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: drPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#dailyRewardModal .dr-prism-card {
+    background: linear-gradient(162deg, rgba(16, 26, 46, 0.88) 0%, rgba(9, 14, 28, 0.94) 100%);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border-radius: 24.5px;
+    padding: 18px 20px 16px;
+    color: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+}
+
+#dailyRewardModal .dr-prism-card::before {
+    content: "";
+    position: absolute;
+    top: -70px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 300px;
+    height: 150px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.26) 0%, rgba(168, 85, 247, 0.10) 48%, transparent 72%);
+    pointer-events: none;
 }
 
 @keyframes drPopIn {
-    0% { transform: scale(0.88); opacity: 0; }
-    100% { transform: scale(1); opacity: 1; }
+    0% { transform: scale(0.92) translateY(10px); opacity: 0; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
 }
 
-/* Modal Üst Başlık */
-.dr-header {
+/* Üst Satır */
+#dailyRewardModal .dr-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 14px 18px 12px 18px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.02);
-}
-
-.dr-header-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.dr-header-icon {
-    font-size: 26px;
-    filter: drop-shadow(0 2px 8px rgba(250, 204, 21, 0.5));
-    animation: drGiftBounce 2.5s infinite ease-in-out;
-}
-
-@keyframes drGiftBounce {
-    0%, 100% { transform: translateY(0) rotate(0deg); }
-    50% { transform: translateY(-3px) rotate(4deg); }
-}
-
-.dr-title {
-    font-size: 18px;
-    font-weight: 900;
-    margin: 0;
-    background: linear-gradient(135deg, #fef08a 0%, #facc15 50%, #eab308 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    letter-spacing: 0.5px;
-    line-height: 1.2;
-}
-
-.dr-subtitle {
-    font-size: 11px;
-    color: #94a3b8;
-    margin-top: 1px;
-}
-
-.dr-header-right {
-    display: flex;
-    align-items: center;
     gap: 8px;
+    padding: 0;
+    margin-bottom: 14px;
+    border: none;
+    background: transparent;
+    position: relative;
+    z-index: 2;
 }
 
-/* 🔥 SERİ ATEŞİ (STREAK BADGE) - SEVİYEYE GÖRE DEĞİŞEN ALEV RENKLERİ */
-.dr-streak-badge {
+#dailyRewardModal .dr-prism-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    color: #e0f2fe;
+    white-space: nowrap;
+}
+
+#dailyRewardModal .dr-header-right {
     display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* 🔥 SERİ ATEŞİ (STREAK BADGE) — 5 Kademeli Prizma Rozeti */
+#dailyRewardModal .dr-streak-badge {
+    display: inline-flex;
     align-items: center;
     gap: 5px;
     padding: 5px 10px;
-    border-radius: 14px;
-    font-size: 12px;
-    font-weight: 900;
-    letter-spacing: 0.3px;
-    transition: all 0.3s ease;
+    border-radius: 99px;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    transition: all 0.25s ease;
     user-select: none;
+    white-space: nowrap;
 }
 
-.dr-flame-icon {
-    font-size: 14px;
+#dailyRewardModal .dr-flame-icon {
+    font-size: 13px;
     display: inline-block;
     animation: drFlameWiggle 1.4s infinite ease-in-out;
 }
@@ -114,56 +125,47 @@
     70% { transform: scale(1.1) rotate(5deg); }
 }
 
-/* Tier 1: 1 - 3 Gün (Altın Amber Alevi) */
-.dr-streak-tier-1 {
-    background: rgba(245, 158, 11, 0.16);
-    border: 1.5px solid rgba(245, 158, 11, 0.6);
-    color: #fbbf24;
-    box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
+#dailyRewardModal .dr-streak-tier-1 {
+    background: rgba(245, 158, 11, 0.18);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fde68a;
 }
 
-/* Tier 2: 4 - 7 Gün (Kızıl Kor Alevi) */
-.dr-streak-tier-2 {
-    background: rgba(239, 68, 68, 0.18);
-    border: 1.5px solid rgba(239, 68, 68, 0.7);
-    color: #f87171;
-    box-shadow: 0 0 14px rgba(239, 68, 68, 0.45);
+#dailyRewardModal .dr-streak-tier-2 {
+    background: rgba(239, 68, 68, 0.20);
+    border: 1px solid rgba(248, 113, 113, 0.65);
+    color: #fecaca;
 }
 
-/* Tier 3: 8 - 14 Gün (Mistik Mor Plazma Alevi) */
-.dr-streak-tier-3 {
+#dailyRewardModal .dr-streak-tier-3 {
     background: rgba(168, 85, 247, 0.22);
-    border: 1.5px solid rgba(168, 85, 247, 0.75);
-    color: #c084fc;
-    box-shadow: 0 0 16px rgba(168, 85, 247, 0.5);
+    border: 1px solid rgba(192, 132, 252, 0.70);
+    color: #e9d5ff;
 }
 
-/* Tier 4: 15 - 29 Gün (Buzul Mavi / Camgöbeği Plazma Alevi) */
-.dr-streak-tier-4 {
+#dailyRewardModal .dr-streak-tier-4 {
     background: rgba(6, 182, 212, 0.22);
-    border: 1.5px solid rgba(6, 182, 212, 0.8);
-    color: #38bdf8;
-    box-shadow: 0 0 18px rgba(6, 182, 212, 0.55);
+    border: 1px solid rgba(56, 189, 248, 0.75);
+    color: #bae6fd;
 }
 
-/* Tier 5: 30+ Gün (Tanrısal Gökkuşağı / Efsanevi Altın Alev) */
-.dr-streak-tier-5 {
-    background: linear-gradient(135deg, rgba(250, 204, 21, 0.3), rgba(244, 63, 94, 0.3));
-    border: 1.5px solid #facc15;
+#dailyRewardModal .dr-streak-tier-5 {
+    background: linear-gradient(135deg, rgba(250, 204, 21, 0.30), rgba(236, 72, 153, 0.30));
+    border: 1px solid #facc15;
     color: #fef08a;
-    box-shadow: 0 0 24px rgba(250, 204, 21, 0.7);
+    box-shadow: 0 0 18px rgba(250, 204, 21, 0.45);
     animation: drMythicPulse 2s infinite ease-in-out;
 }
 
 @keyframes drMythicPulse {
-    0%, 100% { box-shadow: 0 0 18px rgba(250, 204, 21, 0.6); }
-    50% { box-shadow: 0 0 28px rgba(244, 63, 94, 0.8); }
+    0%, 100% { box-shadow: 0 0 14px rgba(250, 204, 21, 0.45); }
+    50% { box-shadow: 0 0 24px rgba(236, 72, 153, 0.65); }
 }
 
 /* Kapat Butonu */
-.dr-close-btn {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+#dailyRewardModal .dr-close-btn {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     color: #94a3b8;
     width: 28px;
     height: 28px;
@@ -172,336 +174,400 @@
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    font-size: 13px;
+    font-size: 12px;
+    font-weight: 800;
+    transition: all 0.16s ease;
+    flex: none;
+}
+
+#dailyRewardModal .dr-close-btn:hover {
+    background: rgba(239, 68, 68, 0.24);
+    border-color: #f87171;
+    color: #ffffff;
+}
+
+/* 7 Günlük Cam Düğüm Şeridi */
+#dailyRewardModal .dr-week-strip {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    margin-bottom: 16px;
+    position: relative;
+    z-index: 2;
+}
+
+#dailyRewardModal .dr-prism-node {
+    padding: 6px 2px;
+    border-radius: 12px;
+    text-align: center;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    font-size: 10px;
     font-weight: 700;
-    transition: all 0.2s ease;
+    color: #94a3b8;
+    line-height: 1.2;
+    user-select: none;
 }
 
-.dr-close-btn:hover {
-    background: rgba(239, 68, 68, 0.25);
-    border-color: #ef4444;
-    color: #fecaca;
-    transform: rotate(90deg);
+#dailyRewardModal .dr-prism-node b {
+    display: block;
+    font-size: 10.5px;
+    margin-top: 2px;
+    color: #e2e8f0;
 }
 
-/* ANA ODAK KARTI: BUGÜNÜN ÖDÜLÜ */
-.dr-today-card {
+#dailyRewardModal .dr-prism-node.is-done {
+    background: rgba(52, 211, 153, 0.14);
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #6ee7b7;
+}
+
+#dailyRewardModal .dr-prism-node.is-done b {
+    color: #a7f3d0;
+}
+
+#dailyRewardModal .dr-prism-node.is-today {
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.30), rgba(168, 85, 247, 0.24));
+    border-color: #7dd3fc;
+    color: #ffffff;
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transform: translateY(-2px);
+}
+
+#dailyRewardModal .dr-prism-node.is-milestone:not(.is-done):not(.is-today) {
+    border-color: rgba(250, 204, 21, 0.42);
+    background: rgba(250, 204, 21, 0.07);
+    color: #fde68a;
+}
+
+/* ANA ODAK KARTI: KRİSTAL VİTRİN & ÖDÜLLER */
+#dailyRewardModal .dr-today-card {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 22px 20px 18px 20px;
-    background: radial-gradient(circle at 50% 25%, rgba(250, 204, 21, 0.08) 0%, transparent 70%);
+    padding: 0;
+    background: transparent;
+    position: relative;
+    z-index: 2;
 }
 
-.dr-chest-wrapper {
+#dailyRewardModal .dr-chest-wrapper {
     position: relative;
+    width: 108px;
+    height: 108px;
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(168, 85, 247, 0.08) 54%, transparent 72%);
+    border: 1px solid rgba(125, 211, 252, 0.36);
+    box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.18), 0 0 30px rgba(56, 189, 248, 0.14);
 }
 
-.dr-chest-icon {
-    font-size: 64px;
-    line-height: 1;
-    filter: drop-shadow(0 6px 16px rgba(250, 204, 21, 0.45));
+#dailyRewardModal .dr-chest-wrapper::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 1px dashed rgba(192, 132, 252, 0.34);
+    animation: drPrismAura 3.2s ease-in-out infinite;
+    pointer-events: none;
+}
+
+@keyframes drPrismAura {
+    0%, 100% { opacity: 0.65; transform: scale(0.96); }
+    50% { opacity: 1; transform: scale(1.07); }
+}
+
+#dailyRewardModal .dr-chest-icon {
+    display: grid;
+    place-items: center;
     animation: drFloatChest 3s infinite ease-in-out;
     cursor: default;
     user-select: none;
     transition: transform 0.2s ease;
 }
 
-/* Ödül Alındığında Sandık ve Kart Kutlama Darbesi (Punch) */
-.dr-chest-punch {
+#dailyRewardModal .dr-chest-punch {
     animation: drChestCelebration 0.7s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important;
 }
 
 @keyframes drChestCelebration {
-    0% { transform: scale(0.92); }
-    35% { transform: scale(1.32) rotate(-6deg); }
-    60% { transform: scale(1.12) rotate(4deg); }
-    80% { transform: scale(1.18) rotate(-2deg); }
+    0% { transform: scale(0.9); }
+    35% { transform: scale(1.24) rotate(-5deg); }
+    65% { transform: scale(1.06) rotate(3deg); }
     100% { transform: scale(1) rotate(0deg); }
 }
 
 .dr-card-punch {
-    animation: drCardCelebration 0.7s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    animation: drCardCelebration 0.65s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 @keyframes drCardCelebration {
-    0% { transform: scale(0.98); box-shadow: 0 0 35px rgba(250, 204, 21, 0.85); }
-    40% { transform: scale(1.025); box-shadow: 0 0 55px rgba(250, 204, 21, 0.95); }
-    100% { transform: scale(1); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+    0% { transform: scale(0.985); }
+    40% { transform: scale(1.02); }
+    100% { transform: scale(1); }
 }
 
 @keyframes drFloatChest {
-    0%, 100% { transform: translateY(0) scale(1); }
-    50% { transform: translateY(-7px) scale(1.05); }
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
 }
 
-.dr-chest-glow {
-    position: absolute;
-    width: 90px;
-    height: 90px;
-    background: radial-gradient(circle, rgba(250, 204, 21, 0.35) 0%, transparent 70%);
-    border-radius: 50%;
-    z-index: -1;
-    pointer-events: none;
-    animation: drGlowPulse 2.4s infinite ease-in-out;
-}
-
-@keyframes drGlowPulse {
-    0%, 100% { transform: scale(0.9); opacity: 0.6; }
-    50% { transform: scale(1.2); opacity: 1; }
-}
-
-.dr-today-meta {
+#dailyRewardModal .dr-today-meta {
     text-align: center;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
 }
 
-.dr-today-badge {
-    display: inline-block;
-    padding: 3px 10px;
-    background: rgba(250, 204, 21, 0.16);
-    border: 1px solid rgba(250, 204, 21, 0.4);
-    color: #facc15;
+#dailyRewardModal .dr-today-badge {
     font-size: 11px;
-    font-weight: 900;
+    font-weight: 800;
     letter-spacing: 1px;
-    border-radius: 12px;
+    color: #7dd3fc;
     text-transform: uppercase;
+    margin-bottom: 3px;
 }
 
-.dr-today-title {
-    font-size: 17px;
-    font-weight: 900;
-    color: #f8fafc;
-    margin-top: 5px;
-    letter-spacing: 0.3px;
+#dailyRewardModal .dr-today-title {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.2px;
+    background: linear-gradient(90deg, #ffffff 0%, #bae6fd 52%, #e9d5ff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin: 0;
+    line-height: 1.25;
 }
 
 /* Ödül Çipleri (TL & Elmas) */
-.dr-rewards-chips {
+#dailyRewardModal .dr-rewards-chips {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
+    gap: 10px;
     width: 100%;
-    max-width: 320px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
 }
 
-.dr-reward-chip {
+#dailyRewardModal .dr-reward-chip {
     flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 9px 12px;
-    border-radius: 12px;
-    font-size: 14px;
-    font-weight: 900;
-    letter-spacing: 0.2px;
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1);
+    gap: 7px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    font-size: 14.5px;
+    font-weight: 800;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-.dr-chip-money {
-    background: rgba(16, 185, 129, 0.15);
-    border: 1.5px solid rgba(16, 185, 129, 0.45);
-    color: #34d399;
+#dailyRewardModal .dr-chip-money {
+    background: rgba(16, 185, 129, 0.10);
+    border: 1px solid rgba(52, 211, 153, 0.40);
+    color: #6ee7b7;
 }
 
-.dr-chip-diamond {
-    background: rgba(56, 189, 248, 0.15);
-    border: 1.5px solid rgba(56, 189, 248, 0.45);
-    color: #38bdf8;
+#dailyRewardModal .dr-chip-diamond {
+    background: rgba(56, 189, 248, 0.10);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: #7dd3fc;
 }
 
-.dr-chip-icon {
+#dailyRewardModal .dr-chip-icon {
     font-size: 16px;
     line-height: 1;
 }
 
 /* AKSİYON BUTONLARI & DURUMLAR */
-.dr-action-container {
+#dailyRewardModal .dr-action-container {
     width: 100%;
-    max-width: 320px;
 }
 
-.dr-btn {
+#dailyRewardModal .dr-btn {
     width: 100%;
-    padding: 13px 18px;
-    border-radius: 12px;
-    font-size: 14px;
-    font-weight: 900;
-    letter-spacing: 0.4px;
+    padding: 13px 16px;
+    border-radius: 15px;
+    font-family: inherit;
+    font-size: 14.5px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
     border: none;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    transition: transform 0.15s ease, filter 0.15s ease;
 }
 
-.dr-btn-claim {
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+#dailyRewardModal .dr-btn-claim {
+    background: linear-gradient(110deg, #06b6d4 0%, #2563eb 50%, #7c3aed 100%);
     color: #ffffff;
-    border: 1.5px solid #34d399;
-    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.45);
+    box-shadow: 0 10px 26px rgba(37, 99, 235, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.40);
     position: relative;
     overflow: hidden;
 }
 
-.dr-btn-claim:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.65);
-    filter: brightness(1.08);
+#dailyRewardModal .dr-btn-claim::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 42%;
+    left: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+    animation: drPrismShine 3.2s ease-in-out infinite;
+    pointer-events: none;
 }
 
-.dr-btn-claim:active {
+@keyframes drPrismShine {
+    0% { transform: translateX(-140%) skewX(-22deg); }
+    100% { transform: translateX(260%) skewX(-22deg); }
+}
+
+#dailyRewardModal .dr-btn-claim:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.07);
+}
+
+#dailyRewardModal .dr-btn-claim:active {
     transform: translateY(0);
 }
 
 /* Bugün Alındı Durum Kartı & Canlı Geri Sayım */
-.dr-claimed-box {
+#dailyRewardModal .dr-claimed-box {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding: 10px 14px;
-    background: rgba(30, 41, 59, 0.65);
-    border: 1.5px solid rgba(16, 185, 129, 0.35);
-    border-radius: 12px;
+    padding: 11px 14px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(52, 211, 153, 0.42);
+    border-radius: 14px;
     box-sizing: border-box;
 }
 
-.dr-claimed-header {
+#dailyRewardModal .dr-claimed-header {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: #34d399;
+    color: #6ee7b7;
     font-size: 13px;
-    font-weight: 900;
+    font-weight: 800;
 }
 
-.dr-claimed-timer {
+#dailyRewardModal .dr-claimed-timer {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     color: #94a3b8;
     font-size: 11.5px;
-    font-weight: 700;
+    font-weight: 600;
     margin-top: 4px;
 }
 
-.dr-claimed-timer strong {
-    color: #facc15;
-    font-family: monospace;
+#dailyRewardModal .dr-claimed-timer strong {
+    color: #fef08a;
+    font-family: "Courier New", Consolas, monospace;
     font-size: 13px;
+    letter-spacing: 0.6px;
 }
 
 /* Can Simidi & Seriyi Kurtarma Butonları */
-.dr-action-row {
+#dailyRewardModal .dr-action-row {
     display: flex;
     flex-direction: column;
     gap: 8px;
     width: 100%;
 }
 
-.dr-btn-freeze {
-    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
-    border: 1.5px solid #38bdf8;
+#dailyRewardModal .dr-btn-freeze {
+    background: linear-gradient(110deg, #0284c7 0%, #06b6d4 100%);
     color: #ffffff;
-    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.4);
+    box-shadow: 0 8px 20px rgba(6, 182, 212, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35);
     font-size: 12.5px;
-    padding: 11px 14px;
+    padding: 12px 14px;
 }
 
-.dr-btn-freeze:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(14, 165, 233, 0.6);
+#dailyRewardModal .dr-btn-freeze:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.07);
 }
 
-.dr-btn-reset {
+#dailyRewardModal .dr-btn-reset {
     background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     color: #cbd5e1;
-    font-size: 12px;
-    padding: 9px 12px;
+    font-size: 12.5px;
+    padding: 10px 12px;
 }
 
-.dr-btn-reset:hover {
+#dailyRewardModal .dr-btn-reset:hover {
     background: rgba(255, 255, 255, 0.12);
     color: #ffffff;
 }
 
 /* ALT TEASER: YARININ ÖDÜLÜ */
-.dr-tomorrow-teaser {
-    background: rgba(15, 23, 42, 0.75);
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 12px 18px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    box-sizing: border-box;
-}
-
-.dr-tomorrow-header {
+#dailyRewardModal .dr-tomorrow-teaser {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
     gap: 6px;
-    font-size: 10.5px;
-    font-weight: 900;
-    color: #c084fc;
-    letter-spacing: 0.8px;
-}
-
-.dr-tomorrow-sparkle {
-    font-size: 12px;
-}
-
-.dr-tomorrow-content {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 13px;
-    font-weight: 800;
-    color: #e2e8f0;
-}
-
-.dr-tomorrow-lock {
     font-size: 12px;
     color: #94a3b8;
+    position: relative;
+    z-index: 2;
 }
 
-.dr-tomorrow-day {
-    color: #facc15;
-    font-weight: 900;
+#dailyRewardModal .dr-tomorrow-day {
+    color: #cbd5e1;
+    font-weight: 700;
 }
 
-.dr-tomorrow-reward {
-    color: #f8fafc;
+#dailyRewardModal .dr-tomorrow-right {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
 }
 
-.dr-tomorrow-milestone {
-    padding: 1px 6px;
-    background: linear-gradient(135deg, rgba(250, 204, 21, 0.25), rgba(245, 158, 11, 0.25));
-    border: 1px solid #facc15;
+#dailyRewardModal .dr-tomorrow-reward {
+    color: #e2e8f0;
+    font-weight: 800;
+}
+
+#dailyRewardModal .dr-tomorrow-milestone {
+    padding: 2px 7px;
+    background: rgba(250, 204, 21, 0.18);
+    border: 1px solid rgba(250, 204, 21, 0.55);
     color: #fef08a;
-    border-radius: 8px;
+    border-radius: 99px;
     font-size: 10px;
-    font-weight: 900;
-    margin-left: 3px;
+    font-weight: 800;
 }
 
-@keyframes drBadgeBounce {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-5px); }
+@media (max-width: 400px) {
+    #dailyRewardModal .dr-prism-card {
+        padding: 15px 14px 14px;
+    }
+    #dailyRewardModal .dr-week-strip {
+        gap: 4px;
+    }
+    #dailyRewardModal .dr-prism-node {
+        font-size: 9.5px;
+        border-radius: 10px;
+    }
+    #dailyRewardModal .dr-tomorrow-teaser {
+        justify-content: center;
+        text-align: center;
+    }
 }
 
 /* KUTLAMA PARÇACIK CANVASI */

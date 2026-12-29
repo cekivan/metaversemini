@@ -51,29 +51,50 @@ function renderLoginAvatarPreview() {
     ctx.fill();
 
     const isFem = window.selectedRegisterGender === 'female';
+    const k4cDef = (window.K4CAvatar && typeof window.K4CAvatar.defaults === 'function')
+        ? window.K4CAvatar.defaults(isFem)
+        : (isFem
+            ? { hair: 'hair_long_waves', hat: 'none', shirt: 'shirt_classic', pants: 'skirt_pleated', shoes: 'boot_urban' }
+            : { hair: 'hair_fade_quiff', hat: 'none', shirt: 'tee_street_04', pants: 'pants_cargo', shoes: 'sneaker_street' });
     const previewAv = {
-        model: 'karakter_2',
+        id: 'register_preview',
+        model: 'k4c',
+        k4c: k4cDef,
         gender: isFem ? 'female' : 'male',
         isFemale: isFem,
         skinColor: window.selectedQuickSkin || '#ffd1a4',
-        hair: isFem ? 'hair_k2_hime_cut' : 'hair_k2_fade_pompadour',
+        hair: 'none',
         hairColor: window.selectedQuickHair || '#1e1b18',
         hat: 'none',
         face: 'none',
-        shirt: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
-        shirtColor: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
-        color: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
-        pants: isFem ? 'pants_k2_cargo_mini' : 'pants_k2_tactical_jogger',
-        shoes: isFem ? 'shoes_k2_chunky_sneaker' : 'shoes_k2_skate_pro',
+        shirt: null,
+        shirtColor: 'original',
+        color: null,
+        pants: null,
+        shoes: 'none',
         heldItem: 'none'
     };
 
-    if (typeof Karakter2Renderer !== 'undefined' && typeof Karakter2Renderer.draw === 'function') {
+    if (window.K4CAvatar && typeof window.K4CAvatar.draw === 'function') {
+        if (!window.K4CAvatar.ready() && typeof window.K4CAvatar.load === 'function') {
+            window.K4CAvatar.load().then(() => renderLoginAvatarPreview()).catch(() => {});
+        }
+        ctx.save();
+        ctx.translate(w * 0.5, h - 18);
+        ctx.scale(2.15, 2.15);
+        try {
+            window.K4CAvatar.draw(ctx, 0, 0, previewAv, 'down', false, 0, 0, false, true);
+        } catch (_) {}
+        ctx.restore();
+    } else if (document.readyState !== 'complete') {
+        // k4cBridge.js henüz yüklenmediyse kısa süre sonra tekrar dene
+        setTimeout(renderLoginAvatarPreview, 150);
+    } else if (typeof Karakter2Renderer !== 'undefined' && typeof Karakter2Renderer.draw === 'function') {
         ctx.save();
         ctx.translate(w * 0.5, h - 16);
         ctx.scale(2.15, 2.15);
         try {
-            Karakter2Renderer.draw(ctx, 0, 0, previewAv, 'down', false, 0, 0, false, false);
+            Karakter2Renderer.draw(ctx, 0, 0, { ...previewAv, model: 'karakter_2' }, 'down', false, 0, 0, false, false);
         } catch (_) {}
         ctx.restore();
     } else {

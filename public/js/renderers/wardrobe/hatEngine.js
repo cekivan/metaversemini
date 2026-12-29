@@ -26,14 +26,19 @@
         baret_yesil:      { kind: 'hardhat',  color: '#16a34a', accent: '#fef08a' }
     };
 
+    const _hatPalCache = new Map();
+
     function _pal(style, hex) {
+        const key = String(hex || '');
+        const cached = _hatPalCache.get(key);
+        if (cached) return cached;
         const shade = style.shade;
         const lineRaw = shade(hex, -108);
         const m = String(lineRaw).match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
         const line = m
             ? `rgb(${Math.min(86, +m[1])},${Math.min(90, +m[2])},${Math.min(98, +m[3])})`
             : lineRaw;
-        return {
+        const pal = {
             hex,
             base: shade(hex, 0),
             light: shade(hex, 24),
@@ -41,6 +46,9 @@
             deep: shade(hex, -58),
             line
         };
+        if (_hatPalCache.size >= 128) _hatPalCache.clear();
+        _hatPalCache.set(key, pal);
+        return pal;
     }
 
     function _paint(ctx, rig, pathFn, pal, lw) {
@@ -72,12 +80,19 @@
         static draw(ctx, rig, item) {
             if (!ctx || !rig || !rig.head || !item) return;
             const h = rig.head;
-            const pal = _pal(rig.style, item.color);
-            const acc = _pal(rig.style, item.accent || '#facc15');
 
             ctx.save();
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
+
+            if (item.kind === 'hardhat') {
+                this._hardhat(ctx, rig, h, item);
+                ctx.restore();
+                return;
+            }
+
+            const pal = _pal(rig.style, item.color);
+            const acc = _pal(rig.style, item.accent || '#facc15');
 
             switch (item.kind) {
                 case 'beanie':  this._beanie(ctx, rig, h, item, pal, acc); break;
@@ -90,7 +105,6 @@
                 case 'bucket':  this._bucket(ctx, rig, h, pal, acc); break;
                 case 'beret':   this._beret(ctx, rig, h, pal, acc); break;
                 case 'crown':   this._crown(ctx, rig, h, pal, acc); break;
-                case 'hardhat': this._hardhat(ctx, rig, h, item, pal, acc); break;
                 default:        this._beanie(ctx, rig, h, item, pal, acc); break;
             }
             ctx.restore();

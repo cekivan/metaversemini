@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const { defaultK4C } = require('../config/avatarModels');
 
 const MIN_NEW_PASSWORD_LENGTH = 6;
 const LEGACY_MIN_PASSWORD_LENGTH = 3;
@@ -61,6 +62,7 @@ function buildStarterUserProfile(cleanName, gender, authObj, options = {}) {
     const isFem = (gender === 'female');
     const skin = (options.skinColor && ALLOWED_QUICK_SKINS.has(options.skinColor)) ? options.skinColor : '#ffd1a4';
     const hairCol = (options.hairColor && ALLOWED_QUICK_HAIRS.has(options.hairColor)) ? options.hairColor : null;
+    const k4cDef = defaultK4C(isFem);
     return {
         username: cleanName,
         isGuest: !!options.isGuest,
@@ -84,17 +86,18 @@ function buildStarterUserProfile(cleanName, gender, authObj, options = {}) {
         botanicHarvestCount: 0,
         gamerGamesCount: 0,
         avatar: {
-            model: 'karakter_2',
+            model: 'k4c',
+            k4c: k4cDef,
             hat: 'none',
-            hair: isFem ? 'hair_k2_hime_cut' : 'hair_k2_fade_pompadour',
+            hair: 'none',
             hairColor: hairCol,
             face: 'none',
             skinColor: skin,
-            shirtColor: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
-            color: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
-            shirt: isFem ? 'top_k2_pastel_hoodie' : 'k2_cyber_street',
-            pants: isFem ? 'pants_k2_cargo_mini' : 'pants_k2_tactical_jogger',
-            shoes: isFem ? 'shoes_k2_chunky_sneaker' : 'shoes_k2_skate_pro',
+            shirtColor: 'original',
+            color: null,
+            shirt: null,
+            pants: null,
+            shoes: 'none',
             heldItem: 'none'
         },
         inventory: isFem

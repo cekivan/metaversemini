@@ -7,15 +7,20 @@
 
     const lerp = (a, b, t) => a + (b - a) * t;
 
+    const _hairPalCache = new Map();
+
     class HairEngine {
         static _pal(style, hex) {
+            const key = String(hex || '');
+            const cached = _hairPalCache.get(key);
+            if (cached) return cached;
             const shade = style.shade;
             const lineRaw = shade(hex, -110);
             const m = String(lineRaw).match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
             const line = m
                 ? `rgb(${Math.min(82, +m[1])},${Math.min(72, +m[2])},${Math.min(68, +m[3])})`
                 : lineRaw;
-            return {
+            const pal = {
                 hex,
                 base: shade(hex, 0),
                 light: shade(hex, 22),
@@ -26,6 +31,9 @@
                 groove: shade(hex, -44, 0.72),
                 sheen: 'rgba(255, 255, 255, 0.20)'
             };
+            if (_hairPalCache.size >= 128) _hairPalCache.clear();
+            _hairPalCache.set(key, pal);
+            return pal;
         }
 
         // Kafa-uzayı oran dönüştürücüsü: (u, v) -> piksel (rx, ry ölçekli)

@@ -250,7 +250,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
             userData.avatar.shirtColor = colorHex;
             userData.avatar.color = colorHex;
             userData.avatar.outfit = null; // Tişört giyildiğinde takım çıkar
-            if (!userData.avatar.pants) {
+            if (!userData.avatar.pants && userData.avatar.model !== 'k4c') {
                 userData.avatar.pants = (userData.avatar.model === 'karakter_2' ? 'pants_k2_tactical_jogger' : 'pants_classic_jeans');
             }
             players[socket.id].shirt = itemId;
@@ -262,7 +262,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
             userData.avatar.pants = itemId;
             userData.avatar.pantsColor = colorHex;
             userData.avatar.outfit = null; // Pantolon giyildiğinde takım çıkar
-            if (!userData.avatar.shirt) {
+            if (!userData.avatar.shirt && userData.avatar.model !== 'k4c') {
                 userData.avatar.shirt = (userData.avatar.model === 'karakter_2' ? 'k2_cyber_street' : '#3b82f6');
                 userData.avatar.shirtColor = userData.avatar.shirt;
                 userData.avatar.color = userData.avatar.shirt;
@@ -315,7 +315,9 @@ function registerEconomyHandlers(io, socket, players, helpers) {
             id: socket.id,
             avatar: updatedAvatar,
             model: updatedAvatar.model || 'classic_2',
+            k4c: updatedAvatar.k4c,
             hat: updatedAvatar.hat,
+            hair: updatedAvatar.hair,
             face: updatedAvatar.face,
             skinColor: updatedAvatar.skinColor,
             hairColor: updatedAvatar.hairColor,
@@ -427,29 +429,15 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         if (newAv.shoes !== undefined && userOwnsAvatarPart(userData, ['shoes'], newAv.shoes)) userData.avatar.shoes = newAv.shoes;
         if (newAv.skinColor !== undefined && userOwnsAvatarPart(userData, ['skins'], newAv.skinColor)) userData.avatar.skinColor = newAv.skinColor;
         if (newAv.watch !== undefined && userOwnsAvatarPart(userData, ['watches'], newAv.watch)) userData.avatar.watch = newAv.watch;
-        if (newAv.hatColor !== undefined) {
-            const sc = sanitizeHexColor(newAv.hatColor);
-            if (sc) userData.avatar.hatColor = sc;
-        }
-        if (newAv.faceColor !== undefined) {
-            const sc = sanitizeHexColor(newAv.faceColor);
-            if (sc) userData.avatar.faceColor = sc;
-        }
-        if (newAv.outfitColor !== undefined) {
-            const sc = sanitizeHexColor(newAv.outfitColor);
-            if (sc) userData.avatar.outfitColor = sc;
-        }
-        if (newAv.shirtColor !== undefined) {
-            const sc = sanitizeHexColor(newAv.shirtColor);
-            if (sc) userData.avatar.shirtColor = sc;
-        }
-        if (newAv.pantsColor !== undefined) {
-            const sc = sanitizeHexColor(newAv.pantsColor);
-            if (sc) userData.avatar.pantsColor = sc;
-        }
-        if (newAv.shoesColor !== undefined) {
-            const sc = sanitizeHexColor(newAv.shoesColor);
-            if (sc) userData.avatar.shoesColor = sc;
+        for (const cKey of ['hatColor', 'faceColor', 'outfitColor', 'shirtColor', 'pantsColor', 'shoesColor']) {
+            if (newAv[cKey] !== undefined) {
+                if (newAv[cKey] === 'original' || newAv[cKey] === null || newAv[cKey] === '') {
+                    userData.avatar[cKey] = 'original';
+                } else {
+                    const sc = sanitizeHexColor(newAv[cKey]);
+                    if (sc) userData.avatar[cKey] = sc;
+                }
+            }
         }
 
         if (newAv.costume !== undefined) {
@@ -510,6 +498,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
             id: socket.id,
             avatar: userData.avatar,
             model: userData.avatar.model || 'classic_2',
+            k4c: userData.avatar.k4c,
             hat: userData.avatar.hat,
             hair: userData.avatar.hair,
             face: userData.avatar.face,
