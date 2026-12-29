@@ -103,9 +103,8 @@ if (typeof document !== 'undefined') {
         });
     };
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => { setTimeout(renderLoginAvatarPreview, 120); bindClaimEnter(); });
+        document.addEventListener('DOMContentLoaded', () => { bindClaimEnter(); });
     } else {
-        setTimeout(renderLoginAvatarPreview, 120);
         bindClaimEnter();
     }
 }
@@ -125,25 +124,31 @@ function switchAuthTab(tab) {
         if (loginForm) loginForm.style.display = 'none';
         if (registerForm) registerForm.style.display = 'block';
         if (tabBtnLogin) {
-            tabBtnLogin.style.background = 'transparent';
-            tabBtnLogin.style.color = '#94a3b8';
+            tabBtnLogin.classList.remove('is-active-login');
+            tabBtnLogin.style.background = '';
+            tabBtnLogin.style.color = '';
         }
         if (tabBtnRegister) {
-            tabBtnRegister.style.background = '#10b981';
-            tabBtnRegister.style.color = 'white';
+            tabBtnRegister.classList.add('is-active-reg');
+            tabBtnRegister.style.background = '';
+            tabBtnRegister.style.color = '';
         }
         const regName = document.getElementById('regUsernameInput');
+        updateLoginPreviewName(regName ? regName.value : '');
+        renderLoginAvatarPreview();
         if (regName) regName.focus();
     } else {
         if (registerForm) registerForm.style.display = 'none';
         if (loginForm) loginForm.style.display = 'block';
         if (tabBtnLogin) {
-            tabBtnLogin.style.background = '#3b82f6';
-            tabBtnLogin.style.color = 'white';
+            tabBtnLogin.classList.add('is-active-login');
+            tabBtnLogin.style.background = '';
+            tabBtnLogin.style.color = '';
         }
         if (tabBtnRegister) {
-            tabBtnRegister.style.background = 'transparent';
-            tabBtnRegister.style.color = '#94a3b8';
+            tabBtnRegister.classList.remove('is-active-reg');
+            tabBtnRegister.style.background = '';
+            tabBtnRegister.style.color = '';
         }
         const userInp = document.getElementById('usernameInput');
         if (userInp) userInp.focus();
@@ -431,7 +436,7 @@ function showPasswordChangeFeedback(success, message) {
         status.style.border = '1px solid #ef4444';
         status.style.color = '#fca5a5';
     }
-    status.innerHTML = message;
+    status.textContent = message || '';
 }
 
 // Socket Dinleyicileri
@@ -441,7 +446,7 @@ if (window.socket) {
         const isRegVisible = regContainer && regContainer.style.display !== 'none';
         const err = document.getElementById(isRegVisible ? 'regError' : 'loginError') || document.getElementById('loginError');
         if (err) {
-            err.innerHTML = reason || "❌ Yanlış şifre!";
+            err.textContent = reason || "❌ Yanlış şifre!";
             err.style.display = 'block';
         } else {
             alert(reason);
@@ -451,7 +456,7 @@ if (window.socket) {
     window.socket.on('registerFailed', (reason) => {
         const err = document.getElementById('regError');
         if (err) {
-            err.innerHTML = reason || "❌ Kayıt başarısız!";
+            err.textContent = reason || "❌ Kayıt başarısız!";
             err.style.display = 'block';
         } else {
             alert(reason);

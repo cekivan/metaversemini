@@ -184,6 +184,18 @@ function evaluateShot(gameData) {
     }
 }function updatePhysics(gameData) {
     if (gameData.gameOver) return false;
+    // Duran masalarda 8 alt-adım × 120 çift çarpışma testini boşuna çalıştırma (masa başına 32k test/sn tasarruf)
+    if (!gameData.shotActive) {
+        let anyVel = false;
+        for (const k in gameData.balls) {
+            const b = gameData.balls[k];
+            if (b && b.active && b.x !== -100 && (Math.abs(b.vx) > 0.001 || Math.abs(b.vy) > 0.001)) {
+                anyVel = true;
+                break;
+            }
+        }
+        if (!anyVel) return false;
+    }
     const SUB_STEPS = 8;
     const subDt = 1 / SUB_STEPS;
     const subFriction = Math.pow(0.985, subDt);

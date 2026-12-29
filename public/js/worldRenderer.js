@@ -12,8 +12,19 @@ window.setGameCursor = setGameCursor;
 
 // --- 8.9 STATİK ARKA PLAN ÖNBELLEKLEME MOTORU (OFFSCREEN CANVAS LRU CACHE) ---
 const bgCache = {
-    entries: new Map(), // key -> { canvas, ctx } (En fazla 6 oda önbellekte tutulur)
-    maxEntries: 6,
+    entries: new Map(), // key -> { canvas, ctx } (Mobilde en fazla 3, masaüstünde 5 oda önbellekte tutulur)
+    maxEntries: (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 3 : 5,
+    pendingCanvas: null,
+
+    _makeCanvas(width, height) {
+        const raw = document.createElement('canvas');
+        const cv = (window.SharpCanvas && typeof window.SharpCanvas.wrap === 'function')
+            ? window.SharpCanvas.wrap(raw)
+            : raw;
+        cv.width = width;
+        cv.height = height;
+        return cv;
+    },
 
     getCanvas(roomKey, width, height) {
         let isNight = (typeof isNightMode !== 'undefined' ? isNightMode : (window.isNightMode || false));
@@ -26,35 +37,38 @@ const bgCache = {
             return cached.canvas;
         }
 
-        let offCanvas;
-        let offCtx;
+        // Lazy oda betiği henüz inmediyse her karede yeni VRAM canvas'ı açmak yerine tek geçici tamponu yeniden kullan
+        if (!this.pendingCanvas) {
+            this.pendingCanvas = this._makeCanvas(width, height);
+        } else if (this.pendingCanvas.width !== width || this.pendingCanvas.height !== height) {
+            this.pendingCanvas.width = width;
+            this.pendingCanvas.height = height;
+        }
+        const pendingCtx = this.pendingCanvas.getContext('2d');
+        pendingCtx.setTransform(1, 0, 0, 1, 0, 0);
+        pendingCtx.globalAlpha = 1;
+        pendingCtx.globalCompositeOperation = 'source-over';
+        const rendered = renderStaticRoomTo(pendingCtx, roomKey, width, height);
+        if (rendered === false) {
+            return this.pendingCanvas;
+        }
+
+        // Çizim başarılı: hazır tamponu LRU önbelleğine taşı ve sıradaki geçici tamponu boş bırak
+        const offCanvas = this.pendingCanvas;
+        this.pendingCanvas = null;
         if (this.entries.size >= this.maxEntries) {
             const oldestKey = this.entries.keys().next().value;
             const oldest = this.entries.get(oldestKey);
             this.entries.delete(oldestKey);
-            offCanvas = oldest.canvas;
-            offCanvas.width = width;
-            offCanvas.height = height;
-            offCtx = offCanvas.getContext('2d');
-        } else {
-            offCanvas = window.SharpCanvas.wrap(document.createElement('canvas'));
-            offCanvas.width = width;
-            offCanvas.height = height;
-            offCtx = offCanvas.getContext('2d');
+            if (oldest && oldest.canvas) this.pendingCanvas = oldest.canvas;
         }
-
-        offCtx.setTransform(1, 0, 0, 1, 0, 0);
-        offCtx.globalAlpha = 1;
-        offCtx.globalCompositeOperation = 'source-over';
-        const rendered = renderStaticRoomTo(offCtx, roomKey, width, height);
-        if (rendered !== false) {
-            this.entries.set(key, { canvas: offCanvas, ctx: offCtx });
-        }
+        this.entries.set(key, { canvas: offCanvas, ctx: pendingCtx });
         return offCanvas;
     },
 
     invalidate() {
         this.entries.clear();
+        this.pendingCanvas = null;
     }
 };
 window.invalidateBgCache = () => bgCache.invalidate();
@@ -1328,19 +1342,19 @@ function drawStreetEnvironment() {
     } else if (isAptHover) {
         hoveredTableId = 'street_apt';
         setGameCursor('pointer');
-        // Site Girişi Üzerine Gelindiğinde Şık İpucu Rozeti
+        // Site Girişi Üzerine Gelindiğinde Şık İpucu Rozeti (GPU shadowBlur yerine çift kontur)
         let hoverBounce = Math.sin(Date.now() / 180) * 3;
         ctx.save();
-        ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
-        ctx.strokeStyle = "#f97316";
-        ctx.lineWidth = 1.5;
-        ctx.shadowColor = "#f97316";
-        ctx.shadowBlur = 12;
         ctx.beginPath();
         ctx.roundRect(45, 312 + hoverBounce, 180, 26, 8);
-        ctx.fill();
+        ctx.strokeStyle = "rgba(249, 115, 22, 0.28)";
+        ctx.lineWidth = 6;
         ctx.stroke();
-        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
+        ctx.fill();
+        ctx.strokeStyle = "#f97316";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
         ctx.fillStyle = "#facc15";
         ctx.font = "bold 11px sans-serif";
         ctx.textAlign = "center";
@@ -1349,19 +1363,19 @@ function drawStreetEnvironment() {
     } else if (isMarketHover) {
         hoveredTableId = 'street_market';
         setGameCursor('pointer');
-        // Mobilya Marketi Üzerine Gelindiğinde Şık İpucu Rozeti
+        // Mobilya Marketi Üzerine Gelindiğinde Şık İpucu Rozeti (GPU shadowBlur yerine çift kontur)
         let hoverBounce = Math.sin(Date.now() / 180) * 3;
         ctx.save();
-        ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 1.5;
-        ctx.shadowColor = "#facc15";
-        ctx.shadowBlur = 12;
         ctx.beginPath();
         ctx.roundRect(575, 312 + hoverBounce, 180, 26, 8);
-        ctx.fill();
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.28)";
+        ctx.lineWidth = 6;
         ctx.stroke();
-        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
+        ctx.fill();
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
         ctx.fillStyle = "#fef08a";
         ctx.font = "bold 11px sans-serif";
         ctx.textAlign = "center";
@@ -1770,19 +1784,12 @@ if (currentRoom === "sanalika_cadde") {
             if (!isAtEmlakciDoor && !isAtCafeDoor && !isAtNargileDoor) return true;
             if (y < 75) return true;
         }
-        // Alt Binalar: Konutlar & Apartman Kapısı (x: 15..250, y >= 345)
-        if (x >= 15 && x <= 250 && y >= 345) {
-            let isAtAptDoor = (x >= 180 && x <= 235 && y <= 405);
-            if (!isAtAptDoor) return true;
-        }
-        // Reklam Panosu (x: 275..525, y >= 345)
-        if (x >= 270 && x <= 530 && y >= 345 && y <= 470) {
-            return true;
-        }
-        // Mobilya Marketi Kapısı (x: 550..785, y >= 345)
-        if (x >= 550 && x <= 785 && y >= 345) {
-            let isAtMktDoor = (x >= 690 && x <= 745 && y <= 405);
-            if (!isAtMktDoor) return true;
+        // Alt Binalar & Reklam Panosu (Konutlar & Site, Reklam Panosu, Ev & Mobilya Marketi)
+        // Aralardaki dar kör koridorlara sıkışmayı önlemek için yalnızca 2 kapı cebi açıktır
+        if (y >= 345) {
+            let isAtAptDoor = (x >= 175 && x <= 238 && y <= 405);
+            let isAtMktDoor = (x >= 685 && x <= 750 && y <= 405);
+            if (!isAtAptDoor && !isAtMktDoor) return true;
         }
     }
 

@@ -4,10 +4,8 @@
 (function () {
     'use strict';
 
-    const V = '?v=20261228_carsi1';
+    const V = '?v=20261229_rigv2d';
     const FILES = [
-        'js/renderers/wardrobe/garmentCatalog.js', 'js/renderers/wardrobe/garmentEngine.js',
-        'js/renderers/wardrobe/hairCatalog.js', 'js/renderers/wardrobe/hairEngine.js',
         'js/renderers/k4c/karakter4cRenderer.js', 'js/renderers/k4c/k4cItems.js'
     ];
 
@@ -26,10 +24,16 @@
 
     function load() {
         if (ready()) return Promise.resolve(true);
+        if (!window.LazyLoader || typeof window.LazyLoader.loadScript !== 'function') {
+            return Promise.resolve(false);
+        }
         if (!loading) {
             loading = (async () => {
-                for (const f of FILES) await window.LazyLoader.loadScript(f + V);
-                loading = null;
+                try {
+                    for (const f of FILES) await window.LazyLoader.loadScript(f + V);
+                } finally {
+                    loading = null;
+                }
                 return ready();
             })();
         }
@@ -45,6 +49,7 @@
     }
 
     const on = (v) => (v && v !== 'none') ? v : '';
+    const tint = (v) => (v && v !== 'original' && v !== 'none' && typeof v === 'string' && v.startsWith('#')) ? v : null;
     const figures = new WeakMap(); // her karede yeni nesne üretmemek için oyuncu başına bir kopya
 
     function draw(ctx, x, y, p, facing, isSitting, legSwing, cycle, isMoving, isPreview) {
@@ -64,8 +69,37 @@
         f.id = p.id; f.name = p.name; f.gender = fem ? 'female' : 'male';
         f.skinColor = p.skinColor || '#ffd1a4';
         f.expression = p.expression; f.isSprinting = p.isSprinting; f.isTalking = p.isTalking; f.action = p.action;
-        f.hair = on(w.hair); f.hat = on(w.hat); f.top = w.shirt; f.bottom = w.pants; f.shoes = on(w.shoes);
-        Karakter4CRenderer.draw(ctx, x, y, f, facing, isSitting, legSwing, cycle, isMoving, isPreview);
+        f.outfit = (p.outfit && p.outfit !== 'none' && !String(p.outfit).startsWith('costume_')) ? p.outfit : null;
+        f.outfitColor = tint(p.outfitColor);
+        f.hair = on(p.hair) || on(w.hair);
+        f.hat = on(p.hat) || on(w.hat);
+        f.face = on(p.face);
+        f.top = on(p.shirt) || w.shirt;
+        f.bottom = on(p.pants) || w.pants;
+        f.shoes = on(p.shoes) || on(w.shoes);
+        // Evrensel renk boyama (Berber saç boyası, Optika & gardırop renk seçimi K4C'ye doğrudan akar)
+        f.hairColor = tint(p.hairColor);
+        f.hatColor = tint(p.hatColor);
+        f.faceColor = tint(p.faceColor);
+        f.topColor = tint(p.shirtColor);
+        f.bottomColor = tint(p.pantsColor);
+        f.shoesColor = tint(p.shoesColor);
+
+        const sockEng = window.SocketAttachmentEngine;
+        // 1. Gövdeden önce çizilen eklentiler (ayak altı kaykay + arka açılı el eşyası / önden sırt çantası)
+        if (sockEng) {
+            const preSockets = p._lastAnchors || { handNear: { x: x + 7, y: y + 5 }, backPack: { x, y: y - 2 } };
+            sockEng.drawUnder(ctx, x, y, p, preSockets, facing, isPreview, isMoving, isSitting, 'k4c');
+        }
+
+        const pose = Karakter4CRenderer.draw(ctx, x, y, f, facing, isSitting, legSwing, cycle, isMoving, isPreview);
+        const anchors = (pose && pose.anchors) ? pose.anchors : null;
+        if (anchors) p._lastAnchors = anchors;
+
+        // 2. Gövdeden sonra çizilen eklentiler (kol saati + ön/yan el eşyaları + arkadan sırt çantası)
+        if (sockEng && anchors) {
+            sockEng.drawOver(ctx, x, y, p, anchors, facing, isPreview, 'k4c');
+        }
         return true;
     }
 

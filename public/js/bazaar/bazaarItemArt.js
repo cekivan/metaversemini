@@ -44,6 +44,9 @@
                 AnimalCostumeRenderer.draw(ctx, 30, 50, av, facing, false, false, cycle || 0, true);
                 return;
             }
+            if (av.model === 'k4c' && window.K4CAvatar && window.K4CAvatar.draw(ctx, 30, 50, av, facing, false, 0, cycle || 0, false, true)) {
+                return;
+            }
             const asK2 = av.model === 'karakter_2' || (av.model !== 'k4c' && av.outfit === 'outfit_k2_cat');
             if (asK2 && typeof Karakter2Renderer !== 'undefined') Karakter2Renderer.draw(ctx, 30, 50, av, facing, false, 0, cycle || 0, false, true);
             else if (typeof drawClassic2Avatar === 'function') drawClassic2Avatar(ctx, 30, 50, av, facing, false, 0, cycle || 0, false, true);
@@ -78,18 +81,33 @@
 
     // Karşılaştırma için aynı kategoriden iki başka parça
     function others(cat, id, look) {
-        if (look.model === 'k4c') return (window.K4CAvatar.ITEMS[cat] || []).map((i) => i[0]).filter((i) => i !== id).slice(0, 2);
         const list = (window.WARDROBE_CATALOG && window.WARDROBE_CATALOG[cat]) || [];
-        return list.filter((i) => i.id !== id && i.id !== 'none' && i.cost > 0 && (!i.gender || i.gender === 'all' || i.gender === look.gender)
-            && itemMatchesModel(i.model, look.model, i)).slice(0, 2).map((i) => i.id);
+        const storeIds = list.filter((i) => i.id !== id && i.id !== 'none' && i.cost > 0 && (!i.gender || i.gender === 'all' || i.gender === look.gender)
+            && itemMatchesModel(i.model, look.model, i)).map((i) => i.id);
+        if (look.model === 'k4c') {
+            const k4cIds = (window.K4CAvatar && window.K4CAvatar.ITEMS && window.K4CAvatar.ITEMS[cat] || [])
+                .map((i) => i[0]).filter((x) => x !== id);
+            return [...new Set([...k4cIds, ...storeIds])].slice(0, 2);
+        }
+        return storeIds.slice(0, 2);
     }
 
     // Resim çekilirken karakter nefes alıp kıpırdamasın
     function frozen(fn) {
         const now = Date.now;
+        const hadOwnPerf = Object.prototype.hasOwnProperty.call(performance, 'now');
+        const oldPerf = performance.now;
         Date.now = () => 1000;
-        performance.now = () => 1000;
-        try { return fn(); } finally { Date.now = now; delete performance.now; }
+        try { performance.now = () => 1000; } catch (_) {}
+        try {
+            return fn();
+        } finally {
+            Date.now = now;
+            try {
+                if (hadOwnPerf) performance.now = oldPerf;
+                else delete performance.now;
+            } catch (_) {}
+        }
     }
 
     function canvas(w, h) {
@@ -137,6 +155,21 @@
         watch_cyber_sport: ['#18181b', '#0f172a', '#22d3ee', '#0b1220'], watch_k2_tourbillon_astral: ['#1e3a8a', '#152a63', '#e8c15a', '#1b2f7a']
     };
 
+    let _workCanvas = null, _workCtx = null, _workImg = null, _outCanvas = null, _outCtx = null;
+    function getScratchCanvases() {
+        if (!_workCanvas) {
+            _workCanvas = canvas(W, H);
+            _workCtx = _workCanvas.getContext('2d', { willReadFrequently: true });
+            _workImg = _workCtx.createImageData(W, H);
+        }
+        if (!_outCanvas) {
+            _outCanvas = canvas(208, 208);
+            _outCtx = _outCanvas.getContext('2d');
+            _outCtx.imageSmoothingQuality = 'high';
+        }
+        return { work: _workCanvas, wx: _workCtx, img: _workImg, out: _outCanvas, g: _outCtx };
+    }
+
     // Parçayı karakterden ayırır: parça değişince değişen noktalar parçadır, ten değişince değişenler tendir
     function cutOut(job, base) {
         const { cat, id, look, colors } = job;
@@ -144,7 +177,7 @@
         const worn = put(base, cat, id, base);
         if (cat !== 'hats') delete worn.hair;
         if (cat === 'pants' && classic) worn.tshirts = '#ef4444';
-        const work = canvas(W, H), wx = work.getContext('2d', { willReadFrequently: true });
+        const { work, wx, img, out, g } = getScratchCanvases();
         const shot = (w, skin) => {
             wx.setTransform(1, 0, 0, 1, 0, 0);
             wx.clearRect(0, 0, W, H);
@@ -228,13 +261,13 @@
         }
         if (x1 - x0 < 8) return closeup(job, put(base, cat, id, base));
 
-        const img = wx.createImageData(W, H);
-        for (let k = 0, i = 0; k < m.length; k++, i += 4) if (m[k]) for (let j = 0; j < 4; j++) img.data[i + j] = A[i + j];
+        const dst = img.data;
+        dst.fill(0);
+        for (let k = 0, i = 0; k < m.length; k++, i += 4) if (m[k]) for (let j = 0; j < 4; j++) dst[i + j] = A[i + j];
         wx.setTransform(1, 0, 0, 1, 0, 0);
         wx.putImageData(img, 0, 0);
         const w = x1 - x0 + 1, h = y1 - y0 + 1, z = Math.min(184 / w, 184 / h);
-        const out = canvas(208, 208), g = out.getContext('2d');
-        g.imageSmoothingQuality = 'high';
+        g.clearRect(0, 0, 208, 208);
         g.drawImage(work, x0, y0, w, h, 104 - w * z / 2, 104 - h * z / 2, w * z, h * z);
         return out.toDataURL();
     }
@@ -248,25 +281,43 @@
         return cutOut(job, base);
     }
 
+    const MAX_CACHE = 80;
+    function cacheSet(key, val) {
+        if (cache.has(key)) cache.delete(key);
+        cache.set(key, val);
+        while (cache.size > MAX_CACHE) {
+            const oldest = cache.keys().next().value;
+            cache.delete(oldest);
+        }
+    }
+
     async function run() {
         running = true;
-        while (queue.length) {
-            const job = queue.shift();
-            if (!document.querySelector(`[data-art="${CSS.escape(job.key)}"]`)) { cache.delete(job.key); continue; } // pencere kapanmış
-            if (job.look && job.look.model === 'k4c') await window.K4CAvatar.load();
-            let url = '';
-            try { url = frozen(() => make(job)); } catch (e) { console.warn('[ItemArt]', job.key, e); }
-            cache.set(job.key, url);
-            if (url) document.querySelectorAll(`[data-art="${CSS.escape(job.key)}"]`).forEach((el) => {
-                const img = document.createElement('img');
-                img.src = url;
-                img.alt = '';
-                img.className = el.dataset.cls;
-                el.replaceWith(img);
-            });
-            await new Promise((r) => setTimeout(r, 16));
+        try {
+            while (queue.length) {
+                const job = queue.shift();
+                if (!document.querySelector(`[data-art="${CSS.escape(job.key)}"]`)) { cache.delete(job.key); continue; } // pencere kapanmış
+                if (job.look && job.look.model === 'k4c') {
+                    try { await window.K4CAvatar.load(); } catch (e) { console.warn('[ItemArt:K4C]', e); }
+                }
+                let url = '';
+                try { url = frozen(() => make(job)); } catch (e) { console.warn('[ItemArt]', job.key, e); }
+                cacheSet(job.key, url);
+                if (url) document.querySelectorAll(`[data-art="${CSS.escape(job.key)}"]`).forEach((el) => {
+                    const img = document.createElement('img');
+                    img.src = url;
+                    img.alt = '';
+                    img.className = el.dataset.cls;
+                    el.replaceWith(img);
+                });
+                await new Promise((r) => {
+                    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => r(), { timeout: 60 });
+                    else setTimeout(r, 16);
+                });
+            }
+        } finally {
+            running = false;
         }
-        running = false;
     }
 
     function html(job, cls, icon) {

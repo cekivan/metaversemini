@@ -6,6 +6,7 @@ const chessEngine = require('../engines/chessEngine');
 const dataManager = require('../dataManager');
 const { handleTableGameEndXP } = require('../utils/levelSystem');
 const { activeGames } = require('./gameState');
+const { processRematchVote } = require('./rematchHelper');
 
 const tavlaBotTimers = {};
 const xoxBotTimers = {};
@@ -305,67 +306,9 @@ function sendXoxUpdate(game, io) {
 }
 
 function handleXoxVoteRematch(game, pid, vote, io, players = {}) {
-    // Kapanmış masada (ör. rakip ayrıldıktan sonra botun geciken oyu) rövanş başlatıp yeniden bahis kesme
-    if (!game || !game.gameOver || activeGames[game.tableId] !== game || !game.players.includes(pid)) return;
-    if (!game.rematchVotes) game.rematchVotes = {};
-    game.rematchVotes[pid] = !!vote;
-
-    let pName = game.playerProfiles[pid]?.name || (players[pid] ? players[pid].name : "Oyuncu");
-
-    let votePayload = {
-        playerId: pid,
-        playerName: pName,
-        agreed: !!vote,
-        votes: game.rematchVotes,
-        totalPlayers: game.players.length
-    };
-    game.players.forEach(p => io.to(p).emit('xoxRematchStatus', votePayload));
-    if (game.spectators) game.spectators.forEach(s => io.to(s).emit('xoxRematchStatus', votePayload));
-
-    let allAgreed = game.players.every(p => game.rematchVotes[p]);
-    if (allAgreed) {
-        let bet = game.bet || 0;
-        if (bet > 0) {
-            let brokePlayers = [];
-            game.players.forEach(p => {
-                if (!p.startsWith('bot_')) {
-                    let uName = game.playerProfiles[p]?.name;
-                    let curMoney = (uName && dataManager.persistentData.users[uName]?.money !== undefined)
-                        ? dataManager.persistentData.users[uName].money
-                        : ((players[p] && players[p].money) || 0);
-                    if (curMoney < bet) {
-                        brokePlayers.push({ pid: p, name: uName, money: curMoney });
-                    }
-                }
-            });
-
-            if (brokePlayers.length > 0) {
-                let warningMsg = "Paranız bu masada oynamaya yetmiyor isterseniz ücretsiz masalara geçiş yapabilirsiniz.";
-                brokePlayers.forEach(bp => {
-                    io.to(bp.pid).emit('insufficientFundsWarning', { message: warningMsg, requiredBet: bet, currentMoney: bp.money });
-                    io.to(bp.pid).emit('systemMessage', `⚠️ ${warningMsg}`);
-                });
-                game.rematchVotes = {};
-                return;
-            }
-
-            let newPot = 0;
-            game.players.forEach(p => {
-                if (!p.startsWith('bot_')) {
-                    let uName = game.playerProfiles[p]?.name;
-                    if (uName && dataManager.persistentData.users[uName]) {
-                        const curM = Number.isFinite(Number(dataManager.persistentData.users[uName].money)) ? Number(dataManager.persistentData.users[uName].money) : 0;
-                        dataManager.persistentData.users[uName].money = Math.max(0, curM - bet);
-                        const livePlayers = players[p] ? players : (dataManager.serverContext?.players || {});
-                        if (livePlayers[p]) livePlayers[p].money = dataManager.persistentData.users[uName].money;
-                        io.to(p).emit('moneyUpdate', dataManager.persistentData.users[uName].money);
-                        newPot += bet;
-                    }
-                }
-            });
-            dataManager.savePersistentData();
-            game.pot = newPot;
-        }
+    const res = processRematchVote({ game, pid, vote, io, players, activeGames, statusEvent: 'xoxRematchStatus' });
+    if (!res.ready) return;
+    {
 
         let fresh = xoxEngine.startXoxGame(game.players);
         game.startingTurnIndex = (game.startingTurnIndex !== undefined) ? (1 - game.startingTurnIndex) : 1;
@@ -516,67 +459,9 @@ function sendAmiralUpdate(game, io) {
 }
 
 function handleAmiralVoteRematch(game, pid, vote, io, players = {}) {
-    // Kapanmış masada (ör. rakip ayrıldıktan sonra botun geciken oyu) rövanş başlatıp yeniden bahis kesme
-    if (!game || !game.gameOver || activeGames[game.tableId] !== game || !game.players.includes(pid)) return;
-    if (!game.rematchVotes) game.rematchVotes = {};
-    game.rematchVotes[pid] = !!vote;
-
-    let pName = game.playerProfiles[pid]?.name || (players[pid] ? players[pid].name : "Oyuncu");
-
-    let votePayload = {
-        playerId: pid,
-        playerName: pName,
-        agreed: !!vote,
-        votes: game.rematchVotes,
-        totalPlayers: game.players.length
-    };
-    game.players.forEach(p => io.to(p).emit('amiralRematchStatus', votePayload));
-    if (game.spectators) game.spectators.forEach(s => io.to(s).emit('amiralRematchStatus', votePayload));
-
-    let allAgreed = game.players.every(p => game.rematchVotes[p]);
-    if (allAgreed) {
-        let bet = game.bet || 0;
-        if (bet > 0) {
-            let brokePlayers = [];
-            game.players.forEach(p => {
-                if (!p.startsWith('bot_')) {
-                    let uName = game.playerProfiles[p]?.name;
-                    let curMoney = (uName && dataManager.persistentData.users[uName]?.money !== undefined)
-                        ? dataManager.persistentData.users[uName].money
-                        : ((players[p] && players[p].money) || 0);
-                    if (curMoney < bet) {
-                        brokePlayers.push({ pid: p, name: uName, money: curMoney });
-                    }
-                }
-            });
-
-            if (brokePlayers.length > 0) {
-                let warningMsg = "Paranız bu masada oynamaya yetmiyor isterseniz ücretsiz masalara geçiş yapabilirsiniz.";
-                brokePlayers.forEach(bp => {
-                    io.to(bp.pid).emit('insufficientFundsWarning', { message: warningMsg, requiredBet: bet, currentMoney: bp.money });
-                    io.to(bp.pid).emit('systemMessage', `⚠️ ${warningMsg}`);
-                });
-                game.rematchVotes = {};
-                return;
-            }
-
-            let newPot = 0;
-            game.players.forEach(p => {
-                if (!p.startsWith('bot_')) {
-                    let uName = game.playerProfiles[p]?.name;
-                    if (uName && dataManager.persistentData.users[uName]) {
-                        const curM = Number.isFinite(Number(dataManager.persistentData.users[uName].money)) ? Number(dataManager.persistentData.users[uName].money) : 0;
-                        dataManager.persistentData.users[uName].money = Math.max(0, curM - bet);
-                        const livePlayers = players[p] ? players : (dataManager.serverContext?.players || {});
-                        if (livePlayers[p]) livePlayers[p].money = dataManager.persistentData.users[uName].money;
-                        io.to(p).emit('moneyUpdate', dataManager.persistentData.users[uName].money);
-                        newPot += bet;
-                    }
-                }
-            });
-            dataManager.savePersistentData();
-            game.pot = newPot;
-        }
+    const res = processRematchVote({ game, pid, vote, io, players, activeGames, statusEvent: 'amiralRematchStatus' });
+    if (!res.ready) return;
+    {
 
         let fresh = amiralEngine.startAmiralGame(game.players);
         game.startingTurnIndex = (game.startingTurnIndex !== undefined) ? (1 - game.startingTurnIndex) : 1;
@@ -791,6 +676,11 @@ function sendChessUpdate(game, io) {
                 }
 
                 const tickNow = Date.now();
+                // Yeniden bağlanma bekleme penceresinde (duelHold) saat dondurulur
+                if (game.duelHold) {
+                    game.lastMoveTimestamp = tickNow;
+                    return;
+                }
                 const tickElapsed = Math.max(0, (tickNow - game.lastMoveTimestamp) / 1000);
                 let wRem = game.whiteTime;
                 let bRem = game.blackTime;
@@ -873,67 +763,9 @@ function handleChessResign(game, socketId, io) {
 }
 
 function handleChessVoteRematch(game, pid, vote, io, players = {}) {
-    // Kapanmış masada (ör. rakip ayrıldıktan sonra botun geciken oyu) rövanş başlatıp yeniden bahis kesme
-    if (!game || !game.gameOver || activeGames[game.tableId] !== game || !game.players.includes(pid)) return;
-    if (!game.rematchVotes) game.rematchVotes = {};
-    game.rematchVotes[pid] = !!vote;
-
-    let pName = game.playerProfiles[pid]?.name || (players[pid] ? players[pid].name : "Oyuncu");
-
-    let votePayload = {
-        playerId: pid,
-        playerName: pName,
-        agreed: !!vote,
-        votes: game.rematchVotes,
-        totalPlayers: game.players.length
-    };
-    game.players.forEach(p => io.to(p).emit('chessRematchStatus', votePayload));
-    if (game.spectators) game.spectators.forEach(s => io.to(s).emit('chessRematchStatus', votePayload));
-
-    let allAgreed = game.players.every(p => game.rematchVotes[p]);
-    if (allAgreed) {
-        let bet = game.bet || 0;
-        if (bet > 0) {
-            let brokePlayers = [];
-            game.players.forEach(p => {
-                if (!p.startsWith('bot_')) {
-                    let uName = game.playerProfiles[p]?.name;
-                    let curMoney = (uName && dataManager.persistentData.users[uName]?.money !== undefined)
-                        ? dataManager.persistentData.users[uName].money
-                        : ((players[p] && players[p].money) || 0);
-                    if (curMoney < bet) {
-                        brokePlayers.push({ pid: p, name: uName, money: curMoney });
-                    }
-                }
-            });
-
-            if (brokePlayers.length > 0) {
-                let warningMsg = "Paranız bu masada oynamaya yetmiyor isterseniz ücretsiz masalara geçiş yapabilirsiniz.";
-                brokePlayers.forEach(bp => {
-                    io.to(bp.pid).emit('insufficientFundsWarning', { message: warningMsg, requiredBet: bet, currentMoney: bp.money });
-                    io.to(bp.pid).emit('systemMessage', `⚠️ ${warningMsg}`);
-                });
-                game.rematchVotes = {};
-                return;
-            }
-
-            let newPot = 0;
-            game.players.forEach(p => {
-                if (!p.startsWith('bot_')) {
-                    let uName = game.playerProfiles[p]?.name;
-                    if (uName && dataManager.persistentData.users[uName]) {
-                        const curM = Number.isFinite(Number(dataManager.persistentData.users[uName].money)) ? Number(dataManager.persistentData.users[uName].money) : 0;
-                        dataManager.persistentData.users[uName].money = Math.max(0, curM - bet);
-                        const livePlayers = players[p] ? players : (dataManager.serverContext?.players || {});
-                        if (livePlayers[p]) livePlayers[p].money = dataManager.persistentData.users[uName].money;
-                        io.to(p).emit('moneyUpdate', dataManager.persistentData.users[uName].money);
-                        newPot += bet;
-                    }
-                }
-            });
-            dataManager.savePersistentData();
-            game.pot = newPot;
-        }
+    const res = processRematchVote({ game, pid, vote, io, players, activeGames, statusEvent: 'chessRematchStatus' });
+    if (!res.ready) return;
+    {
 
         // Renkleri takas et (Önceki beyaz şimdi siyah, önceki siyah şimdi beyaz)
         let oldP1Color = game.playerColors[game.players[0]] || 'w';

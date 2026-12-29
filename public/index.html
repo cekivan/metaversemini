@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#0f172a">
-    <title>Mini Metaverse Beta v1.4</title>
+    <title>Mini Metaverse Beta v1.5</title>
     <!-- MODÜLER CSS DOSYALARI (Hızlı ve Paralel Yükleme) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,8 +24,8 @@
     <link rel="stylesheet" href="css/dailyReward.css?v=20261228_carsi1">
     <link rel="stylesheet" href="css/betaShowcase.css?v=20261109_v14">
     <link rel="stylesheet" href="css/topHud.css?v=20261228_carsi1">
-    <link rel="stylesheet" href="css/bazaar.css?v=20261228_carsi1">
-    <link rel="stylesheet" href="css/bazaarWindows.css?v=20261228_carsi1">
+    <link rel="stylesheet" href="css/bazaar.css?v=20261229_v16">
+    <link rel="stylesheet" href="css/bazaarWindows.css?v=20261228_carsi6">
 </head>
 <body>
 
@@ -34,85 +34,107 @@
 
     <!-- 1. ÜST MENÜ & SOL ŞERİT artık Birleşik Oyun Çerçevesi (#mmGameShell) içindedir -->
 
-    <!-- 2. LOGIN & REGISTER (GİRİŞ / KAYIT + CANLI AVATAR + TEK TIK MİSAFİR MODU) EKRANI -->
-    <div id="loginScreen" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%); z-index: 10000; display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; padding: 12px; box-sizing: border-box; overflow-y: auto;">
-        <div style="background: rgba(30, 41, 59, 0.94); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 24px; padding: 24px 24px 22px; width: 92%; max-width: 440px; text-align: center; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.82); backdrop-filter: blur(20px);">
-            <h1 style="color: #facc15; margin: 0 0 4px 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                <span>🎮 Mini Metaverse</span>
-                <span class="login-beta-badge">🚀 Beta v1.4</span>
-            </h1>
-            <p style="color: #94a3b8; font-size: 12.5px; margin: 0 0 14px 0;">Kıraathane & Sanal Dünya'ya Hoş Geldiniz</p>
+    <!-- 2. LOGIN & REGISTER (BETA v1.5 — GECE KIRAATHANESİ & GECE CAM) -->
+    <div id="loginScreen" class="bz-login">
+        <canvas id="loginBgCanvas" aria-hidden="true"></canvas>
 
-            <!-- CANLI AVATAR ÖNİZLEME & HIZLI STİL (IKEA ETKİSİ) -->
-            <div class="mm-login-preview-row">
-                <div class="mm-login-avatar-box">
-                    <canvas id="loginAvatarPreview" width="104" height="118"></canvas>
-                    <div id="loginAvatarNameTag" class="mm-login-avatar-tag">Oyuncu</div>
+        <div class="bz-login-stage">
+            <div class="bz-login-hero">
+                <div class="bz-login-logo-row">
+                    <h1 class="bz-login-title">Mini Metaverse</h1>
+                    <button type="button" class="bz-v15-badge" onclick="toggleBetaV15Notes(event)" title="Beta v1.5 yeniliklerini gör">🚀 Beta v1.5</button>
                 </div>
-                <div class="mm-login-style-controls">
-                    <div class="mm-login-style-label">Karakterin (Anlık Önizleme)</div>
-                    <div class="mm-login-gender-row">
-                        <button type="button" id="regGenderBtnMale" onclick="selectRegisterGender('male')" style="flex: 1; padding: 7px 6px; border-radius: 9px; border: 2px solid #38bdf8; background: rgba(56, 189, 248, 0.25); color: white; font-weight: 800; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.2s;">
-                            <span>👦</span> Erkek
-                        </button>
-                        <button type="button" id="regGenderBtnFemale" onclick="selectRegisterGender('female')" style="flex: 1; padding: 7px 6px; border-radius: 9px; border: 2px solid rgba(255,255,255,0.15); background: rgba(15, 23, 42, 0.6); color: #94a3b8; font-weight: 800; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.2s;">
-                            <span>👧</span> Kadın
-                        </button>
-                    </div>
-                    <div class="mm-login-swatch-group">
-                        <span class="mm-swatch-lbl">Ten:</span>
-                        <button type="button" class="mm-swatch-dot active" data-skin="#ffd1a4" style="background:#ffd1a4;" onclick="selectQuickSkin('#ffd1a4')" title="Açık Ten"></button>
-                        <button type="button" class="mm-swatch-dot" data-skin="#f6c8a0" style="background:#f6c8a0;" onclick="selectQuickSkin('#f6c8a0')" title="Buğday"></button>
-                        <button type="button" class="mm-swatch-dot" data-skin="#e0ac69" style="background:#e0ac69;" onclick="selectQuickSkin('#e0ac69')" title="Bronz"></button>
-                        <button type="button" class="mm-swatch-dot" data-skin="#c68642" style="background:#c68642;" onclick="selectQuickSkin('#c68642')" title="Esmer"></button>
-                        <button type="button" class="mm-swatch-dot" data-skin="#8d5524" style="background:#8d5524;" onclick="selectQuickSkin('#8d5524')" title="Koyu"></button>
-                    </div>
-                    <div class="mm-login-swatch-group">
-                        <span class="mm-swatch-lbl">Saç:</span>
-                        <button type="button" class="mm-swatch-dot active" data-hair="#1e1b18" style="background:#1e1b18;" onclick="selectQuickHair('#1e1b18')" title="Siyah"></button>
-                        <button type="button" class="mm-swatch-dot" data-hair="#4a2e1f" style="background:#4a2e1f;" onclick="selectQuickHair('#4a2e1f')" title="Koyu Kahve"></button>
-                        <button type="button" class="mm-swatch-dot" data-hair="#8d5524" style="background:#8d5524;" onclick="selectQuickHair('#8d5524')" title="Kestane"></button>
-                        <button type="button" class="mm-swatch-dot" data-hair="#d4a359" style="background:#d4a359;" onclick="selectQuickHair('#d4a359')" title="Sarı"></button>
-                        <button type="button" class="mm-swatch-dot" data-hair="#9f1239" style="background:#9f1239;" onclick="selectQuickHair('#9f1239')" title="Kızıl"></button>
-                    </div>
+                <p class="bz-login-sub">Kıraathane, Sahil &amp; Sanal Mahalle Seni Bekliyor</p>
+            </div>
+
+            <div class="bz-login-card">
+                <!-- SEKME SEÇİCİ: GİRİŞ YAP / KAYIT OL -->
+                <div class="bz-login-tabs">
+                    <button type="button" id="tabBtnLogin" class="is-active-login" onclick="switchAuthTab('login')">🔑 Giriş Yap</button>
+                    <button type="button" id="tabBtnRegister" onclick="switchAuthTab('register')">✨ Kayıt Ol</button>
                 </div>
-            </div>
 
-            <!-- SEKME SEÇİCİ: GİRİŞ YAP / KAYIT OL -->
-            <div style="display: flex; background: rgba(15, 23, 42, 0.7); border-radius: 12px; padding: 4px; margin-bottom: 14px; border: 1px solid rgba(255,255,255,0.1);">
-                <button type="button" id="tabBtnLogin" onclick="switchAuthTab('login')" style="flex: 1; padding: 9px; border-radius: 8px; border: none; background: #3b82f6; color: white; font-weight: 800; font-size: 13.5px; cursor: pointer; transition: all 0.2s;">
-                    🔑 Giriş Yap
+                <!-- GİRİŞ YAP FORMU -->
+                <div id="loginFormContainer" style="display: block;">
+                    <input type="text" id="usernameInput" class="bz-login-input" placeholder="Kullanıcı Adı" autocomplete="username">
+                    <input type="password" id="passwordInput" class="bz-login-input" placeholder="Şifreniz" autocomplete="current-password">
+                    <button type="button" id="loginSubmitBtn" class="bz-login-btn-primary" onclick="attemptLogin()">Giriş Yap</button>
+                    <div id="loginError" class="bz-login-err"></div>
+                </div>
+
+                <!-- KAYIT OL FORMU -->
+                <div id="registerFormContainer" style="display: none;">
+                    <!-- CANLI AVATAR ÖNİZLEME & HIZLI STİL (Yalnız Kayıt Ol sekmesinde) -->
+                    <div class="mm-login-preview-row">
+                        <div class="mm-login-avatar-box">
+                            <canvas id="loginAvatarPreview" width="104" height="118"></canvas>
+                            <div id="loginAvatarNameTag" class="mm-login-avatar-tag">Oyuncu</div>
+                        </div>
+                        <div class="mm-login-style-controls">
+                            <div class="mm-login-style-label">Karakterin (Anlık Önizleme)</div>
+                            <div class="mm-login-gender-row">
+                                <button type="button" id="regGenderBtnMale" onclick="selectRegisterGender('male')" style="flex: 1; padding: 7px 6px; border-radius: 9px; border: 2px solid #38bdf8; background: rgba(56, 189, 248, 0.25); color: white; font-weight: 800; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.2s;">
+                                    <span>👦</span> Erkek
+                                </button>
+                                <button type="button" id="regGenderBtnFemale" onclick="selectRegisterGender('female')" style="flex: 1; padding: 7px 6px; border-radius: 9px; border: 2px solid rgba(255,255,255,0.15); background: rgba(15, 23, 42, 0.6); color: #94a3b8; font-weight: 800; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.2s;">
+                                    <span>👧</span> Kadın
+                                </button>
+                            </div>
+                            <div class="mm-login-swatch-group">
+                                <span class="mm-swatch-lbl">Ten:</span>
+                                <button type="button" class="mm-swatch-dot active" data-skin="#ffd1a4" style="background:#ffd1a4;" onclick="selectQuickSkin('#ffd1a4')" title="Açık Ten"></button>
+                                <button type="button" class="mm-swatch-dot" data-skin="#f6c8a0" style="background:#f6c8a0;" onclick="selectQuickSkin('#f6c8a0')" title="Buğday"></button>
+                                <button type="button" class="mm-swatch-dot" data-skin="#e0ac69" style="background:#e0ac69;" onclick="selectQuickSkin('#e0ac69')" title="Bronz"></button>
+                                <button type="button" class="mm-swatch-dot" data-skin="#c68642" style="background:#c68642;" onclick="selectQuickSkin('#c68642')" title="Esmer"></button>
+                                <button type="button" class="mm-swatch-dot" data-skin="#8d5524" style="background:#8d5524;" onclick="selectQuickSkin('#8d5524')" title="Koyu"></button>
+                            </div>
+                            <div class="mm-login-swatch-group">
+                                <span class="mm-swatch-lbl">Saç:</span>
+                                <button type="button" class="mm-swatch-dot active" data-hair="#1e1b18" style="background:#1e1b18;" onclick="selectQuickHair('#1e1b18')" title="Siyah"></button>
+                                <button type="button" class="mm-swatch-dot" data-hair="#4a2e1f" style="background:#4a2e1f;" onclick="selectQuickHair('#4a2e1f')" title="Koyu Kahve"></button>
+                                <button type="button" class="mm-swatch-dot" data-hair="#8d5524" style="background:#8d5524;" onclick="selectQuickHair('#8d5524')" title="Kestane"></button>
+                                <button type="button" class="mm-swatch-dot" data-hair="#d4a359" style="background:#d4a359;" onclick="selectQuickHair('#d4a359')" title="Sarı"></button>
+                                <button type="button" class="mm-swatch-dot" data-hair="#9f1239" style="background:#9f1239;" onclick="selectQuickHair('#9f1239')" title="Kızıl"></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <input type="text" id="regUsernameInput" class="bz-login-input" placeholder="Yeni Kullanıcı Adı (2-20 karakter)" maxlength="20" autocomplete="username" oninput="updateLoginPreviewName(this.value)">
+                    <input type="password" id="regPasswordInput" class="bz-login-input" placeholder="Şifreniz (En az 6 karakter)" autocomplete="new-password">
+                    <input type="password" id="regPasswordConfirmInput" class="bz-login-input" placeholder="Şifre Tekrar" autocomplete="new-password">
+                    <button type="button" id="registerSubmitBtn" class="bz-login-btn-primary is-reg" onclick="attemptRegister()">Hesap Oluştur ve Katıl</button>
+                    <div id="regError" class="bz-login-err"></div>
+                </div>
+
+                <!-- TEK TIK MİSAFİR GİRİŞİ (3 SANİYEDE MEYDANDA!) -->
+                <div class="mm-guest-divider"><span>veya şifresiz hemen dene</span></div>
+                <button type="button" id="guestLoginBtn" class="mm-guest-btn" onclick="attemptGuestLogin()">
+                    ⚡ Misafir Olarak Gez (3 sn'de Başla)
                 </button>
-                <button type="button" id="tabBtnRegister" onclick="switchAuthTab('register')" style="flex: 1; padding: 9px; border-radius: 8px; border: none; background: transparent; color: #94a3b8; font-weight: 800; font-size: 13.5px; cursor: pointer; transition: all 0.2s;">
-                    ✨ Kayıt Ol
-                </button>
+                <div class="bz-login-guest-note">Misafir olarak girip kazandığın parayı istediğin zaman <b>yeni nick + şifre</b> ile sahiplenebilirsin.</div>
             </div>
+        </div>
 
-            <!-- GİRİŞ YAP FORMU -->
-            <div id="loginFormContainer" style="display: block;">
-                <input type="text" id="usernameInput" placeholder="Kullanıcı Adı" autocomplete="username" oninput="updateLoginPreviewName(this.value)" style="width: 100%; box-sizing: border-box; padding: 11px 14px; font-size: 14.5px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(15, 23, 42, 0.85); color: white; margin-bottom: 10px; text-align: center; outline: none; font-weight: 600;">
-                <input type="password" id="passwordInput" placeholder="Şifreniz" autocomplete="current-password" style="width: 100%; box-sizing: border-box; padding: 11px 14px; font-size: 14.5px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(15, 23, 42, 0.85); color: white; margin-bottom: 12px; text-align: center; outline: none;">
-                
-                <button type="button" id="loginSubmitBtn" onclick="attemptLogin()" style="width: 100%; padding: 12px; font-size: 14.5px; background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; border: none; border-radius: 10px; cursor: pointer; font-weight: 800; letter-spacing: 0.4px; box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4); transition: transform 0.1s;">Giriş Yap</button>
-                <div id="loginError" style="display: none; margin-top: 12px; padding: 9px; background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; border-radius: 8px; color: #fca5a5; font-size: 12.5px; font-weight: 700; text-align: left; line-height: 1.4;"></div>
+        <!-- CANLI SAHNE SOL ALT SİNEMATİK ALTYAZISI (kutusuz, timersız) -->
+        <div class="bz-showcase-caption" id="loginShowcaseCaption" aria-live="polite">
+            <div class="bz-sc-chip"><b id="loginShowcaseIcon">🎣</b><span id="loginShowcaseChip">Balık</span></div>
+            <div class="bz-sc-text" id="loginShowcaseText">Sahilde olta atıp nadir balıklar yakalayabilirsin</div>
+        </div>
+
+        <!-- BETA v1.5 YENİLİKLER PENCERESİ -->
+        <div id="betaV15NotesModal" class="bz-v15-notes-overlay" role="dialog" aria-label="Beta v1.5 Yenilikleri" onclick="if (event.target === this) closeBetaV15Notes();">
+            <div class="bz-v15-notes-card">
+                <div class="bz-v15-notes-head">
+                    <h3>🚀 Beta v1.5 Yenilikleri</h3>
+                    <button type="button" class="bz-v15-notes-close" onclick="closeBetaV15Notes()" aria-label="Kapat">✕</button>
+                </div>
+                <ul class="bz-v15-notes-list">
+                    <li><span>🗺️</span><div><b>Yeni Çarşı Arayüzü &amp; Tam Ekran Sahne</b>Keskin kamera, görsel mekan haritası, hızlı oda/genel sohbet seçici ve mobil uyumlu dock.</div></li>
+                    <li><span>🧥</span><div><b>Yenilenen Dolabım, K4C &amp; Kombinler</b>9 adede kadar kombin kaydetme, tek tık 🎲 Rastgele kombin ve yeni K4C karakter modeli.</div></li>
+                    <li><span>🀄</span><div><b>101 Okey, Batak, Tavla &amp; Bilardo</b>Gelişmiş masa oyunları, sıra sayacı ve kaldığın yerden devam etme desteği.</div></li>
+                    <li><span>🎨</span><div><b>Özelleştirilebilir Profil Panelleri</b>Koyu, Gün Batımı ve Zümrüt Saray profil temalarıyla tarzını yansıt.</div></li>
+                </ul>
             </div>
-
-            <!-- KAYIT OL FORMU -->
-            <div id="registerFormContainer" style="display: none;">
-                <input type="text" id="regUsernameInput" placeholder="Yeni Kullanıcı Adı (2-20 karakter)" maxlength="20" autocomplete="username" oninput="updateLoginPreviewName(this.value)" style="width: 100%; box-sizing: border-box; padding: 11px 14px; font-size: 14.5px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(15, 23, 42, 0.85); color: white; margin-bottom: 9px; text-align: center; outline: none; font-weight: 600;">
-                <input type="password" id="regPasswordInput" placeholder="Şifreniz (En az 6 karakter)" autocomplete="new-password" style="width: 100%; box-sizing: border-box; padding: 11px 14px; font-size: 14.5px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(15, 23, 42, 0.85); color: white; margin-bottom: 9px; text-align: center; outline: none;">
-                <input type="password" id="regPasswordConfirmInput" placeholder="Şifre Tekrar" autocomplete="new-password" style="width: 100%; box-sizing: border-box; padding: 11px 14px; font-size: 14.5px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(15, 23, 42, 0.85); color: white; margin-bottom: 12px; text-align: center; outline: none;">
-
-                <button type="button" id="registerSubmitBtn" onclick="attemptRegister()" style="width: 100%; padding: 12px; font-size: 14.5px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 10px; cursor: pointer; font-weight: 800; letter-spacing: 0.4px; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4); transition: transform 0.1s;">Hesap Oluştur ve Katıl (+1000 TL)</button>
-                <div id="regError" style="display: none; margin-top: 12px; padding: 9px; background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; border-radius: 8px; color: #fca5a5; font-size: 12.5px; font-weight: 700; text-align: left; line-height: 1.4;"></div>
-            </div>
-
-            <!-- TEK TIK MİSAFİR GİRİŞİ (3 SANİYEDE MEYDANDA!) -->
-            <div class="mm-guest-divider"><span>veya şifresiz hemen dene</span></div>
-            <button type="button" id="guestLoginBtn" class="mm-guest-btn" onclick="attemptGuestLogin()">
-                ⚡ Misafir Olarak Gez (3 sn'de Başla)
-            </button>
-            <div style="font-size: 10.5px; color: #64748b; margin-top: 7px;">Misafir olarak girip kazandığın parayı istediğin zaman <b>yeni nick + şifre</b> ile sahiplenebilirsin.</div>
         </div>
     </div>
 
@@ -165,8 +187,8 @@
         <div id="chatBody" style="display: flex; flex-direction: column; flex: 1; overflow: hidden;">
             <div id="chatHistory" style="flex: 1; overflow-anchor: none; background: rgba(0, 0, 0, 0.35); border-radius: 8px; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; color: white; font-size: 13px;"></div>
 
-            <!-- HIZLI EMOJİ TEPKİ ŞERİDİ -->
-            <div id="quickEmojiBar" style="display: flex; gap: 4px; justify-content: center; margin-bottom: 6px; padding: 2px 0;">
+            <!-- HIZLI EMOJİ TEPKİ ŞERİDİ (Sadeleştirilmiş görünüm — gizli) -->
+            <div id="quickEmojiBar" style="display: none; gap: 4px; justify-content: center; margin-bottom: 6px; padding: 2px 0;">
                 <button type="button" onclick="sendQuickEmoji('😂')" class="emoji-quick-btn" title="Gülme">😂</button>
                 <button type="button" onclick="sendQuickEmoji('😡')" class="emoji-quick-btn" title="Kızgın">😡</button>
                 <button type="button" onclick="sendQuickEmoji('❤️')" class="emoji-quick-btn" title="Kalp">❤️</button>
@@ -184,7 +206,7 @@
                     <span id="chatChannelLabel">Oda</span>
                 </button>
                 <div style="flex: 1; position: relative; display: flex;">
-                    <input type="text" id="sideChatInput" maxlength="50" placeholder="🏠 Oda sohbetine yaz (maks 50)..." autocomplete="off" oninput="updateChatCharCounter(this)" onkeydown="handleSideChatKeydown(event)" style="width: 100%; padding: 8px 34px 8px 10px; border-radius: 6px; border: 1px solid rgba(45, 212, 191, 0.35); outline: none; font-size: 12.5px; background: rgba(30, 41, 59, 0.9); color: white;">
+                    <input type="text" id="sideChatInput" maxlength="50" placeholder="🏠 Oda sohbetine yaz (maks 50)..." autocomplete="off" style="width: 100%; padding: 8px 34px 8px 10px; border-radius: 6px; border: 1px solid rgba(45, 212, 191, 0.35); outline: none; font-size: 12.5px; background: rgba(30, 41, 59, 0.9); color: white;">
                     <span id="chatCharCounter" style="position: absolute; right: 8px; top: 9px; font-size: 10px; color: #94a3b8; pointer-events: none; font-weight: bold;">50</span>
                 </div>
                 <button id="sideChatSendBtn" onclick="sendSideChat()" style="padding: 8px 12px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; transition: transform 0.1s;">Gönder</button>
@@ -289,29 +311,6 @@
                             <button id="btnModelClassic" type="button" onclick="selectAvatarBodyModel('classic_2')" style="flex: 1 1 auto; padding: 5px 2px; border-radius: 6px; font-size: 9.5px; font-weight: 800; cursor: pointer; white-space: nowrap; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8;">1. Karakter</button>
                             <button id="btnModelKarakter2" type="button" onclick="selectAvatarBodyModel('karakter_2')" style="flex: 1 1 auto; padding: 5px 2px; border-radius: 6px; font-size: 9.5px; font-weight: 800; cursor: pointer; white-space: nowrap; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8;">2. Karakter</button>
                             <button id="btnModelK4C" type="button" onclick="selectAvatarBodyModel('k4c')" style="flex: 1 1 auto; padding: 5px 2px; border-radius: 6px; font-size: 9.5px; font-weight: 800; cursor: pointer; white-space: nowrap; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8;">K4C</button>
-                        </div>
-                    </div>
-
-                    <!-- AION 2 TARZI HIZLI SKİN SETLERİ (1 - 2 - 3) -->
-                    <div style="background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95)); padding: 8px; border-radius: 12px; border: 1.5px solid #38bdf8; box-shadow: 0 4px 15px rgba(56, 189, 248, 0.25);">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px;">
-                            <span style="font-size: 10px; font-weight: 800; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.6px; display:flex; align-items:center; gap:4px;">
-                                <span>⚡</span> Skin Setleri
-                            </span>
-                            <button id="saveSkinSetBtn" type="button" onclick="saveCurrentSkinSet()" title="Mevcut üzerindeki kombini seçili sete kaydet" style="background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 5px; padding: 2px 6px; font-size: 9px; font-weight: 800; cursor: pointer; transition: all 0.2s; box-shadow: 0 2px 6px rgba(16,185,129,0.3);">
-                                💾<span class="bz-w2"> Sete Kaydet</span>
-                            </button>
-                        </div>
-                        <div style="display: flex; gap: 6px;">
-                            <button id="skinSetSlot1" type="button" onclick="selectSkinSetSlot(1)" class="skin-set-slot active" style="flex: 1; padding: 5px 3px; border-radius: 6px; font-size: 14px; font-weight: 900; cursor: pointer; border: 1.5px solid #facc15; background: linear-gradient(135deg, rgba(250, 204, 21, 0.25), rgba(202, 138, 4, 0.25)); color: #facc15; display:flex; justify-content:center; align-items:center; transition: all 0.2s;">
-                                1
-                            </button>
-                            <button id="skinSetSlot2" type="button" onclick="selectSkinSetSlot(2)" class="skin-set-slot" style="flex: 1; padding: 5px 3px; border-radius: 6px; font-size: 14px; font-weight: 900; cursor: pointer; border: 1px solid rgba(255,255,255,0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8; display:flex; justify-content:center; align-items:center; transition: all 0.2s;">
-                                2
-                            </button>
-                            <button id="skinSetSlot3" type="button" onclick="selectSkinSetSlot(3)" class="skin-set-slot" style="flex: 1; padding: 5px 3px; border-radius: 6px; font-size: 14px; font-weight: 900; cursor: pointer; border: 1px solid rgba(255,255,255,0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8; display:flex; justify-content:center; align-items:center; transition: all 0.2s;">
-                                3
-                            </button>
                         </div>
                     </div>
 
@@ -1421,7 +1420,7 @@
                 <div class="bz-dgov">
                     <div class="bz-dsira">
                         <div class="bz-dsut"><button type="button" class="bz-dcat" id="dressingSlot_hats" aria-expanded="false" onclick="toggleDressingPanel('hats')"></button><button type="button" class="bz-dcat" id="dressingSlot_faces" aria-expanded="false" onclick="toggleDressingPanel('faces')"></button><button type="button" class="bz-dcat" id="dressingSlot_watches" aria-expanded="false" onclick="toggleDressingPanel('watches')"></button><button type="button" class="bz-dcat" id="dressingSlot_outfits" aria-expanded="false" onclick="toggleDressingPanel('outfits')"></button></div>
-                        <div class="bz-dayna"><i></i><i></i><canvas id="dressingAvatarCanvas" width="360" height="504"></canvas></div>
+                        <div class="bz-dayna"><button type="button" id="dressingSurpriseBtn" onclick="randomizeDressingOutfit()" title="Dolabından rastgele kombin dene" aria-label="Rastgele kombin dene">🎲 Rastgele</button><i></i><i></i><canvas id="dressingAvatarCanvas" width="360" height="504"></canvas></div>
                         <div class="bz-dsut"><button type="button" class="bz-dcat" id="dressingSlot_hair" aria-expanded="false" onclick="toggleDressingPanel('hair')"></button><button type="button" class="bz-dcat" id="dressingSlot_tshirts" aria-expanded="false" onclick="toggleDressingPanel('tshirts')"></button><button type="button" class="bz-dcat" id="dressingSlot_pants" aria-expanded="false" onclick="toggleDressingPanel('pants')"></button><button type="button" class="bz-dcat" id="dressingSlot_shoes" aria-expanded="false" onclick="toggleDressingPanel('shoes')"></button></div>
                     </div>
                     <div class="bz-ddon"><button type="button" onclick="rotateDressingAvatar(-1)" aria-label="Sola döndür">◀</button><span id="dressingAngleBadge">Ön</span><button type="button" onclick="rotateDressingAvatar(1)" aria-label="Sağa döndür">▶</button></div>
@@ -1788,38 +1787,6 @@
                 <span style="font-size: 10.5px; color: #94a3b8;">Değişiklikler anında uygulanır</span>
                 <button onclick="closeSettingsModal()" style="padding: 7px 20px; background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 12px; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);">Kapat</button>
             </div>
-        </div>
-    </div>
-
-    <!-- 8.2 KOMPAKT EV DÜZENLEME ŞERİDİ (BOTTOM DOCK - 20px IZGARA) -->
-    <div id="furnitureBottomDock" style="display: none; position: fixed; bottom: 0; left: 0; width: 100%; height: 110px; background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(12px); border-top: 2px solid #8b5cf6; z-index: 22000; align-items: center; padding: 6px 16px; box-sizing: border-box; justify-content: space-between; gap: 14px; box-shadow: 0 -8px 25px rgba(0,0,0,0.65);">
-        <!-- Sol: Başlık & Kapı Kilidi -->
-        <div style="min-width: 200px; flex-shrink: 0;">
-            <div style="color: #a78bfa; font-weight: 800; font-size: 14px; display: flex; align-items: center; gap: 6px;">🛋️ Ev Düzenleme <span style="font-size: 10px; background: rgba(139,92,246,0.3); color: #c4b5fd; padding: 2px 6px; border-radius: 10px; font-weight: 700;">20px Izgara</span></div>
-            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Eşyaya tıklayıp seçin, butonla döndürün.</div>
-            <div style="margin-top: 5px; display: flex; align-items: center; gap: 6px;">
-                <span style="font-size: 11px; color: #cbd5e1; font-weight: bold;">🚪 Kapı Kilidi:</span>
-                <select id="houseDoorPrivacySelect" onchange="handleDoorPrivacyChange(this.value)" style="background: #1e293b; color: #facc15; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; font-size: 11px; padding: 3px 6px; font-weight: bold; cursor: pointer; outline: none;">
-                    <option value="public">🌐 Herkese Açık</option>
-                    <option value="friends">👥 Yalnızca Arkadaşlar</option>
-                    <option value="locked">🔒 Kilitli</option>
-                </select>
-            </div>
-        </div>
-
-        <!-- Seçili Eşya Kontrol & Döndürme Kutusu -->
-        <div id="selectedFurnitureControlBox" style="min-width: 270px; max-width: 320px; height: 96px; background: rgba(30, 41, 59, 0.7); border: 1.5px dashed rgba(148, 163, 184, 0.35); border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; box-sizing: border-box; flex-shrink: 0; transition: all 0.2s ease;">
-            <div style="font-size: 20px; margin-bottom: 2px;">👆</div>
-            <div style="font-size: 11px; font-weight: 800; color: #cbd5e1;">Eşya Seçilmedi</div>
-            <div style="font-size: 10px; color: #94a3b8; line-height: 1.25; margin-top: 2px;">Odadaki bir eşyaya tıklayarak seçin, yerini değiştirin veya döndürün.</div>
-        </div>
-
-        <!-- Orta: Depodaki Mobilyaların Yatay Şeridi -->
-        <div style="flex: 1; display: flex; align-items: center; gap: 8px; overflow-x: auto; max-height: 98px; padding: 4px;" id="bottomDockFurnitureList"></div>
-
-        <!-- Sağ: Kaydet & Kapat Butonu -->
-        <div style="flex-shrink: 0;">
-            <button onclick="saveAndCloseHouseEditDock()" style="padding: 10px 18px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 8px; font-weight: 800; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4); white-space: nowrap;">💾 Düzenlemeyi Kaydet & Kapat</button>
         </div>
     </div>
 
@@ -3327,29 +3294,33 @@
         </div>
     </div>
 
-    <!-- 5. ÖRNEK DAİRE GEZİSİ BİLGİ VE KONTROL BARI -->
-    <div id="houseTourBanner" style="display: none; position: fixed; top: 68px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.94); border: 2px solid #38bdf8; border-radius: 14px; padding: 10px 22px; z-index: 10000; align-items: center; gap: 18px; box-shadow: 0 10px 35px rgba(0,0,0,0.8); color: white; backdrop-filter: blur(8px);">
-        <div style="font-size: 26px;">🏡</div>
-        <div style="text-align: left;">
-            <div id="houseTourTitle" style="font-weight: 800; font-size: 15px; color: #38bdf8;">Örnek Daire Gezisi</div>
-            <div style="font-size: 12px; color: #cbd5e1;">Evi serbestçe gezebilir, odaları ve dekorasyonu inceleyebilirsiniz!</div>
-        </div>
-        <div style="display: flex; gap: 10px;">
-            <button id="btnTourBuyHouse" onclick="buyHouseFromTour()" style="padding: 8px 16px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 13px; box-shadow: 0 4px 12px rgba(16,185,129,0.4);">💰 Bu Evi Satın Al</button>
-            <button onclick="exitHouseTour()" style="padding: 8px 16px; background: #334155; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 13px;">🔙 Emlakçıya Dön</button>
-        </div>
-    </div>
-
     <!-- 5. OYUN EKRANI ("Çarşı"): sahne tüm ekranı kaplar, düğmeler üstünde durur.
          Yerleşim css/bazaar.css, kamera ve ekran düzeni js/bazaar/ klasöründe. -->
     <div id="mmGameShell" class="bz-shell">
+        <div id="bzDeskFrame" class="bz-desk-frame" aria-hidden="true"></div>
         <div class="bz-stage" id="bzStage">
             <canvas id="gameCanvas" width="800" height="500"></canvas>
+            <div id="bzRoomBanner" class="bz-room-banner" aria-hidden="true">
+                <div class="bz-rb-rule">
+                    <span class="bz-rb-line"></span>
+                    <span class="bz-rb-title" id="bzRoomBannerTitle">Meydan</span>
+                    <span class="bz-rb-line is-r"></span>
+                </div>
+                <div class="bz-rb-sub" id="bzRoomBannerSub">Klasik Mahalle Meydanı</div>
+            </div>
         </div>
+        <div id="bzRoomTransition" class="bz-room-transition" aria-hidden="true"></div>
 
         <button id="myProfileNavBtn" type="button" class="bz-me" onclick="openMyPlayerProfile()" aria-label="Profilim" title="Profilim">
             <canvas id="mmAvatarPortraitCanvas" width="84" height="84"></canvas>
             <b id="mmRailLevelBadge">1</b>
+        </button>
+
+        <button id="bzRoomPill" type="button" class="bz-loc" onclick="togglePlacesMenu(event)" title="Bulunduğun mekan — Haritayı açmak için tıkla" aria-label="Bulunduğun mekan: Meydan">
+            <span class="bz-loc-pin" aria-hidden="true">📍</span>
+            <span id="bzRoomName" class="bz-loc-name">Meydan</span>
+            <span class="bz-loc-sep" aria-hidden="true">·</span>
+            <span id="bzRoomCount" class="bz-loc-cnt">1</span>
         </button>
 
         <div class="bz-top" id="bzTop">
@@ -3431,16 +3402,63 @@
 
         <div id="mmMiniChatFeed" class="bz-feed" aria-live="polite"></div>
 
-        <!-- Odaya özel düğmeler: kuğu tekne, ev düzenleme, evden çıkış -->
+        <!-- Örnek Daire Gezisi Bandı (Oyun penceresinin üst harita sınırına kilitli) -->
+        <div id="houseTourBanner" class="bz-tour-banner" style="display: none;">
+            <span class="bz-tour-ico">🏡</span>
+            <div class="bz-tour-txt">
+                <div id="houseTourTitle">Örnek Daire Gezisi</div>
+                <small>Evi serbestçe gezebilir, dekorasyonu inceleyebilirsin</small>
+            </div>
+            <div class="bz-tour-acts">
+                <button type="button" id="btnTourBuyHouse" class="bz-tour-buy" onclick="buyHouseFromTour()">💰 Satın Al</button>
+                <button type="button" class="bz-tour-exit" onclick="exitHouseTour()">🔙 Emlakçıya Dön</button>
+            </div>
+        </div>
+
+        <!-- Odaya özel düğmeler: kuğu tekne, ev düzenleme, kapı kilidi, evden çıkış -->
         <div id="bottomMountArea" class="bz-room">
-            <button id="btnSwanBoatAction" onclick="handleRentSwanBoat()" style="display: none; padding: 6px 11px; background: linear-gradient(135deg, #f43f5e, #be123c); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 11.5px; cursor: pointer; align-items: center; gap: 5px; box-shadow: 0 4px 12px rgba(244, 63, 94, 0.35); white-space: nowrap; flex-shrink: 0;">🦢 Kuğu Kirala (20 TL)</button>
-            <button id="btnEditHouseFurniture" onclick="toggleHouseEditMode()" style="display: none; padding: 6px 11px; background: linear-gradient(135deg, #8b5cf6, #6d28d9); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 11.5px; cursor: pointer; align-items: center; gap: 5px; box-shadow: 0 4px 12px rgba(139, 92, 246, 0.35); white-space: nowrap; flex-shrink: 0;">🛋️ Evi Düzenle</button>
-            <button id="btnLeaveHouseAction" onclick="changeRoom('sokak')" style="display: none; padding: 6px 11px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 11.5px; cursor: pointer; align-items: center; gap: 5px; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35); white-space: nowrap; flex-shrink: 0;">🚪 Meydana Çık</button>
+            <button type="button" id="btnSwanBoatAction" onclick="handleRentSwanBoat()" style="display: none; padding: 7px 12px; background: linear-gradient(135deg, #f43f5e, #be123c); color: white; border: 1.5px solid rgba(255,255,255,0.22); border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer; align-items: center; gap: 5px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42); white-space: nowrap; flex-shrink: 0;">🦢 Kuğu Kirala (20 TL)</button>
+            <button type="button" id="btnEditHouseFurniture" class="bz-room-btn bz-room-edit" onclick="toggleHouseEditMode()" style="display: none;">🛋️ Evi Düzenle</button>
+            <div id="houseLockWrap" class="bz-lock-wrap" style="display: none;">
+                <button type="button" id="btnHouseLockToggle" class="bz-room-btn bz-room-lock" onclick="toggleHouseLockMenu(event)" aria-expanded="false" title="Ev Kapı Kilidi & Gizlilik">🌐 Herkese Açık</button>
+                <div id="houseLockMenu" class="bz-lock-menu" style="display: none;" role="menu">
+                    <button type="button" data-privacy="public" onclick="selectHousePrivacy('public')"><span>🌐</span><b>Herkese Açık</b><small>Tüm oyuncular girebilir</small></button>
+                    <button type="button" data-privacy="friends" onclick="selectHousePrivacy('friends')"><span>👥</span><b>Sadece Arkadaşlar</b><small>Arkadaş listen girebilir</small></button>
+                    <button type="button" data-privacy="locked" onclick="selectHousePrivacy('locked')"><span>🔒</span><b>Evi Kilitle</b><small>Sadece sen girebilirsin</small></button>
+                </div>
+            </div>
+            <button type="button" id="btnLeaveHouseAction" class="bz-room-btn bz-room-leave" onclick="changeRoom('sokak')" style="display: none;">🚪 Meydana Çık</button>
+        </div>
+
+        <!-- Ev İçi Düzenleme Paneli (Oyun penceresinin içinde, haritanın alt kenarına hizalı) -->
+        <div id="furnitureBottomDock" class="bz-house-dock" style="display: none;" role="region" aria-label="Ev Düzenleme Paneli">
+            <div class="bz-hd-head">
+                <div class="bz-hd-title">🛋️ Ev Düzenleme <span>20px Izgara</span></div>
+                <div class="bz-hd-sub">Eşyaya tıkla, sürükle veya döndür</div>
+                <div class="bz-hd-lock">
+                    <span>🚪 Kilit:</span>
+                    <select id="houseDoorPrivacySelect" onchange="handleDoorPrivacyChange(this.value)">
+                        <option value="public">🌐 Herkese Açık</option>
+                        <option value="friends">👥 Sadece Arkadaşlar</option>
+                        <option value="locked">🔒 Kilitli</option>
+                    </select>
+                </div>
+            </div>
+            <div id="selectedFurnitureControlBox" class="bz-hd-sel">
+                <div style="font-size: 18px; line-height: 1;">👆</div>
+                <div style="font-size: 11px; font-weight: 800; color: #e2e8f0; margin-top: 2px;">Eşya Seçilmedi</div>
+                <div style="font-size: 10px; color: #94a3b8; line-height: 1.2; margin-top: 2px;">Odadaki bir eşyaya tıkla, taşı veya döndür.</div>
+            </div>
+            <div id="bottomDockFurnitureList" class="bz-hd-list"></div>
+            <div class="bz-hd-save">
+                <button type="button" onclick="saveAndCloseHouseEditDock()">💾 Kaydet &amp; Kapat</button>
+            </div>
         </div>
 
         <form id="gameBottomControlBar" class="bz-say" onsubmit="event.preventDefault(); sendBottomChat();">
             <button type="button" id="chatToggleBtn" class="bz-say-hist" onclick="toggleChatPanel(event)" title="Sohbet Geçmişini Aç" aria-label="Sohbet geçmişi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H12l-5 5v-5H3z" fill="#fff"/><path d="M8 10h.01M12 10h.01M16 10h.01" stroke-width="2.600"/></svg><i id="topChatUnreadBadge" style="display: none;">0</i></button>
-            <input type="text" id="bottomChatInput" maxlength="50" onkeydown="handleBottomChatKeydown(event)" placeholder="Odaya yaz" aria-label="Sohbet mesajı" autocomplete="off" enterkeyhint="send">
+            <button type="button" id="bottomChannelToggleBtn" class="bz-say-ch" onclick="toggleActiveSendChannel()" title="Gönderme kanalı: Oda (Genel sohbete geçmek için tıkla)" aria-label="Sohbet kanalı: Oda"><span id="bottomChannelIcon">🏠</span><span id="bottomChannelLabel">Oda</span></button>
+            <input type="text" id="bottomChatInput" maxlength="50" placeholder="Odaya yaz" aria-label="Sohbet mesajı" autocomplete="off" enterkeyhint="send">
             <button type="submit" id="bottomChatSendBtn" aria-label="Gönder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7-7-1z"/></svg></button>
         </form>
 
@@ -3457,7 +3475,7 @@
         <div id="mobileControlsOverlay" class="bz-joy" style="display: none;"><div id="joystickBase"><b id="joystickKnob"></b></div></div>
         <button id="mobileActionBtn" type="button" class="bz-act" onclick="if (typeof triggerMobileInteract === 'function') triggerMobileInteract();" title="Etkileşim (Otur / Kalk / Kaz / Konuş)" aria-label="Etkileşim" style="display: none;">✋</button>
 
-        <!-- Hareketler: karakterin çevresinde halka (js/bazaar/bazaarHud.js yerini ayarlar) -->
+        <!-- Hareketler: karakterin çevresinde halka (js/bazaar/bazaarLayout.js yerini ayarlar) -->
         <div id="emoteDropdownMenu" class="bz-ring-menu" role="menu" aria-label="Hareketler" style="display: none;">
             <button type="button" role="menuitem" style="--r:#3b82f6;--i:0" onclick="triggerEmoteAction('wave')"><i>👋</i><span>El salla</span></button>
             <button type="button" role="menuitem" style="--r:#ec4899;--i:1" onclick="triggerEmoteAction('dance')"><i>💃</i><span>Dans et</span></button>
@@ -4911,15 +4929,26 @@
         var socket = io();
         window.socket = socket;
     </script>
+    <script src="js/core/roomManifest.js?v=20261229_v16"></script>
     <script src="js/economyPrices.js?v=5"></script>
     <script src="js/economyManager.js?v=20261108"></script>
     <script src="js/audio.js?v=4"></script>
     <script src="js/roomAmbience.js?v=20261228_carsi1"></script>
-    <script src="js/authUI.js?v=20261220_bugfix1"></script>
-    <script src="js/chatBubbles.js?v=20261228_carsi1"></script>
+    <script src="js/authUI.js?v=20261229_v15"></script>
+    <script src="js/bazaar/loginScene.js?v=20261229_v15b"></script>
+    <script src="js/chatBubbles.js?v=20261229_v16"></script>
     <script src="js/renderers/swanBoatRenderer.js?v=2"></script>
     <script src="js/renderers/horseMountRenderer.js?v=5"></script>
-    <script src="js/renderers/karakter2Renderer.js?v=20261204_fk6"></script>
+    <!-- Evrensel Kıyafet, Saç, Şapka, Yüz & Soket Motorları (Tüm Karakter Modelleri İçin Ortak) -->
+    <script src="js/renderers/wardrobe/garmentCatalog.js?v=20261229_rigv2d"></script>
+    <script src="js/renderers/wardrobe/garmentEngine.js?v=20261229_rigv2d"></script>
+    <script src="js/renderers/wardrobe/hairCatalog.js?v=20261229_rigv2d"></script>
+    <script src="js/renderers/wardrobe/hairEngine.js?v=20261229_rigv2d"></script>
+    <script src="js/renderers/wardrobe/hatEngine.js?v=20261229_rigv2d"></script>
+    <script src="js/renderers/wardrobe/faceAccessoryEngine.js?v=20261229_rigv2d"></script>
+    <script src="js/renderers/wardrobe/socketAttachmentEngine.js?v=20261229_rigv2d"></script>
+    <script src="js/renderers/wardrobe/universalRigAdapter.js?v=20261229_rigv2d"></script>
+    <script src="js/renderers/karakter2Renderer.js?v=20261229_rigv2d"></script>
     <script src="js/renderers/k2/k2Fx.js?v=20261204_walk4"></script>
     <script src="js/renderers/k2/k2Limbs.js?v=20261228_carsi1"></script>
     <script src="js/renderers/k2/k2Torso.js?v=20261204_fk5"></script>
@@ -4940,12 +4969,13 @@
     <script src="js/avatarRenderer.js?v=20261228_carsi1"></script>
     <script src="js/renderers/heldItemsRenderer.js?v=20261108"></script>
     <script src="js/wardrobe.js?v=20261228_carsi1"></script>
-    <script src="js/renderers/k4c/k4cBridge.js?v=20261228_carsi1"></script>
-    <script src="js/bazaar/bazaarItemArt.js?v=20261228_carsi1"></script>
-    <script src="js/dressingRoom.js?v=20261228_carsi1"></script>
+    <script src="js/lazyLoader.js?v=20261229_v16"></script>
+    <script src="js/renderers/k4c/k4cBridge.js?v=20261229_v16"></script>
+    <script src="js/bazaar/bazaarItemArt.js?v=20261228_opt2"></script>
+    <script src="js/dressingRoom.js?v=20261228_opt2"></script>
     <script src="js/renderers/tableDrawers.js?v=20261108"></script>
-    <script src="js/bazaar/bazaarCanvas.js?v=20261228_carsi1"></script>
-    <script src="js/worldRenderer.js?v=20261228_carsi1"></script>
+    <script src="js/bazaar/bazaarCanvas.js?v=20261228_opt1"></script>
+    <script src="js/worldRenderer.js?v=20261228_opt1"></script>
     <script src="js/isgSecurityClient.js?v=20261108_bal"></script>
     <script src="js/miningClient.js?v=202611011825"></script>
     <script src="js/botanicClient.js?v=20261108_bal"></script>
@@ -4969,18 +4999,19 @@
     <script src="js/billboardAd.js?v=20261203"></script>
     <script src="js/cocktailBar.js?v=2"></script>
     <script src="js/kiraathaneBar.js?v=1"></script>
-    <script src="js/core/appCore.js?v=20261204_neon1"></script>
+    <script src="js/core/appCore.js?v=20261229_v16"></script>
     <script src="js/core/viewportZoomUI.js?v=20261228_carsi1"></script>
-    <script src="js/bazaar/bazaarLayout.js?v=20261228_carsi1"></script>
-    <script src="js/bazaar/bazaarHud.js?v=20261228_carsi1"></script>
+    <script src="js/bazaar/bazaarLayout.js?v=20261229_v16"></script>
+    <script src="js/bazaar/bazaarHud.js?v=20261229_v16"></script>
     <script src="js/bazaar/bazaarDrag.js?v=20261228_carsi1"></script>
-    <script src="js/bazaar/bazaarProfile.js?v=20261228_carsi1"></script>
+    <script src="js/bazaar/bazaarProfile.js?v=20261228_opt1"></script>
     <script src="js/bazaar/bazaarQuests.js?v=20261228_carsi1"></script>
     <script src="js/worldRadar.js?v=20261228_carsi1"></script>
-    <script src="js/onboardingQuestHud.js?v=20261228_carsi1"></script>
-    <script src="js/core/hudShell.js?v=20261228_carsi1"></script>
-    <script src="js/lazyLoader.js?v=20261228_carsi1"></script>
-    <script src="js/main.js?v=20261228_carsi1"></script>
+    <script src="js/onboardingQuestHud.js?v=20261228_opt2"></script>
+    <script src="js/core/hudShell.js?v=20261228_opt1"></script>
+    <script src="js/main.js?v=20261229_v17"></script>
+    <script src="js/core/tableModalManager.js?v=20261229_v1"></script>
+    <script src="js/core/perfMonitor.js?v=20261229_v1"></script>
     <script src="js/core/sessionResume.js?v=20261225_1"></script>
     <script src="js/gameCountdowns.js?v=20261225_1"></script>
     <script src="js/fatherPet.js?v=2"></script>

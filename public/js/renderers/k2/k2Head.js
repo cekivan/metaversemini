@@ -2044,6 +2044,8 @@
             } else if (isK2CurlyBrown) {
                 this.drawK2CurlyBrown(ctx, hairColor, facing, isBack, isProfile, dirSign);
                 hairDrawn = true;
+            } else if (hairType !== 'none' && typeof window !== 'undefined' && window.UniversalRigAdapter && window.UniversalRigAdapter.drawK2HeadFallback(ctx, 'hair', hairType, p && p.hairColor, facing, isFemale, hasHat, 'over')) {
+                hairDrawn = true;
             } else if (hairType !== 'none' && typeof drawAvatarHairAndHats === 'function') {
                 drawAvatarHairAndHats(ctx, 0, 15.5, hairType, facing);
                 hairDrawn = true;
@@ -2144,6 +2146,8 @@
                 this.drawK2Sihirbaz(ctx, facing, isBack, isProfile, p);
             } else if (cleanHat === 'kulaklik') {
                 this.drawK2Kulaklik(ctx, facing, isBack, isProfile, p);
+            } else if (hatType !== 'none' && typeof window !== 'undefined' && window.UniversalRigAdapter && window.UniversalRigAdapter.drawK2HeadFallback(ctx, 'hat', hatType, p && p.hatColor, facing, isFemale, true)) {
+                // Evrensel HatEngine üzerinden çizildi
             } else if (hatType !== 'none' && typeof drawAvatarHairAndHats === 'function') {
                 drawAvatarHairAndHats(ctx, 0, 15.5, hatType, facing);
             }

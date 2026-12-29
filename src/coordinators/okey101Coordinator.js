@@ -222,6 +222,7 @@ function startOkey101AfkTimer(game, io, players) {
 
     okey101AfkTimers[gid] = setTimeout(() => {
         delete okey101AfkTimers[gid];
+        if (activeGames[gid] !== game) return;
         if (game.players[game.turnIndex] === currentPid && !game.gameOver) {
             okey101Engine.makeBotMove(game, currentPid);
             sendOkey101Update(game, io, players);

@@ -47,6 +47,8 @@ function registerFishingHandlers(io, socket, players, helpers) {
             if (!players[socket.id] || !players[socket.id].isFishing) return;
             players[socket.id].isFishing = false;
             delete playerFishingTimers[socket.id];
+            const curRoom = players[socket.id].room;
+            if (curRoom !== 'sahil' && curRoom !== 'sahilv2') return;
 
             let currentLootTable = players[socket.id].hasSwanBoat 
                 ? config.SWAN_BOAT_LOOT_TABLE 
@@ -81,7 +83,7 @@ function registerFishingHandlers(io, socket, players, helpers) {
             if (chosen.id === 'baban') {
                 if (uData) dataManager.saveUserData(uName);
                 dataManager.recordQuestProgress(uName, 'go_fishing', 1);
-                io.to(room).emit('playerFishingState', { id: socket.id, isFishing: false });
+                io.to(curRoom).emit('playerFishingState', { id: socket.id, isFishing: false });
                 players[socket.id].pendingFatherChoice = true;
                 socket.emit('fatherCaughtPrompt', {
                     title: "Denizden Baban Çıktı!",
@@ -101,7 +103,8 @@ function registerFishingHandlers(io, socket, players, helpers) {
             }
 
             if (uData) {
-                uData.money = (uData.money || 0) + earned;
+                const baseMoney = Number.isFinite(Number(uData.money)) ? Number(uData.money) : 0;
+                uData.money = baseMoney + earned;
                 players[socket.id].money = uData.money;
                 dataManager.saveUserData(uName);
                 dataManager.recordQuestProgress(uName, 'go_fishing', 1);
@@ -115,10 +118,10 @@ function registerFishingHandlers(io, socket, players, helpers) {
                 money: players[socket.id].money
             });
 
-            io.to(room).emit('playerFishingState', { id: socket.id, isFishing: false });
+            io.to(curRoom).emit('playerFishingState', { id: socket.id, isFishing: false });
 
             if (['levrek', 'ahtapot', 'inci', 'mercan', 'hazine'].includes(chosen.id)) {
-                io.to(room).emit('systemMessage', `🎣 VAY CANINA! ${uName} denizden ${chosen.emoji} ${chosen.name} tuttu! (+${earned} TL${hasDogBonus ? ' 🐶 x1.5 Köpek Bonusu!' : ''})`);
+                io.to(curRoom).emit('systemMessage', `🎣 VAY CANINA! ${uName} denizden ${chosen.emoji} ${chosen.name} tuttu! (+${earned} TL${hasDogBonus ? ' 🐶 x1.5 Köpek Bonusu!' : ''})`);
             }
         }, 10000);
     });
@@ -126,6 +129,7 @@ function registerFishingHandlers(io, socket, players, helpers) {
     // 2. "Denizden Baban Çıktı" Seçim Olayı
     socket.on('fatherChoice', (data) => {
         if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'fatherChoice', 3, 2000)) return;
         const choice = (data && data.choice) ? data.choice : 'spare';
         fatherPetManager.handleFatherChoice(socket, choice);
     });

@@ -1,6 +1,9 @@
 // src/handlers/blackjackHandler.js - Multiplayer Blackjack Table Engine & Socket Controller
 const dataManager = require('../dataManager');
 const { addPlayerXP } = require('../utils/levelSystem');
+const { checkRateLimit } = require('../utils/securityUtils');
+
+const BLACKJACK_ROOMS = new Set(['dedenin_yeri', 'vip_casino', 'kafe']);
 
 const SUITS = ['♠', '♥', '♦', '♣'];
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
@@ -193,9 +196,12 @@ function startBettingPhase(io) {
         seat.hasPlacedBet = false;
         seat.result = null;
         seat.payout = 0;
-        if (seat.socketId) {
+        if (seat.socketId && !seat.disconnected) {
             seat.status = 'SEATED';
         } else {
+            seat.socketId = null;
+            seat.username = null;
+            seat.disconnected = false;
             seat.status = 'EMPTY';
         }
     });
@@ -408,10 +414,10 @@ function startPayoutPhase(io) {
     const dealerBlackjack = dealerResult.isBlackjack;
 
     blackjackTable.seats.forEach(seat => {
-        if (!seat.socketId || !seat.hasPlacedBet || seat.bet <= 0) return;
+        if ((!seat.socketId && !seat.disconnected) || !seat.hasPlacedBet || seat.bet <= 0) return;
 
         // Misafir oyun sırasında hesabını kaydedip adını değiştirmiş olabilir: güncel adı kullan
-        if (serverPlayers && serverPlayers[seat.socketId]?.name) seat.username = serverPlayers[seat.socketId].name;
+        if (seat.socketId && serverPlayers && serverPlayers[seat.socketId]?.name) seat.username = serverPlayers[seat.socketId].name;
 
         let payout = 0;
         let result = 'LOSS';
@@ -450,28 +456,25 @@ function startPayoutPhase(io) {
         seat.result = result;
         seat.payout = payout;
 
-        // Credit payout to player balance
-        if (payout > 0 && seat.socketId) {
-            let socket = io.sockets.sockets.get(seat.socketId);
-            if (socket) {
-                if (seat.username && dataManager.persistentData.users[seat.username]) {
-                    let uData = dataManager.persistentData.users[seat.username];
-                    uData.money = (uData.money || 0) + payout;
-                    dataManager.savePersistentData();
-                    if (serverPlayers && serverPlayers[seat.socketId]) {
-                        serverPlayers[seat.socketId].money = uData.money;
-                    }
-                    socket.emit('moneyUpdate', uData.money);
+        // Credit payout to player balance (even if disconnected mid-hand after betting)
+        const uKey = seat.username ? ((dataManager.findUserKey && dataManager.findUserKey(seat.username)) || seat.username) : null;
+        const uData = uKey ? dataManager.persistentData.users[uKey] : null;
+        if (payout > 0 && uData) {
+            uData.money = (Number(uData.money) || 0) + payout;
+            dataManager.savePersistentData();
+            if (seat.socketId) {
+                const sock = io.sockets.sockets.get(seat.socketId);
+                if (serverPlayers && serverPlayers[seat.socketId]) {
+                    serverPlayers[seat.socketId].money = uData.money;
                 }
+                if (sock) sock.emit('moneyUpdate', uData.money);
             }
         }
 
         // Blackjack el sonlandığında: gamerGamesCount artır & 1 XP ekle
-        if (seat.socketId && seat.username) {
-            let uKey = dataManager.findUserKey(seat.username) || seat.username;
-            let uData = dataManager.persistentData.users[uKey];
-            if (uData) {
-                dataManager.recordGamePlayed(seat.username, 'gamer', 1);
+        if (seat.username && uData) {
+            dataManager.recordGamePlayed(seat.username, 'gamer', 1);
+            if (seat.socketId) {
                 addPlayerXP(io, serverPlayers, seat.socketId, uData, 1, 'blackjack');
             }
         }
@@ -499,21 +502,38 @@ function removePlayerFromBlackjack(io, socketId, players) {
     let wasSeated = false;
     blackjackTable.spectators.delete(socketId);
 
+    // Odadan çıkarken 1Hz blackjack yayın odasını mutlaka terk et
+    const sock = io && io.sockets && io.sockets.sockets ? io.sockets.sockets.get(socketId) : null;
+    if (sock && typeof sock.leave === 'function') {
+        sock.leave(blackjackTable.roomName);
+    }
+
+    const inActiveRound = ['DEALING', 'PLAYER_TURNS', 'DEALER_TURN'].includes(blackjackTable.state);
+
     blackjackTable.seats.forEach(seat => {
         if (seat.socketId === socketId) {
             wasSeated = true;
             let wasActiveTurn = (blackjackTable.activeTurnSeatIndex === seat.seatIndex);
 
-            // Fold mid-game hand to ensure turn cycle never hangs
-            seat.socketId = null;
-            seat.username = null;
-            seat.bet = 0;
-            seat.hasPlacedBet = false;
-            seat.cards = [];
-            seat.score = 0;
-            seat.status = 'EMPTY';
-            seat.result = null;
-            seat.payout = 0;
+            if (inActiveRound && seat.hasPlacedBet && seat.bet > 0) {
+                // El oynanırken kopan oyuncunun bahis/kazancını silme: otomatik dur ve el sonunda hesabına öde
+                seat.socketId = null;
+                seat.disconnected = true;
+                if (seat.status === 'PLAYING' || seat.status === 'SEATED') {
+                    seat.status = 'STOOD';
+                }
+            } else {
+                seat.socketId = null;
+                seat.username = null;
+                seat.disconnected = false;
+                seat.bet = 0;
+                seat.hasPlacedBet = false;
+                seat.cards = [];
+                seat.score = 0;
+                seat.status = 'EMPTY';
+                seat.result = null;
+                seat.payout = 0;
+            }
 
             if (wasActiveTurn && blackjackTable.state === 'PLAYER_TURNS') {
                 advanceToNextPlayerTurn(io, seat.seatIndex);
@@ -522,7 +542,8 @@ function removePlayerFromBlackjack(io, socketId, players) {
     });
 
     if (wasSeated) {
-        if (getSeatedCount() === 0) {
+        const anyBetInRound = inActiveRound && blackjackTable.seats.some(s => s.hasPlacedBet && s.bet > 0);
+        if (getSeatedCount() === 0 && !anyBetInRound) {
             checkOrEnterWaitingState(io);
         } else {
             broadcastTableUpdate(io);
@@ -534,8 +555,17 @@ function removePlayerFromBlackjack(io, socketId, players) {
 function registerBlackjackHandlers(io, socket, players) {
     if (players) serverPlayers = players;
 
+    const isInBlackjackRoom = () => {
+        const p = players[socket.id];
+        return !!(p && BLACKJACK_ROOMS.has(p.room));
+    };
+
     // 1. Join Blackjack Room (as Spectator)
     const handleJoin = () => {
+        if (!isInBlackjackRoom()) {
+            socket.emit('blackjack_error', 'Blackjack masasına katılmak için ilgili mekanda olmalısınız.');
+            return;
+        }
         socket.join(blackjackTable.roomName);
         if (!blackjackTable.seats.some(s => s.socketId === socket.id)) {
             blackjackTable.spectators.add(socket.id);
@@ -554,7 +584,8 @@ function registerBlackjackHandlers(io, socket, players) {
 
     // 3. Sit At Seat (Fastest-finger seat acquisition)
     socket.on('blackjack_sit', (data) => {
-        if (!players[socket.id]) return;
+        if (!isInBlackjackRoom()) return;
+        if (!checkRateLimit(socket, 'bjSit', 5, 2000)) return;
         let seatIndex = (typeof data === 'object' && data !== null) ? data.seatIndex : data;
         seatIndex = parseInt(seatIndex, 10);
         if (isNaN(seatIndex) || seatIndex < 0 || seatIndex >= 3) return;
@@ -568,7 +599,7 @@ function registerBlackjackHandlers(io, socket, players) {
 
         const seat = blackjackTable.seats[seatIndex];
         // Fastest finger atomic check: is seat still empty?
-        if (seat.socketId !== null) {
+        if (seat.socketId !== null || seat.disconnected) {
             socket.emit('blackjack_error', "Bu koltuk az önce başka bir oyuncu tarafından kapıldı!");
             return;
         }
@@ -576,6 +607,7 @@ function registerBlackjackHandlers(io, socket, players) {
         // Sit player
         seat.socketId = socket.id;
         seat.username = players[socket.id]?.name || "Oyuncu";
+        seat.disconnected = false;
         seat.status = 'SEATED';
         seat.bet = 0;
         seat.hasPlacedBet = false;
@@ -606,13 +638,17 @@ function registerBlackjackHandlers(io, socket, players) {
         removePlayerFromBlackjack(io, socket.id, players);
 
         // Put them back into spectators list
-        blackjackTable.spectators.add(socket.id);
+        if (isInBlackjackRoom()) {
+            socket.join(blackjackTable.roomName);
+            blackjackTable.spectators.add(socket.id);
+        }
         broadcastTableUpdate(io);
     });
 
     // 5. Place Bet (10s Betting window)
     socket.on('blackjack_place_bet', (data) => {
-        if (!players[socket.id]) return;
+        if (!isInBlackjackRoom()) return;
+        if (!checkRateLimit(socket, 'bjBet', 5, 2000)) return;
         if (blackjackTable.state !== 'BETTING') {
             socket.emit('blackjack_error', "Bahis süresi sona erdi veya şu anda bahisler kapalı!");
             return;
@@ -662,6 +698,8 @@ function registerBlackjackHandlers(io, socket, players) {
 
     // 6. Player Actions: Hit, Stand, Double Down
     socket.on('blackjack_hit', () => {
+        if (!isInBlackjackRoom()) return;
+        if (!checkRateLimit(socket, 'bjAct', 8, 2000)) return;
         if (blackjackTable.state !== 'PLAYER_TURNS') return;
         const seat = blackjackTable.seats[blackjackTable.activeTurnSeatIndex];
         if (seat && seat.socketId === socket.id) {
@@ -670,6 +708,8 @@ function registerBlackjackHandlers(io, socket, players) {
     });
 
     socket.on('blackjack_stand', () => {
+        if (!isInBlackjackRoom()) return;
+        if (!checkRateLimit(socket, 'bjAct', 8, 2000)) return;
         if (blackjackTable.state !== 'PLAYER_TURNS') return;
         const seat = blackjackTable.seats[blackjackTable.activeTurnSeatIndex];
         if (seat && seat.socketId === socket.id) {

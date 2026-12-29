@@ -1,6 +1,7 @@
 // src/handlers/miningHandler.js - 2.5D İzometrik Maden Haritası, Cevher Kazma & Elmas Jackpot Sunucu Motoru
 const dataManager = require('../dataManager');
 const { addPlayerXP } = require('../utils/levelSystem');
+const { checkRateLimit } = require('../utils/securityUtils');
 
 // 12 Adet Maden Kayası (Ore Nodes) Koordinatları & Durumları
 const ORE_NODES = [
@@ -91,6 +92,11 @@ function registerMiningHandlers(io, socket, players, helpers) {
     socket.on('buy_pickaxe', () => {
         const p = players[socket.id];
         if (!p) return;
+        if (!checkRateLimit(socket, 'buyPickaxe', 3, 2000)) return;
+        if (p.room !== 'mine_cave') {
+            socket.emit('toast', { text: '⛏️ Kazma almak için Kaya Madeninde olmalısınız!', type: 'warning' });
+            return;
+        }
 
         const username = p.username || p.name;
         const uKey = dataManager.findUserKey(username);
@@ -314,6 +320,11 @@ function registerMiningHandlers(io, socket, players, helpers) {
     socket.on('sell_ores', (data) => {
         const p = players[socket.id];
         if (!p) return;
+        if (!checkRateLimit(socket, 'sellOres', 5, 2000)) return;
+        if (p.room !== 'mine_cave') {
+            socket.emit('toast', { text: '⛏️ Cevher satmak için Kaya Madeninde olmalısınız!', type: 'warning' });
+            return;
+        }
 
         const oreType = (data && typeof data.oreType === 'string') ? data.oreType : 'all';
         const username = p.username || p.name;
@@ -378,6 +389,7 @@ function registerMiningHandlers(io, socket, players, helpers) {
     });
 
     // Test Helper: Elmas test oranını ayarla (Yalnızca admin yetkisi ile)
+    let diamondTestTimer = null;
     socket.on('dev_set_diamond_test_rate', (data) => {
         const p = players[socket.id];
         if (!p || !dataManager.isUserAdmin(p.username || p.name)) {
@@ -387,12 +399,14 @@ function registerMiningHandlers(io, socket, players, helpers) {
         if (data && typeof data.rate === 'number' && Number.isFinite(data.rate)) {
             DIAMOND_TEST_RATE = Math.max(0, Math.min(1, data.rate));
             socket.emit('toast', { text: `💎 Elmas test oranı: %${(DIAMOND_TEST_RATE * 100).toFixed(1)} olarak ayarlandı! (5 dk sonra otomatik sıfırlanır)`, type: 'info' });
-            if (global._diamondTestTimer) clearTimeout(global._diamondTestTimer);
-            global._diamondTestTimer = setTimeout(() => {
+            if (diamondTestTimer) clearTimeout(diamondTestTimer);
+            diamondTestTimer = setTimeout(() => {
                 DIAMOND_TEST_RATE = null;
+                diamondTestTimer = null;
             }, 5 * 60 * 1000);
         } else {
             DIAMOND_TEST_RATE = null;
+            if (diamondTestTimer) { clearTimeout(diamondTestTimer); diamondTestTimer = null; }
             socket.emit('toast', { text: '💎 Elmas test oranı sıfırlandı (Normal %0.2).', type: 'info' });
         }
     });

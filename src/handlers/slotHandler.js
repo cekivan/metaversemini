@@ -1,6 +1,7 @@
 // src/handlers/slotHandler.js - ⚡ Dedenin Şimşek Slotu 777 ⚡ Sunucu Mantığı
 const dataManager = require('../dataManager');
 const { checkRateLimit } = require('../utils/securityUtils');
+const { canTransferMoney } = require('../utils/transferRules');
 
 // Dengeli RTP (~%93.97 — sağlıklı kasa payı ve %5 ev sahibi komisyonu dengesi)
 const SYMBOL_WEIGHTS = [
@@ -162,9 +163,9 @@ function registerSlotHandlers(io, socket, players) {
             userData.money += evalResult.winAmount;
         }
 
-        // Ev Sahibi %5 Komisyon Mantığı (Yalnızca doğrulanmış slot makinesi bulunan başka bir oyuncunun evinde)
+        // Ev Sahibi %5 Komisyon Mantığı (Yalnızca doğrulanmış slot makinesi bulunan başka bir oyuncunun evinde + Seviye 3 transfer kuralı)
         let commission = 0;
-        if (validHouseOwnerData && ownerKeyClean && ownerKeyClean.toLowerCase() !== username.toLowerCase()) {
+        if (validHouseOwnerData && ownerKeyClean && ownerKeyClean.toLowerCase() !== username.toLowerCase() && canTransferMoney(userData)) {
             commission = Math.max(1, Math.round(betAmount * 0.05));
             validHouseOwnerData.money = (Number.isFinite(Number(validHouseOwnerData.money)) ? Number(validHouseOwnerData.money) : 0) + commission;
             let ownerSocketId = Object.keys(players).find(sid => players[sid]?.name && players[sid].name.toLowerCase() === ownerKeyClean.toLowerCase());

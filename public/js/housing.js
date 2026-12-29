@@ -55,8 +55,72 @@ function isCurrentlyInMyHouse() {
 }
 window.isCurrentlyInMyHouse = isCurrentlyInMyHouse;
 
+function syncHouseLockUI(privacy) {
+    const house = getCurrentViewingHouse();
+    const val = privacy || (house && house.privacy) || 'public';
+    const privSelect = document.getElementById('houseDoorPrivacySelect');
+    if (privSelect) privSelect.value = val;
+
+    const btn = document.getElementById('btnHouseLockToggle');
+    if (btn) {
+        btn.classList.remove('is-friends', 'is-locked');
+        if (val === 'locked') {
+            btn.textContent = '🔒 Ev Kilitli';
+            btn.classList.add('is-locked');
+        } else if (val === 'friends') {
+            btn.textContent = '👥 Sadece Arkadaşlar';
+            btn.classList.add('is-friends');
+        } else {
+            btn.textContent = '🌐 Herkese Açık';
+        }
+    }
+
+    const menu = document.getElementById('houseLockMenu');
+    if (menu) {
+        menu.querySelectorAll('button[data-privacy]').forEach(b => {
+            b.classList.toggle('is-selected', b.getAttribute('data-privacy') === val);
+        });
+    }
+}
+window.syncHouseLockUI = syncHouseLockUI;
+
+function closeHouseLockMenu() {
+    const menu = document.getElementById('houseLockMenu');
+    const btn = document.getElementById('btnHouseLockToggle');
+    if (menu) menu.style.display = 'none';
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function toggleHouseLockMenu(e) {
+    if (e) e.stopPropagation();
+    const menu = document.getElementById('houseLockMenu');
+    const btn = document.getElementById('btnHouseLockToggle');
+    if (!menu) return;
+    const opening = menu.style.display !== 'flex';
+    menu.style.display = opening ? 'flex' : 'none';
+    if (btn) btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+    if (opening) syncHouseLockUI();
+}
+window.toggleHouseLockMenu = toggleHouseLockMenu;
+
+function selectHousePrivacy(privacy) {
+    closeHouseLockMenu();
+    handleDoorPrivacyChange(privacy);
+    syncHouseLockUI(privacy);
+}
+window.selectHousePrivacy = selectHousePrivacy;
+
+document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('houseLockWrap');
+    if (wrap && !wrap.contains(e.target)) closeHouseLockMenu();
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeHouseLockMenu();
+});
+
 function updateHouseEditButtonVisibility() {
     const editBtn = document.getElementById('btnEditHouseFurniture');
+    const lockWrap = document.getElementById('houseLockWrap');
     const leaveBtn = document.getElementById('btnLeaveHouseAction');
     const tourBanner = document.getElementById('houseTourBanner');
     let cRoom = (typeof currentRoom !== 'undefined' ? currentRoom : (window.currentRoom || '')).toLowerCase();
@@ -70,19 +134,25 @@ function updateHouseEditButtonVisibility() {
         isFurnitureDragging = false;
         window.isFurnitureDragging = false;
         draggedFurnitureIndex = null;
+        document.body.classList.remove('bz-house-editing');
         const gCanvas = document.getElementById('gameCanvas');
         if (gCanvas) gCanvas.style.touchAction = '';
         const dock = document.getElementById('furnitureBottomDock');
         if (dock) dock.style.display = 'none';
         if (editBtn) {
             editBtn.innerHTML = "🛋️ Evi Düzenle";
-            editBtn.style.background = "linear-gradient(135deg, #8b5cf6, #6d28d9)";
+            editBtn.classList.remove('is-editing');
         }
     }
 
-    if (editBtn) editBtn.style.display = (isMine && !isTour) ? 'flex' : 'none';
+    if (editBtn) editBtn.style.display = (isMine && !isTour) ? 'inline-flex' : 'none';
+    if (lockWrap) {
+        lockWrap.style.display = (isMine && !isTour) ? 'inline-flex' : 'none';
+        if (!isMine || isTour) closeHouseLockMenu();
+        else syncHouseLockUI();
+    }
     if (leaveBtn) {
-        leaveBtn.style.display = inAnyHouse ? 'flex' : 'none';
+        leaveBtn.style.display = inAnyHouse ? 'inline-flex' : 'none';
         if (isTour) {
             leaveBtn.innerText = "🚪 Emlakçıya Dön";
             leaveBtn.onclick = () => exitHouseTour();
@@ -262,7 +332,10 @@ window.closeHouseConfirmModal = closeHouseConfirmModal;
 
 const DEMO_HOUSES = {
     'garden': [
-        { id: 'sedir', x: 270, y: 310, rotation: 0 }
+        { id: 'hali', x: 280, y: 280, rotation: 0 },
+        { id: 'sedir', x: 255, y: 265, rotation: 0 },
+        { id: 'bitki', x: 675, y: 235, rotation: 0 },
+        { id: 'yemek_masasi', x: 470, y: 465, rotation: 0 }
     ],
     'standart': [
         { id: 'sedir', x: 380, y: 260, rotation: 0 },
@@ -373,22 +446,22 @@ window.closeMaketInspectModal = closeMaketInspectModal;
 
 // --- 2. MOBİLYA VE EV MARKETİ MODALI ---
 const FURNITURE_CATALOG = {
-    'bitki': { name: 'Dev Salon Deve Tabanı', price: SHARED_PRICES.FURNITURE_PRICES.bitki, emoji: '🪴', w: 48, h: 62, desc: 'Seramik saksıda dekoratif parlak yapraklı Monstera.' },
-    'hali': { name: 'Anadolu Dokuma Halısı', price: SHARED_PRICES.FURNITURE_PRICES.hali, emoji: '🧶', w: 126, h: 76, desc: 'Saçaklı, çift bordürlü otantik el dokuma salon halısı.' },
+    'bitki': { name: 'Dev Salon Deve Tabanı', price: SHARED_PRICES.FURNITURE_PRICES.bitki, emoji: '🪴', w: 48, h: 62, isIsometric: true, isoH: 54, desc: 'Seramik saksıda dekoratif parlak yapraklı Monstera.' },
+    'hali': { name: 'Anadolu Dokuma Halısı', price: SHARED_PRICES.FURNITURE_PRICES.hali, emoji: '🧶', w: 108, h: 60, isIsometric: true, isoH: 60, desc: 'Saçaklı, çift bordürlü otantik el dokuma salon halısı.' },
     'sedir': { name: 'Otantik Şark Sediri', price: SHARED_PRICES.FURNITURE_PRICES.sedir, emoji: '🛋️', w: 94, h: 64, isIsometric: true, isoH: 64, desc: '2.5D İzometrik, kadife minderli, altın püsküllü ve oymalı otantik şark sediri.' },
-    'kitaplik': { name: 'Masif Ahşap Kütüphane', price: SHARED_PRICES.FURNITURE_PRICES.kitaplik, emoji: '📚', w: 74, h: 80, desc: 'Deri ciltli kitaplar ve antika küreli oymalı meşe kitaplık.' },
-    'berjer': { name: 'Lüks Deri Berjer', price: SHARED_PRICES.FURNITURE_PRICES.berjer, emoji: '🪑', w: 56, h: 52, desc: 'Hakiki kapitone deri dikişli, konforlu berjer koltuk.' },
-    'yemek_masasi': { name: 'Masif Ahşap Yemek Masası', price: SHARED_PRICES.FURNITURE_PRICES.yemek_masasi, emoji: '🪑', w: 92, h: 60, desc: 'Dantel runner örtülü, vazolu ve sandalyeli yemek masası.' },
-    'akvaryum': { name: 'Canlı Resif Akvaryumu', price: SHARED_PRICES.FURNITURE_PRICES.akvaryum, emoji: '🐠', w: 76, h: 56, desc: 'İçinde balıkların yüzdüğü, aydınlatmalı lüks akvaryum.' },
-    'tv': { name: 'Smart Curved TV Konsolu', price: SHARED_PRICES.FURNITURE_PRICES.tv, emoji: '📺', w: 90, h: 62, desc: 'Kavisli plazma ekran ve şık lake TV ünitesi.' },
-    'gramofon': { name: 'Antika Pirinç Gramofon', price: SHARED_PRICES.FURNITURE_PRICES.gramofon, emoji: '🎺', w: 54, h: 54, desc: 'Ceviz sandıklı, döner plaklı nostaljik altın gramofon.' },
-    'somine': { name: 'Doğal Taş Şömine', price: SHARED_PRICES.FURNITURE_PRICES.somine, emoji: '🪵', w: 84, h: 70, desc: 'Doğal taş kemerli, çıtırdayan odunlu rustik şömine.' },
-    'bilgisayar': { name: 'RGB Oyuncu Battle Station', price: SHARED_PRICES.FURNITURE_PRICES.bilgisayar, emoji: '🖥️', w: 88, h: 64, desc: 'Çift kavisli monitör, RGB neon kasa ve profesyonel oyuncu koltuğu.' },
-    'arcade': { name: 'Retro Atari Oyun Kabini', price: SHARED_PRICES.FURNITURE_PRICES.arcade, emoji: '🕹️', w: 56, h: 72, desc: 'Işıklı tabelalı, jetonlu klasik Space Invaders retro atari kabini.' },
-    'piyano': { name: 'Lüks Kuyruklu Konser Piyanosu', price: SHARED_PRICES.FURNITURE_PRICES.piyano, emoji: '🎹', w: 96, h: 78, desc: 'Açık kapaklı, altın telli siyah lake konser piyanosu.' },
-    'meyve_arabasi': { name: 'Limonata Standı', price: SHARED_PRICES.FURNITURE_PRICES.meyve_arabasi, emoji: '🍋', w: 78, h: 68, desc: 'Tentesi, taze sıkılmış limonata sürahisi, bardakları ve tekerlekleriyle seyyar Limonata Standı. Tıklayan misafirlere limonata satarak ev sahibine kazanç sağlar.' },
-    'slot_machine': { name: 'Vegas Slot Makinesi', price: SHARED_PRICES.FURNITURE_PRICES.slot_machine, emoji: '🎰', w: 58, h: 74, desc: 'Evinize lüks bir Vegas Slot Makinesi kurun! Evinizi ziyaret eden misafirleriniz veya siz oynadıkça, her çevirmeden ev sahibine %5 komisyon kazandırır.' },
-    'roulette_table': { name: 'VIP Rulet Masası', price: SHARED_PRICES.FURNITURE_PRICES.roulette_table, emoji: '🎡', w: 88, h: 64, desc: 'Evinize özel lüks Avrupa Rulet Masası! Tıklayarak arkadaşlarınızla veya tek başınıza rulet oynayabilirsiniz.' }
+    'kitaplik': { name: 'Masif Ahşap Kütüphane', price: SHARED_PRICES.FURNITURE_PRICES.kitaplik, emoji: '📚', w: 68, h: 76, isIsometric: true, isoH: 68, desc: 'Deri ciltli kitaplar ve antika küreli oymalı meşe kitaplık.' },
+    'berjer': { name: 'Lüks Deri Berjer', price: SHARED_PRICES.FURNITURE_PRICES.berjer, emoji: '🪑', w: 56, h: 52, isIsometric: true, isoH: 50, desc: 'Hakiki kapitone deri dikişli, konforlu berjer koltuk.' },
+    'yemek_masasi': { name: 'Masif Ahşap Yemek Masası', price: SHARED_PRICES.FURNITURE_PRICES.yemek_masasi, emoji: '🪑', w: 90, h: 64, isIsometric: true, isoH: 62, desc: 'Dantel runner örtülü, vazolu ve sandalyeli yemek masası.' },
+    'akvaryum': { name: 'Canlı Resif Akvaryumu', price: SHARED_PRICES.FURNITURE_PRICES.akvaryum, emoji: '🐠', w: 72, h: 58, isIsometric: true, isoH: 54, desc: 'İçinde balıkların yüzdüğü, aydınlatmalı lüks akvaryum.' },
+    'tv': { name: 'Smart Curved TV Konsolu', price: SHARED_PRICES.FURNITURE_PRICES.tv, emoji: '📺', w: 78, h: 64, isIsometric: true, isoH: 58, desc: 'Mid-century ceviz medya ünitesi ve Ambilight OLED TV.' },
+    'gramofon': { name: 'Antika Pirinç Gramofon', price: SHARED_PRICES.FURNITURE_PRICES.gramofon, emoji: '🎺', w: 54, h: 54, isIsometric: true, isoH: 50, desc: 'Ceviz sandıklı, döner plaklı nostaljik altın gramofon.' },
+    'somine': { name: 'Doğal Taş Şömine', price: SHARED_PRICES.FURNITURE_PRICES.somine, emoji: '🪵', w: 74, h: 68, isIsometric: true, isoH: 62, desc: 'Doğal taş kemerli, çıtırdayan odunlu rustik şömine.' },
+    'bilgisayar': { name: 'RGB Oyuncu Battle Station', price: SHARED_PRICES.FURNITURE_PRICES.bilgisayar, emoji: '🖥️', w: 82, h: 64, isIsometric: true, isoH: 58, desc: 'Çift monitör, RGB neon kasa ve oyuncu masası.' },
+    'arcade': { name: 'Retro Atari Oyun Kabini', price: SHARED_PRICES.FURNITURE_PRICES.arcade, emoji: '🕹️', w: 56, h: 72, isIsometric: true, isoH: 64, desc: 'Işıklı tabelalı, jetonlu klasik Space Invaders retro atari kabini.' },
+    'piyano': { name: 'Lüks Kuyruklu Konser Piyanosu', price: SHARED_PRICES.FURNITURE_PRICES.piyano, emoji: '🎹', w: 88, h: 74, isIsometric: true, isoH: 68, desc: 'Açık kapaklı, altın telli siyah lake konser piyanosu.' },
+    'meyve_arabasi': { name: 'Limonata Standı', price: SHARED_PRICES.FURNITURE_PRICES.meyve_arabasi, emoji: '🍋', w: 78, h: 68, isIsometric: true, isoH: 68, desc: 'Tentesi, taze sıkılmış limonata sürahisi, bardakları ve tekerlekleriyle seyyar Limonata Standı. Tıklayan misafirlere limonata satarak ev sahibine kazanç sağlar.' },
+    'slot_machine': { name: 'Vegas Slot Makinesi', price: SHARED_PRICES.FURNITURE_PRICES.slot_machine, emoji: '🎰', w: 60, h: 74, isIsometric: true, isoH: 66, desc: 'Evinize lüks bir Vegas Slot Makinesi kurun! Evinizi ziyaret eden misafirleriniz veya siz oynadıkça, her çevirmeden ev sahibine %5 komisyon kazandırır.' },
+    'roulette_table': { name: 'VIP Rulet Masası', price: SHARED_PRICES.FURNITURE_PRICES.roulette_table, emoji: '🎡', w: 88, h: 64, isIsometric: true, isoH: 64, desc: 'Evinize özel lüks Avrupa Rulet Masası! Tıklayarak arkadaşlarınızla veya tek başınıza rulet oynayabilirsiniz.' }
 };
 window.FURNITURE_CATALOG = FURNITURE_CATALOG;
 
@@ -875,16 +948,30 @@ function renderFurniturePlacementUI() {
     }
 }
 
+function clampHouseFurniturePosition(x, y, itemOrId, canvasW, canvasH) {
+    const isGarden = (typeof window.isCurrentlyInGardenHouse === 'function' && window.isCurrentlyInGardenHouse());
+    if (isGarden && typeof window.clampGardenHouseFurniturePos === 'function') {
+        return window.clampGardenHouseFurniturePos(x, y, itemOrId);
+    }
+    const maxX = (canvasW || 800) - 60;
+    const maxY = (canvasH || 500) - 40;
+    return {
+        x: Math.max(60, Math.min(maxX, Math.round(x))),
+        y: Math.max(160, Math.min(maxY, Math.round(y)))
+    };
+}
+
 function placeFurnitureInRoom(itemId) {
     if (!isCurrentlyInMyHouse()) return;
     let myP = (typeof players !== 'undefined' && typeof myId !== 'undefined' && players[myId]) ? players[myId] : { x: 400, y: 300 };
-    let placeX = Math.max(70, Math.min(730, Math.round(myP.x)));
-    let placeY = Math.max(160, Math.min(460, Math.round(myP.y)));
+    const cw = (typeof canvas !== 'undefined' && canvas && canvas.width) ? canvas.width : 800;
+    const ch = (typeof canvas !== 'undefined' && canvas && canvas.height) ? canvas.height : 500;
+    const clamped = clampHouseFurniturePosition(Math.round(myP.x), Math.round(myP.y), itemId, cw, ch);
 
     socket.emit('placeFurniture', {
         itemId: itemId,
-        x: placeX,
-        y: placeY
+        x: clamped.x,
+        y: clamped.y
     });
 }
 window.placeFurnitureInRoom = placeFurnitureInRoom;
@@ -892,8 +979,13 @@ window.placeFurnitureInRoom = placeFurnitureInRoom;
 function moveFurnitureToPlayer(index) {
     if (!isCurrentlyInMyHouse()) return;
     let myP = (typeof players !== 'undefined' && typeof myId !== 'undefined' && players[myId]) ? players[myId] : { x: 400, y: 300 };
-    let placeX = Math.max(70, Math.min(730, Math.round(myP.x)));
-    let placeY = Math.max(160, Math.min(460, Math.round(myP.y)));
+    const cw = (typeof canvas !== 'undefined' && canvas && canvas.width) ? canvas.width : 800;
+    const ch = (typeof canvas !== 'undefined' && canvas && canvas.height) ? canvas.height : 500;
+    let house = getCurrentViewingHouse();
+    let curItem = (house && house.furniture && house.furniture[index]) ? house.furniture[index] : null;
+    const clamped = clampHouseFurniturePosition(Math.round(myP.x), Math.round(myP.y), curItem, cw, ch);
+    let placeX = clamped.x;
+    let placeY = clamped.y;
 
     socket.emit('moveFurniture', {
         index: index,
@@ -901,7 +993,6 @@ function moveFurnitureToPlayer(index) {
         y: placeY
     });
 
-    let house = getCurrentViewingHouse();
     let cRoom = (typeof currentRoom === 'string') ? currentRoom : '';
     if (!house && cRoom.startsWith('house_ornek_')) {
         let tourType = cRoom.substring(12);
@@ -948,13 +1039,9 @@ function setupFurnitureCanvasInteractions() {
             return window.getCanvasEventCoords({ clientX: pt.clientX, clientY: pt.clientY });
         }
         let rect = gCanvas.getBoundingClientRect();
-        const borderLeft = gCanvas.clientLeft || 0;
-        const borderTop = gCanvas.clientTop || 0;
-        const clientW = gCanvas.clientWidth || (rect.width - borderLeft * 2);
-        const clientH = gCanvas.clientHeight || (rect.height - borderTop * 2);
         return {
-            x: ((pt.clientX - rect.left - borderLeft) / (clientW || 1)) * gCanvas.width,
-            y: ((pt.clientY - rect.top - borderTop) / (clientH || 1)) * gCanvas.height
+            x: ((pt.clientX - rect.left) / (rect.width || 1)) * gCanvas.width,
+            y: ((pt.clientY - rect.top) / (rect.height || 1)) * gCanvas.height
         };
     }
 
@@ -968,12 +1055,16 @@ function setupFurnitureCanvasInteractions() {
         if (!room.startsWith('house_')) return null;
         let house = getCurrentViewingHouse();
         if (!house || !house.furniture || house.furniture.length === 0) return null;
+        const isGarden = (typeof window.isCurrentlyInGardenHouse === 'function' && window.isCurrentlyInGardenHouse());
         for (let i = house.furniture.length - 1; i >= 0; i--) {
             let item = house.furniture[i];
             let { w, h } = getFurnitureFootprint(item);
             let hw = Math.max(26, w / 2 + 6);
             let hh = Math.max(26, h / 2 + 6);
-            if (x >= item.x - hw && x <= item.x + hw && y >= item.y - hh && y <= item.y + hh) {
+            let elev = (isGarden && typeof window.getGardenHouseElevationOffset === 'function')
+                ? window.getGardenHouseElevationOffset(item.x, item.y - 2) : 0;
+            let drawY = item.y - elev;
+            if (x >= item.x - hw && x <= item.x + hw && y >= drawY - hh && y <= drawY + hh) {
                 return i;
             }
         }
@@ -1093,14 +1184,15 @@ function setupFurnitureCanvasInteractions() {
             if (house && house.furniture && house.furniture[draggedFurnitureIndex]) {
                 let draggedItem = house.furniture[draggedFurnitureIndex];
 
-                // 20px GÖRÜNMEZ IZGARAYA YAPIŞMA (SNAP-TO-GRID 20px)
+                // 20px GÖRÜNMEZ IZGARAYA YAPIŞMA (SNAP-TO-GRID 20px) + İZOMETRİK DUVAR SINIRI
                 let rawX = coords.x + dragOffsetX;
                 let rawY = coords.y + dragOffsetY;
-                let newX = Math.round(rawX / 20) * 20;
-                let newY = Math.round(rawY / 20) * 20;
+                let snappedX = Math.round(rawX / 20) * 20;
+                let snappedY = Math.round(rawY / 20) * 20;
 
-                newX = Math.max(60, Math.min(gCanvas.width - 60, newX));
-                newY = Math.max(160, Math.min(gCanvas.height - 40, newY));
+                const clamped = clampHouseFurniturePosition(snappedX, snappedY, draggedItem, gCanvas.width, gCanvas.height);
+                let newX = clamped.x;
+                let newY = clamped.y;
 
                 // KATI MADDE ÇARPIŞMASI:
                 if (draggedItem.id !== 'hali') {
@@ -1127,8 +1219,11 @@ function setupFurnitureCanvasInteractions() {
                         }
                     }
 
-                    if (canMoveX) draggedItem.x = newX;
-                    if (canMoveY) draggedItem.y = newY;
+                    let finalX = canMoveX ? newX : draggedItem.x;
+                    let finalY = canMoveY ? newY : draggedItem.y;
+                    const safeFinal = clampHouseFurniturePosition(finalX, finalY, draggedItem, gCanvas.width, gCanvas.height);
+                    draggedItem.x = safeFinal.x;
+                    draggedItem.y = safeFinal.y;
                 } else {
                     draggedItem.x = newX;
                     draggedItem.y = newY;
@@ -1322,6 +1417,8 @@ window.toggleHouseEditMode = toggleHouseEditMode;
 function openHouseEditDock() {
     window.isHouseEditMode = true;
     window.selectedFurnitureIndex = null;
+    closeHouseLockMenu();
+    document.body.classList.add('bz-house-editing');
     const gCanvas = document.getElementById('gameCanvas');
     if (gCanvas) gCanvas.style.touchAction = 'none';
     const dock = document.getElementById('furnitureBottomDock');
@@ -1330,19 +1427,15 @@ function openHouseEditDock() {
     const btn = document.getElementById('btnEditHouseFurniture');
     if (btn) {
         btn.innerHTML = "💾 Düzenlemeyi Bitir";
-        btn.style.background = "linear-gradient(135deg, #10b981, #059669)";
+        btn.classList.add('is-editing');
     }
 
-    let house = getCurrentViewingHouse();
-    const privSelect = document.getElementById('houseDoorPrivacySelect');
-    if (privSelect && house) {
-        privSelect.value = house.privacy || 'public';
-    }
+    syncHouseLockUI();
 
     renderSelectedFurniturePanel();
     renderBottomDockFurnitureUI();
     if (typeof showSocialNotificationToast === 'function') {
-        showSocialNotificationToast('🛠️', 'Ev Düzenleme Açık', 'Eşyaya tıklayıp seçebilir, aşağıdaki butonla döndürebilirsiniz.');
+        showSocialNotificationToast('🛠️', 'Ev Düzenleme Açık', 'Eşyaya tıklayıp seçebilir, taşıyabilir veya döndürebilirsiniz.');
     }
 }
 window.openHouseEditDock = openHouseEditDock;
@@ -1353,6 +1446,7 @@ function saveAndCloseHouseEditDock() {
     isFurnitureDragging = false;
     window.isFurnitureDragging = false;
     draggedFurnitureIndex = null;
+    document.body.classList.remove('bz-house-editing');
     const gCanvas = document.getElementById('gameCanvas');
     if (gCanvas) gCanvas.style.touchAction = '';
     const dock = document.getElementById('furnitureBottomDock');
@@ -1361,7 +1455,7 @@ function saveAndCloseHouseEditDock() {
     const btn = document.getElementById('btnEditHouseFurniture');
     if (btn) {
         btn.innerHTML = "🛋️ Evi Düzenle";
-        btn.style.background = "linear-gradient(135deg, #8b5cf6, #6d28d9)";
+        btn.classList.remove('is-editing');
     }
 
     renderSelectedFurniturePanel();
@@ -1374,6 +1468,8 @@ window.saveAndCloseHouseEditDock = saveAndCloseHouseEditDock;
 function handleDoorPrivacyChange(newPrivacy) {
     let house = getCurrentViewingHouse();
     if (!house) return;
+    house.privacy = newPrivacy;
+    syncHouseLockUI(newPrivacy);
     socket.emit('setHousePrivacy', {
         type: house.type,
         privacy: newPrivacy
@@ -1583,7 +1679,7 @@ function drawHouseEnvironment() {
     if (type === 'garden' && typeof drawIsometricGardenHouseEnvironment === 'function') {
         drawIsometricGardenHouseEnvironment(ctx);
         // Üst Başlık ve Bilgilendirme Bandı
-        let titleText = `🌳 ${owner}'in Bahçeli Verandası`;
+        let titleText = `🏡 ${owner}'in Kış Bahçeli Loft Villası`;
         let bannerH = isOwner ? 46 : 34;
         ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
         ctx.beginPath();
@@ -1603,7 +1699,7 @@ function drawHouseEnvironment() {
             ctx.font = "bold 11px 'Plus Jakarta Sans', sans-serif";
             let subMsg = window.isHouseEditMode
                 ? "🛠️ Düzenleme Modu • Eşyaları Verandaya veya Bahçeye yerleştirebilirsiniz"
-                : "🌱 3x3 İzometrik Tarla • Fide/Çiçek sistemi yakında • Verandada dinlenin!";
+                : "🌱 3x3 Botanik Tarlası • Verandada dinlenin • Eşya dizmek için Düzenle";
             ctx.fillText(subMsg, canvas.width / 2, 45);
         }
         return;
@@ -1795,11 +1891,20 @@ function drawCustomIsometricFurniture(ctx, item, isHovered, isDragged, isSelecte
 
     ctx.save();
 
-    // 1. Zemin Gölgesi (4 yöne göre izometrik elips)
-    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
-    ctx.beginPath();
-    ctx.ellipse(x, y + (effH / 2) - 4, effW * 0.46, Math.max(6, effH * 0.16), 0, 0, Math.PI * 2);
-    ctx.fill();
+    // 1. Çift Katmanlı Yere Mıhlama Kontak Gölgesi (Halı düz zemin örtüsü olduğu için gölgesiz)
+    if (id !== 'hali') {
+        const sRx = Math.min(effW * 0.38, 34);
+        const sRy = Math.max(7, Math.min(effH * 0.19, 14));
+        const sY = y + (isIso ? 19 : (effH * 0.34));
+        ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
+        ctx.beginPath();
+        ctx.ellipse(x, sY, sRx + 3, sRy + 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
+        ctx.beginPath();
+        ctx.ellipse(x, sY, Math.max(6, sRx - 4), Math.max(4, sRy - 2), 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
 
     // 2. 4 Yönlü Özgün İzometrik Çizim Motoru
     if (window.FURNITURE_DRAWERS && typeof window.FURNITURE_DRAWERS[id] === 'function') {
@@ -1968,6 +2073,9 @@ if (typeof socket !== 'undefined') {
 
     socket.on('furnitureInventoryUpdate', (inv) => {
         window.myFurnitureInventory = inv || [];
+        if (window.isHouseEditMode) {
+            renderBottomDockFurnitureUI();
+        }
         if (document.getElementById('furniturePlacementModal')?.style.display === 'flex') {
             renderFurniturePlacementUI();
         }
@@ -2056,16 +2164,14 @@ if (typeof socket !== 'undefined') {
 
     socket.on('housePrivacySync', (data) => {
         let house = getCurrentViewingHouse();
-        if (house) house.privacy = data.privacy;
-        const privSelect = document.getElementById('houseDoorPrivacySelect');
-        if (privSelect) privSelect.value = data.privacy;
+        if (house && data && data.privacy) house.privacy = data.privacy;
+        if (data && data.privacy) syncHouseLockUI(data.privacy);
     });
 
     socket.on('housePrivacyUpdated', (data) => {
         let house = getCurrentViewingHouse();
         if (house && data && data.privacy) house.privacy = data.privacy;
-        const privSelect = document.getElementById('houseDoorPrivacySelect');
-        if (privSelect && data && data.privacy) privSelect.value = data.privacy;
+        if (data && data.privacy) syncHouseLockUI(data.privacy);
     });
 }
 

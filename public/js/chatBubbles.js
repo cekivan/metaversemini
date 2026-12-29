@@ -13,32 +13,11 @@ let currentChatTab = 'all_view';
 // Mesaj Gönderme Kanalı: 'room' veya 'all'
 let activeSendChannel = 'room';
 
-const CHAT_ROOM_NAMES = {
-    'sokak': 'Meydan',
-    'meydan_neon': 'Yeni Meydan 1',
-    'cadde': 'Cadde',
-    'cadde2': 'Cadde 2',
-    'vip_club': 'VİP Club',
-    'optik': 'Optik Gözlük Butiği',
-    'optika': 'Optik Gözlük Butiği',
-    'kultur_merkezi_lobi': 'Kültür Lobi',
-    'kultur_merkezi_sahne': 'Sanat Sahnesi',
-    'kultur_merkezi_kulis': 'VIP Kulis',
-    'kultur_merkezi_sinema': 'Sinema Salonu',
-    'dedenin_yeri': 'Dede',
-    'emlakci': 'Emlak',
-    'kafe': 'Kafe',
-    'sahil': 'Sahil',
-    'nargile_cafe': 'Nargile',
-    'market': 'Market',
-    'ganyan': 'Ganyan',
-    'vip_casino': 'Casino',
-    'sanalika_cadde': '1. Cadde'
-};
-
 function getChatRoomLabel(roomKey) {
     if (!roomKey) return '';
-    if (CHAT_ROOM_NAMES[roomKey]) return CHAT_ROOM_NAMES[roomKey];
+    if (window.RoomManifest && typeof window.RoomManifest.getShortRoomLabel === 'function') {
+        return window.RoomManifest.getShortRoomLabel(roomKey);
+    }
     if (roomKey.startsWith('house_')) return 'Ev';
     return roomKey;
 }
@@ -206,6 +185,9 @@ function setActiveSendChannel(channel) {
     const input = document.getElementById('sideChatInput');
 
     const bInput = document.getElementById('bottomChatInput');
+    const bBtn = document.getElementById('bottomChannelToggleBtn');
+    const bIcon = document.getElementById('bottomChannelIcon');
+    const bLabel = document.getElementById('bottomChannelLabel');
 
     if (activeSendChannel === 'all') {
         if (btn) {
@@ -220,6 +202,13 @@ function setActiveSendChannel(channel) {
             input.style.borderColor = 'rgba(245, 158, 11, 0.45)';
         }
         if (bInput) bInput.placeholder = 'Herkese yaz';
+        if (bBtn) {
+            bBtn.classList.add('is-all');
+            bBtn.title = 'Gönderme kanalı: Genel (Oda sohbetine geçmek için tıkla)';
+            bBtn.setAttribute('aria-label', 'Sohbet kanalı: Genel');
+        }
+        if (bIcon) bIcon.textContent = '🌍';
+        if (bLabel) bLabel.textContent = 'Genel';
     } else {
         if (btn) {
             btn.style.borderColor = 'rgba(45, 212, 191, 0.4)';
@@ -233,6 +222,13 @@ function setActiveSendChannel(channel) {
             input.style.borderColor = 'rgba(45, 212, 191, 0.35)';
         }
         if (bInput) bInput.placeholder = 'Odaya yaz';
+        if (bBtn) {
+            bBtn.classList.remove('is-all');
+            bBtn.title = 'Gönderme kanalı: Oda (Genel sohbete geçmek için tıkla)';
+            bBtn.setAttribute('aria-label', 'Sohbet kanalı: Oda');
+        }
+        if (bIcon) bIcon.textContent = '🏠';
+        if (bLabel) bLabel.textContent = 'Oda';
     }
 }
 
@@ -303,19 +299,24 @@ function sendSideChat() {
             channel: channelToSend
         });
 
-        // Karakter 2 ve avatarlar için anında ağız konuşma tetikleyicisi
+        // Karakter 2 ve avatarlar için anında ağız konuşma tetikleyicisi (ardışık mesajlarda erken kesme engeli)
         const localChatDuration = Math.min(4200, Math.max(1800, rawMsg.length * 75));
+        const chatStamp = Date.now();
         if (typeof myAvatar !== 'undefined') {
-            myAvatar.lastChatTime = Date.now();
+            myAvatar.lastChatTime = chatStamp;
             myAvatar.lastChatDuration = localChatDuration;
             myAvatar.isChatTalking = true;
-            setTimeout(() => { if (typeof myAvatar !== 'undefined') myAvatar.isChatTalking = false; }, localChatDuration);
+            setTimeout(() => {
+                if (typeof myAvatar !== 'undefined' && myAvatar.lastChatTime === chatStamp) myAvatar.isChatTalking = false;
+            }, localChatDuration);
         }
         if (typeof myId !== 'undefined' && typeof players !== 'undefined' && players[myId]) {
-            players[myId].lastChatTime = Date.now();
+            players[myId].lastChatTime = chatStamp;
             players[myId].lastChatDuration = localChatDuration;
             players[myId].isChatTalking = true;
-            setTimeout(() => { if (typeof players !== 'undefined' && players[myId]) players[myId].isChatTalking = false; }, localChatDuration);
+            setTimeout(() => {
+                if (typeof players !== 'undefined' && players[myId] && players[myId].lastChatTime === chatStamp) players[myId].isChatTalking = false;
+            }, localChatDuration);
         }
 
         input.value = "";
@@ -514,19 +515,41 @@ function toggleChatPanel(e) {
     const isHidden = (panel.style.display === 'none' || getComputedStyle(panel).display === 'none');
 
     if (isHidden) {
-        // Ana ekrandaki düğmeden açılınca sohbet kutusunun üstüne yerleşir (css/bazaar.css .bz-docked);
-        // oyun masalarından açılınca eskisi gibi serbest pencere kalır.
+        // Mobilde ana ekrandaki düğmeden açılınca sohbet kutusunun üstüne yerleşir (.bz-docked);
+        // Masaüstünde (bz-desk) ve oyun masalarından açılınca yazılabilir + sürüklenebilir serbest pencere kalır.
+        const isDeskMode = document.body.classList.contains('bz-desk');
         const fromHud = !!(e && e.currentTarget && e.currentTarget.id === 'chatToggleBtn');
-        panel.classList.toggle('bz-docked', fromHud);
+        const useDocked = fromHud && !isDeskMode;
+        panel.classList.toggle('bz-docked', useDocked);
         if (fromHud && isChatMinimized) toggleChatMinimize();
         panel.style.display = 'flex';
-        if (!fromHud && window.innerWidth <= 768) {
+        if (isDeskMode) {
+            const rect = panel.getBoundingClientRect();
+            const outOfBounds = (rect.right > window.innerWidth + 4 || rect.left < 0 || rect.top < 4 || rect.bottom > window.innerHeight + 4);
+            if (!panel.dataset.deskPositioned || outOfBounds) {
+                const desk = (window.BazaarLayout && typeof window.BazaarLayout.getDeskRect === 'function')
+                    ? window.BazaarLayout.getDeskRect()
+                    : null;
+                const pH = panel.offsetHeight || 340;
+                const pW = panel.offsetWidth || 320;
+                const initLeft = desk ? Math.max(12, desk.mx + 12) : 20;
+                const initTop = desk
+                    ? Math.max(12, Math.min(window.innerHeight - pH - 12, desk.my + desk.mh - pH - 12))
+                    : Math.max(12, window.innerHeight - pH - 96);
+                panel.style.left = Math.min(initLeft, Math.max(12, window.innerWidth - pW - 12)) + 'px';
+                panel.style.top = initTop + 'px';
+                panel.style.right = 'auto';
+                panel.style.bottom = 'auto';
+                panel.dataset.deskPositioned = 'true';
+            }
+        } else if (!useDocked && window.innerWidth <= 768) {
             const rect = panel.getBoundingClientRect();
             const isOutOfBounds = (rect.right > window.innerWidth + 4 || rect.left < 0 || rect.top < 4 || rect.top > window.innerHeight - 44);
             if (!panel.dataset.mobilePositioned || isOutOfBounds) {
                 panel.style.right = '8px';
                 panel.style.left = 'auto';
                 panel.style.top = Math.min(54, Math.max(8, window.innerHeight - 240)) + 'px';
+                panel.style.bottom = 'auto';
                 panel.dataset.mobilePositioned = 'true';
             }
         }
@@ -610,19 +633,24 @@ function sendBottomChat() {
             channel: channelToSend
         });
 
-        // Karakter 2 ve avatarlar için anında ağız konuşma tetikleyicisi
+        // Karakter 2 ve avatarlar için anında ağız konuşma tetikleyicisi (ardışık mesajlarda erken kesme engeli)
         const localChatDuration = Math.min(4200, Math.max(1800, rawMsg.length * 75));
+        const chatStamp = Date.now();
         if (typeof myAvatar !== 'undefined') {
-            myAvatar.lastChatTime = Date.now();
+            myAvatar.lastChatTime = chatStamp;
             myAvatar.lastChatDuration = localChatDuration;
             myAvatar.isChatTalking = true;
-            setTimeout(() => { if (typeof myAvatar !== 'undefined') myAvatar.isChatTalking = false; }, localChatDuration);
+            setTimeout(() => {
+                if (typeof myAvatar !== 'undefined' && myAvatar.lastChatTime === chatStamp) myAvatar.isChatTalking = false;
+            }, localChatDuration);
         }
         if (typeof myId !== 'undefined' && typeof players !== 'undefined' && players[myId]) {
-            players[myId].lastChatTime = Date.now();
+            players[myId].lastChatTime = chatStamp;
             players[myId].lastChatDuration = localChatDuration;
             players[myId].isChatTalking = true;
-            setTimeout(() => { if (typeof players !== 'undefined' && players[myId]) players[myId].isChatTalking = false; }, localChatDuration);
+            setTimeout(() => {
+                if (typeof players !== 'undefined' && players[myId] && players[myId].lastChatTime === chatStamp) players[myId].isChatTalking = false;
+            }, localChatDuration);
         }
 
         input.value = "";
@@ -773,6 +801,15 @@ function toggleAvatarModelQuick() {
 function handleSpecialChatCommands(rawMsg) {
     if (!rawMsg) return false;
     let lowMsg = rawMsg.toLowerCase().trim().replace(/\s+/g, '');
+    if (lowMsg === '/perf' || lowMsg === '/fps') {
+        if (window.PerfMonitor && typeof window.PerfMonitor.toggle === 'function') {
+            const on = window.PerfMonitor.toggle();
+            if (typeof showFloatingToast === 'function') {
+                showFloatingToast(on ? '📊 Performans ölçer açıldı (kapatmak için /perf veya Alt+P)' : '📊 Performans ölçer kapatıldı');
+            }
+        }
+        return true;
+    }
     if (lowMsg === '/kafe' || lowMsg === '/cafe' || lowMsg === '/oyunsalonu' || lowMsg === '/seceneka' || lowMsg === '/mapa' || lowMsg === '/salon') {
         if (typeof changeRoom === 'function') changeRoom('kafe');
         if (typeof showFloatingToast === 'function') showFloatingToast('☕ VIP Oyun Kulübü (Seçenek A: 2.5D Hacimli Mimari)');
@@ -841,13 +878,6 @@ document.addEventListener('click', (e) => {
     if (menu && menu.style.display === 'flex') {
         if (!menu.contains(e.target) && (!toggleBtn || !toggleBtn.contains(e.target))) {
             menu.style.display = 'none';
-        }
-    }
-    const emoPop = document.getElementById('bottomEmojiPopover');
-    const emoBtn = document.getElementById('bottomEmojiBtn');
-    if (emoPop && emoPop.style.display === 'flex') {
-        if (!emoPop.contains(e.target) && (!emoBtn || !emoBtn.contains(e.target))) {
-            emoPop.style.display = 'none';
         }
     }
 });
@@ -937,6 +967,7 @@ if (window.socket) {
             let timer = setTimeout(() => {
                 if (activeChatBubbles[data.id]) {
                     activeChatBubbles[data.id] = activeChatBubbles[data.id].filter(b => b.timer !== timer);
+                    if (activeChatBubbles[data.id].length === 0) delete activeChatBubbles[data.id];
                 }
             }, 5000);
 
@@ -949,20 +980,25 @@ if (window.socket) {
                 createdAt: Date.now()
             });
 
-            // Karakter ağız animasyonu için oyuncu nesnesine anında konuşma süresi bağla
+            // Karakter ağız animasyonu için oyuncu nesnesine anında konuşma süresi bağla (ardışık mesajda erken kesme engeli)
             const chatDuration = Math.min(4200, Math.max(1800, (data.msg ? data.msg.length * 75 : 2200)));
+            const talkStamp = Date.now();
             if (typeof players !== 'undefined' && players[data.id]) {
-                players[data.id].lastChatTime = Date.now();
+                players[data.id].lastChatTime = talkStamp;
                 players[data.id].lastChatDuration = chatDuration;
                 players[data.id].isChatTalking = true;
-                setTimeout(() => { if (typeof players !== 'undefined' && players[data.id]) players[data.id].isChatTalking = false; }, chatDuration);
+                setTimeout(() => {
+                    if (typeof players !== 'undefined' && players[data.id] && players[data.id].lastChatTime === talkStamp) players[data.id].isChatTalking = false;
+                }, chatDuration);
             }
             if (typeof myId !== 'undefined' && data.id === myId) {
                 if (typeof myAvatar !== 'undefined') {
-                    myAvatar.lastChatTime = Date.now();
+                    myAvatar.lastChatTime = talkStamp;
                     myAvatar.lastChatDuration = chatDuration;
                     myAvatar.isChatTalking = true;
-                    setTimeout(() => { if (typeof myAvatar !== 'undefined') myAvatar.isChatTalking = false; }, chatDuration);
+                    setTimeout(() => {
+                        if (typeof myAvatar !== 'undefined' && myAvatar.lastChatTime === talkStamp) myAvatar.isChatTalking = false;
+                    }, chatDuration);
                 }
             }
         }
@@ -985,6 +1021,7 @@ if (window.socket) {
         let timer = setTimeout(() => {
             if (activeChatBubbles[data.id]) {
                 activeChatBubbles[data.id] = activeChatBubbles[data.id].filter(b => b.timer !== timer);
+                if (activeChatBubbles[data.id].length === 0) delete activeChatBubbles[data.id];
             }
         }, 4500);
 
@@ -997,20 +1034,21 @@ if (window.socket) {
             createdAt: Date.now()
         });
 
-        // Fısıldama esnasında kısa ağız kıpırdama animasyonu
+        // Fısıldama esnasında kısa ağız kıpırdama animasyonu (ardışık mesaj yarışı korumalı)
         const chatDuration = 2500;
+        const talkStamp = Date.now();
         if (typeof players !== 'undefined' && players[data.id]) {
-            players[data.id].lastChatTime = Date.now();
+            players[data.id].lastChatTime = talkStamp;
             players[data.id].lastChatDuration = chatDuration;
             players[data.id].isChatTalking = true;
-            setTimeout(() => { if (typeof players !== 'undefined' && players[data.id]) players[data.id].isChatTalking = false; }, chatDuration);
+            setTimeout(() => { if (typeof players !== 'undefined' && players[data.id] && players[data.id].lastChatTime === talkStamp) players[data.id].isChatTalking = false; }, chatDuration);
         }
         if (typeof myId !== 'undefined' && data.id === myId) {
             if (typeof myAvatar !== 'undefined') {
-                myAvatar.lastChatTime = Date.now();
+                myAvatar.lastChatTime = talkStamp;
                 myAvatar.lastChatDuration = chatDuration;
                 myAvatar.isChatTalking = true;
-                setTimeout(() => { if (typeof myAvatar !== 'undefined') myAvatar.isChatTalking = false; }, chatDuration);
+                setTimeout(() => { if (typeof myAvatar !== 'undefined' && myAvatar.lastChatTime === talkStamp) myAvatar.isChatTalking = false; }, chatDuration);
             }
         }
     });

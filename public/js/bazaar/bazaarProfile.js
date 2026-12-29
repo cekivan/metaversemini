@@ -119,7 +119,8 @@
         const base = p.base.map(hex), grounds = new Map();
         const groundOf = (el) => { for (let e = el; e; e = e.parentElement) if (grounds.has(e)) return grounds.get(e); return base; };
         const box = $('playerInteractionModalBox'), body = $('playerInteractionScrollBody'), header = $('playerInteractionHeader');
-        const stage = $('interactionAvatarCanvas').parentElement;
+        const avCv = $('interactionAvatarCanvas');
+        const stage = avCv ? avCv.parentElement : null;
         for (const { el, bg, image, color, shadow, outline, edges, hasText } of snapshot(modal)) {
             if (el === box) {
                 put(el, 'box-shadow', `0 24px 60px #0009, 0 0 0 2px ${p.edge}`);
@@ -128,8 +129,13 @@
                 continue;
             }
             if (el === body) { put(el, 'background', p.body); grounds.set(el, base); continue; }
-            if (el === header) { put(el, 'background', p.bar); grounds.set(el, p.bar.match(/#[0-9a-f]{6}/g).map(hex)); continue; }
-            if (el === stage) { put(el, 'background', p.stage); put(el, 'border-color', p.edge); continue; }
+            if (el === header) {
+                put(el, 'background', p.bar);
+                const matches = (p.bar && p.bar.match(/#[0-9a-f]{6}/gi)) || [];
+                grounds.set(el, matches.length ? matches.map(hex) : base);
+                continue;
+            }
+            if (stage && el === stage) { put(el, 'background', p.stage); put(el, 'border-color', p.edge); continue; }
             if (shadow.includes('99, 102, 241') || shadow.includes('rgb(255, 255, 255)')) {
                 put(el, 'box-shadow', shadow.replace(/99, 102, 241/g, hex(p.edge).join(', ')).replace(/rgb\(255, 255, 255\)/g, 'rgba(255,255,255,.07)'));
             }
@@ -168,9 +174,21 @@
     }
 
     let current = 'beyaz';
-    const watcher = new MutationObserver(() => paint());
-    // Pencerenin içi sunucudan geldikçe değişir (rozet, beğeni, söz); her değişiklikte aynı karede yeniden boyanır
+    let paintRaf = 0;
+    function schedulePaint() {
+        if (paintRaf) return;
+        paintRaf = requestAnimationFrame(() => {
+            paintRaf = 0;
+            paint();
+        });
+    }
+    const watcher = new MutationObserver(schedulePaint);
+    // Pencerenin içi sunucudan geldikçe değişir (rozet, beğeni, söz); arka arkaya gelen değişiklikler tek karede birleştirilir
     function paint() {
+        if (paintRaf) {
+            cancelAnimationFrame(paintRaf);
+            paintRaf = 0;
+        }
         const modal = $('playerInteractionModal');
         if (!modal) return;
         watcher.disconnect();
@@ -195,7 +213,14 @@
     // --- Panel seçme penceresi ---
     let mine = 'beyaz', owned = [], asking = '';
     const owns = (id) => !PANELS[id].price || owned.includes(id);
-    const gems = () => Number(window.myDiamonds) || 0;
+    const gems = () => {
+        if (window.EconomyManager && typeof window.EconomyManager.getDiamonds === 'function') {
+            return Number(window.EconomyManager.getDiamonds()) || 0;
+        }
+        if (typeof window.myDiamonds === 'number' && Number.isFinite(window.myDiamonds)) return window.myDiamonds;
+        const el = $('myDiamonds');
+        return el ? (parseInt(String(el.textContent || '0').replace(/[^\d-]/g, ''), 10) || 0) : 0;
+    };
     const gemIcon = () => { const s = document.querySelector('#diamondBadgeContainer svg'); return s ? s.outerHTML : '💎'; };
 
     function pickerHtml() {

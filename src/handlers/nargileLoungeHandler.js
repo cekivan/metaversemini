@@ -1,5 +1,6 @@
 // src/handlers/nargileLoungeHandler.js - Otantik Nargile Lounge, Garson Haydar, Sipariş & Köz Yönetimi
 const dataManager = require('../dataManager');
+const { checkRateLimit } = require('../utils/securityUtils');
 
 const NARGILE_ROOM = 'nargile_cafe';
 const ITEM_LIFETIME_MS = 10 * 60 * 1000; // 10 dakika (600 saniye)
@@ -281,6 +282,10 @@ function registerNargileLoungeHandlers(io, socket, players) {
 
     // 4. Masaya Sipariş Verme (Ortak Nargile 700 TL, Meyve Tabağı 500 TL)
     socket.on('nargile_order_item', (data, callback) => {
+        if (!checkRateLimit(socket, 'nargileOrder', 4, 2000)) {
+            if (typeof callback === 'function') callback({ success: false, message: "Çok hızlı işlem yapıyorsunuz." });
+            return;
+        }
         if (!data || typeof data.tableId !== 'string' || !data.tableId) {
             if (typeof callback === 'function') callback({ success: false, message: "Geçersiz sipariş verisi!" });
             return;
@@ -292,6 +297,12 @@ function registerNargileLoungeHandlers(io, socket, players) {
         if (!table || players[socket.id]?.room !== NARGILE_ROOM) {
             socket.emit('lounge_error', "Geçersiz masa seçimi!");
             if (typeof callback === 'function') callback({ success: false, message: "Geçersiz masa seçimi!" });
+            return;
+        }
+        if (!table.seatedPlayers || !table.seatedPlayers[socket.id]) {
+            const msg = "Sipariş verebilmek için önce bu nargile locasına oturmalısınız!";
+            socket.emit('lounge_error', msg);
+            if (typeof callback === 'function') callback({ success: false, message: msg });
             return;
         }
 
@@ -460,7 +471,8 @@ function registerNargileLoungeHandlers(io, socket, players) {
         }
         const tableId = resolveLoungeTableId(data.tableId);
         const table = Object.prototype.hasOwnProperty.call(loungeTables, tableId) ? loungeTables[tableId] : null;
-        if (table && (table.seatedPlayers[socket.id] || pObj.isAdmin || pObj.isMod)) {
+        const isStaff = dataManager.isUserStaff ? dataManager.isUserStaff(pObj.name) : !!(pObj.isAdmin || pObj.isMod);
+        if (table && (table.seatedPlayers[socket.id] || isStaff)) {
             if (Array.isArray(table._confiscateTimers)) {
                 table._confiscateTimers.forEach(t => clearTimeout(t));
                 table._confiscateTimers = [];

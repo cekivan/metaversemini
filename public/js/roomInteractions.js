@@ -37,6 +37,15 @@
                 target: 'nargile_cafe'
             },
             {
+                check: (p, w, h) => p.x >= 175 && p.x <= 238 && p.y >= 358 && p.y <= 405,
+                action: (p) => {
+                    const modal = document.getElementById('housingPortalModal');
+                    if (modal && modal.style.display === 'flex') return;
+                    if (p) p.y = 332;
+                    if (typeof openHousingPortalModal === 'function') openHousingPortalModal();
+                }
+            },
+            {
                 check: (p, w, h) => p.x >= 685 && p.x <= 750 && p.y >= 345 && p.y <= 405,
                 target: 'market'
             }
@@ -360,10 +369,25 @@
 
         // Ev çıkış kapısı
         if (currentRoom.startsWith("house_")) {
-            if (p.x <= 55 && p.y >= canvasHeight - 70) {
+            let isGardenRoom = (typeof window.isCurrentlyInGardenHouse === 'function' && window.isCurrentlyInGardenHouse())
+                || currentRoom.endsWith('_garden') || currentRoom.includes('_garden') || currentRoom === 'house_ornek_garden';
+            let inExitZone = false;
+            if (isGardenRoom) {
+                const ed = window.GARDEN_LOFT_EXIT_DOOR || { triggerBox: { x1: 295, x2: 382, y1: 112, y2: 162 } };
+                const tb = ed.triggerBox;
+                inExitZone = (p.x >= tb.x1 && p.x <= tb.x2 && p.y >= tb.y1 && p.y <= tb.y2);
+            } else {
+                inExitZone = (p.x <= 55 && p.y >= canvasHeight - 70);
+            }
+            if (inExitZone) {
                 if (window.isHouseEditMode) {
-                    p.x = 65;
-                    p.y = canvasHeight - 75;
+                    if (isGardenRoom) {
+                        p.x = 390;
+                        p.y = 205;
+                    } else {
+                        p.x = 65;
+                        p.y = canvasHeight - 75;
+                    }
                     if (!window._lastHouseEditWarnTime || Date.now() - window._lastHouseEditWarnTime > 2500) {
                         window._lastHouseEditWarnTime = Date.now();
                         if (typeof window.warnHouseEditActive === 'function') window.warnHouseEditActive();
@@ -523,60 +547,61 @@
 
         // --- SOKAK / ŞEHİR MEYDANI ---
         if (currentRoom === "sokak") {
+            // Meydan kapılarına giderken reklam panosu ve bina duvarlarına takılmadan önce açık koridora hizalanan yardımcı
+            const walkSokakDoor = (doorX, doorY, approachY, targetRoom, onReach) => {
+                if (typeof navigatePlayerToDoor !== 'function') {
+                    if (onReach) onReach();
+                    else if (targetRoom && typeof changeRoom === 'function') changeRoom(targetRoom);
+                    return;
+                }
+                const waypoints = [];
+                if (p) {
+                    const alignedWithDoor = Math.abs(p.x - doorX) <= 22;
+                    // Başka bir kapı cebindeyse önce açık meydana çık
+                    if (p.y > 334 && (!alignedWithDoor || doorY < 334)) {
+                        waypoints.push({ x: p.x, y: 326 });
+                    } else if (p.y < 124 && (!alignedWithDoor || doorY > 124)) {
+                        waypoints.push({ x: p.x, y: 128 });
+                    }
+                    // Hedef kapının tam önündeki engelsiz yaklaşıma uğra, sonra kapıya düz gir
+                    if (approachY !== null && !alignedWithDoor) {
+                        waypoints.push({ x: doorX, y: approachY });
+                    }
+                }
+                navigatePlayerToDoor(doorX, doorY, targetRoom, onReach, waypoints);
+            };
+
             // Sahile geçiş yolu ve tabelası (Sol)
             if (clickX <= 80 && clickY >= 180 && clickY <= 330) {
-                if (typeof navigatePlayerToDoor === 'function') {
-                    navigatePlayerToDoor(16, 255, 'sahil');
-                } else if (typeof changeRoom === 'function') {
-                    changeRoom('sahil');
-                }
+                walkSokakDoor(16, 255, null, 'sahil');
                 return true;
             }
             // Caddeye geçiş yolu ve tabelası (Sağ)
             if (clickX >= canvasWidth - 80 && clickY >= 180 && clickY <= 330) {
-                if (typeof navigatePlayerToDoor === 'function') {
-                    navigatePlayerToDoor(canvasWidth - 16, 255, 'cadde');
-                } else if (typeof changeRoom === 'function') {
-                    changeRoom('cadde');
-                }
+                walkSokakDoor(canvasWidth - 16, 255, null, 'cadde');
                 return true;
             }
             // Emlakçı Binası (Sol Üst)
             if (clickX >= 20 && clickX <= 235 && clickY >= 10 && clickY <= 115) {
-                if (typeof navigatePlayerToDoor === 'function') {
-                    navigatePlayerToDoor(192, 90, 'emlakci');
-                } else if (typeof changeRoom === 'function') {
-                    changeRoom('emlakci');
-                }
+                walkSokakDoor(192, 90, 128, 'emlakci');
                 return true;
             }
             // Kafe Binası (Orta Üst)
             if (clickX >= 260 && clickX <= 540 && clickY >= 10 && clickY <= 115) {
-                if (typeof navigatePlayerToDoor === 'function') {
-                    navigatePlayerToDoor(400, 90, 'kafe');
-                } else if (typeof changeRoom === 'function') {
-                    changeRoom('kafe');
-                }
+                walkSokakDoor(400, 90, 128, 'kafe');
                 return true;
             }
             // Nargile Kafe Binası (Sağ Üst)
             if (clickX >= 560 && clickX <= 780 && clickY >= 10 && clickY <= 115) {
-                if (typeof navigatePlayerToDoor === 'function') {
-                    navigatePlayerToDoor(670, 90, 'nargile_cafe');
-                } else if (typeof changeRoom === 'function') {
-                    changeRoom('nargile_cafe');
-                }
+                walkSokakDoor(670, 90, 128, 'nargile_cafe');
                 return true;
             }
             // Konutlar & Apartman Sitesi Girişi
             if (clickX >= 15 && clickX <= 250 && clickY >= 340 && clickY <= 475) {
-                if (typeof navigatePlayerToDoor === 'function') {
-                    navigatePlayerToDoor(205, 385, null, () => {
-                        if (typeof openHousingPortalModal === 'function') openHousingPortalModal();
-                    });
-                } else {
+                walkSokakDoor(207, 365, 326, null, () => {
+                    if (p) p.y = 332;
                     if (typeof openHousingPortalModal === 'function') openHousingPortalModal();
-                }
+                });
                 return true;
             }
             // Açık Hava Reklam Panosu
@@ -586,11 +611,7 @@
             }
             // Mobilya Marketi Binası (Sağ Alt)
             if (clickX >= 550 && clickX <= 780 && clickY >= 335 && clickY <= 470) {
-                if (typeof navigatePlayerToDoor === 'function') {
-                    navigatePlayerToDoor(715, 355, 'market');
-                } else if (typeof changeRoom === 'function') {
-                    changeRoom('market');
-                }
+                walkSokakDoor(717, 358, 326, 'market');
                 return true;
             }
             return false;
@@ -1263,8 +1284,21 @@
                     }
                 }
             }
-            // Ev çıkış kapısı
-            if (clickX >= 15 && clickX <= 75 && clickY >= canvasHeight - 75 && clickY <= canvasHeight - 10) {
+            // Ev çıkış kapısı (Bahçeli Loft'ta girdiğimiz ön kapı, diğer evlerde sol-alt kapı)
+            let isGardenRoomClick = (typeof window.isCurrentlyInGardenHouse === 'function' && window.isCurrentlyInGardenHouse())
+                || currentRoom.endsWith('_garden') || currentRoom.includes('_garden') || currentRoom === 'house_ornek_garden';
+            let clickedExitDoor = false;
+            let doorWalkX = 45, doorWalkY = canvasHeight - 40;
+            if (isGardenRoomClick) {
+                const ed = window.GARDEN_LOFT_EXIT_DOOR || { walkTargetX: 340, walkTargetY: 146, clickBox: { x1: 274, x2: 374, y1: 62, y2: 174 } };
+                const cb = ed.clickBox;
+                clickedExitDoor = (clickX >= cb.x1 && clickX <= cb.x2 && clickY >= cb.y1 && clickY <= cb.y2);
+                doorWalkX = ed.walkTargetX;
+                doorWalkY = ed.walkTargetY;
+            } else {
+                clickedExitDoor = (clickX >= 15 && clickX <= 75 && clickY >= canvasHeight - 75 && clickY <= canvasHeight - 10);
+            }
+            if (clickedExitDoor) {
                 if (window.isHouseEditMode) {
                     if (typeof warnHouseEditActive === 'function') warnHouseEditActive();
                     return true;
@@ -1279,7 +1313,7 @@
                     }
                 };
                 if (typeof navigatePlayerToDoor === 'function') {
-                    navigatePlayerToDoor(45, canvasHeight - 40, targetExit, exitAction);
+                    navigatePlayerToDoor(doorWalkX, doorWalkY, targetExit, exitAction);
                 } else {
                     exitAction();
                 }
@@ -1839,7 +1873,12 @@
                     }
                 }
             }
-            if (p.x <= 90 && p.y >= canvasHeight - 90) {
+            let isGardenRoomMob = (typeof window.isCurrentlyInGardenHouse === 'function' && window.isCurrentlyInGardenHouse())
+                || currentRoom.endsWith('_garden') || currentRoom.includes('_garden') || currentRoom === 'house_ornek_garden';
+            let nearExitDoor = isGardenRoomMob
+                ? (Math.hypot(p.x - 340, p.y - 150) < 75)
+                : (p.x <= 90 && p.y >= canvasHeight - 90);
+            if (nearExitDoor) {
                 if (window.isHouseEditMode) {
                     if (typeof warnHouseEditActive === 'function') warnHouseEditActive();
                     return true;

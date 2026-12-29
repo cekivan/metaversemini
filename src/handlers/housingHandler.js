@@ -4,8 +4,12 @@ const config = require('../config');
 const dataManager = require('../dataManager');
 const User = require('../models/User');
 const { checkRateLimit, getOwn } = require('../utils/securityUtils');
+const { canTransferMoney, TRANSFER_LEVEL_MESSAGE } = require('../utils/transferRules');
 
 const gramophonePlayingRooms = {};
+let _housesDbCache = null;
+let _housesDbCacheAt = 0;
+const HOUSES_DB_CACHE_TTL_MS = 10000;
 
 function registerHousingHandlers(io, socket, players) {
     // 1. EV SATIN ALMA
@@ -253,6 +257,8 @@ function registerHousingHandlers(io, socket, players) {
 
     // 6. EV VERİSİ SORGULAMA (KAPI KİLİDİ KONTROLLÜ)
     socket.on('getHouseData', (data) => {
+        if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'getHouseData', 10, 3000)) return;
         let rawTarget = typeof data === 'object' && data ? data.owner : data;
         rawTarget = String((typeof rawTarget === 'string' && rawTarget) || players[socket.id]?.name || "").trim();
         let targetUser = dataManager.findUserKey(rawTarget) || rawTarget;
@@ -333,7 +339,7 @@ function registerHousingHandlers(io, socket, players) {
         socket.emit('housePrivacyUpdated', { type: hType, privacy: data.privacy });
         let privLabel = data.privacy === 'public' ? '🌐 Herkese Açık (Mahalledeki herkes gelebilir)' : (data.privacy === 'locked' ? '🔒 Kilitli (Sadece Sen)' : '👥 Yalnızca Arkadaşlar');
         socket.emit('systemMessage', `🚪 Ev kapı kilidi güncellendi: ${privLabel}`);
-        io.to(players[socket.id].room).emit('housePrivacySync', { privacy: data.privacy });
+        io.to(`house_${uKey}_${hType}`).emit('housePrivacySync', { privacy: data.privacy });
     });
 
     // 6.2 GRAMOFON MÜZİK ÇALARI (SADECE EV SAHİBİ ÇALABİLİR)
@@ -351,7 +357,8 @@ function registerHousingHandlers(io, socket, players) {
         }
 
         let isPlaying = !gramophonePlayingRooms[curRoom];
-        gramophonePlayingRooms[curRoom] = isPlaying;
+        if (isPlaying) gramophonePlayingRooms[curRoom] = true;
+        else delete gramophonePlayingRooms[curRoom];
 
         io.to(curRoom).emit('gramophoneStateUpdate', {
             isPlaying: isPlaying,
@@ -395,6 +402,11 @@ function registerHousingHandlers(io, socket, players) {
             return;
         }
 
+        if (!canTransferMoney(buyerData)) {
+            socket.emit('gameError', TRANSFER_LEVEL_MESSAGE);
+            return;
+        }
+
         const LEMONADE_PRICE = 15;
         const buyerMoney = Number.isFinite(Number(buyerData.money)) ? Number(buyerData.money) : 0;
         if (buyerMoney < LEMONADE_PRICE) {
@@ -412,7 +424,7 @@ function registerHousingHandlers(io, socket, players) {
 
         // Eğer ev sahibi o an oyundaysa canlı bildirim ve bakiye güncellemesi gönder
         for (let sid in players) {
-            if (players[sid] && players[sid].name && players[sid].name.toLowerCase() === ownerName.toLowerCase()) {
+            if (players[sid] && players[sid].name && players[sid].name.toLowerCase() === ownerKey.toLowerCase()) {
                 players[sid].money = ownerData.money;
                 io.to(sid).emit('moneyUpdate', ownerData.money);
                 io.to(sid).emit('lemonadeSaleNotification', {
@@ -486,16 +498,25 @@ function registerHousingHandlers(io, socket, players) {
         let allUsers = {};
         if (mongoose.connection.readyState === 1) {
             try {
-                const dbUsers = await User.find({
-                    $or: [
-                        { house: { $ne: null } },
-                        { 'houses.standart': { $exists: true } },
-                        { 'houses.garden': { $exists: true } },
-                        { 'houses.pool': { $exists: true } }
-                    ]
-                }).lean();
-                for (let u of dbUsers) {
-                    allUsers[u.username] = u;
+                const now = Date.now();
+                if (_housesDbCache && (now - _housesDbCacheAt) < HOUSES_DB_CACHE_TTL_MS) {
+                    allUsers = _housesDbCache;
+                } else {
+                    const dbUsers = await User.find({
+                        $or: [
+                            { house: { $ne: null } },
+                            { 'houses.standart': { $exists: true } },
+                            { 'houses.garden': { $exists: true } },
+                            { 'houses.pool': { $exists: true } }
+                        ]
+                    }).select('username house houses').lean();
+                    const freshMap = {};
+                    for (let u of dbUsers) {
+                        freshMap[u.username] = u;
+                    }
+                    _housesDbCache = freshMap;
+                    _housesDbCacheAt = now;
+                    allUsers = freshMap;
                 }
             } catch (err) {
                 console.error("MongoDB getAvailableHouses hatası:", err.message);

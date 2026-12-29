@@ -191,36 +191,31 @@ function registerAdminHandlers(io, socket, players, helpers) {
 
         let targetP = players[targetSid];
         let adminP = players[socket.id];
-        let oldRoom = adminP.room;
         let newRoom = targetP.room;
         let newX = Math.max(30, Math.min(getRoomMaxX(newRoom), targetP.x + 30));
         let newY = targetP.y;
 
-        // Normal oda değişimindeki temizlik burada da yapılmalı (masa, blackjack, nargile koltuğu vb. boşalsın)
-        if (oldRoom !== newRoom && helpers && typeof helpers.cleanupRoomBeforeLeave === 'function') {
-            helpers.cleanupRoomBeforeLeave(oldRoom, newRoom, socket);
-        }
-
-        adminP.room = newRoom;
-        adminP.x = newX;
-        adminP.y = newY;
-
         console.log(`[STAFF AUDIT] ${adminP.name} oyuncusu ${targetP.name} yanına ışınlandı (${newRoom}).`);
 
-        if (oldRoom !== newRoom) {
-            socket.leave(oldRoom);
-            socket.join(newRoom);
-            socket.to(oldRoom).emit('playerDisconnected', socket.id);
-            socket.emit('roomChanged', { room: newRoom, spawn: { x: newX, y: newY } });
-            fatherPetManager.handleRoomChange(socket.id, oldRoom, newRoom);
-            petManager.handleRoomChange(socket.id, oldRoom, newRoom);
-            socket.emit('currentPlayers', getPlayersInRoom(newRoom));
-            socket.emit('activeFatherPets', fatherPetManager.getPetsInRoom(newRoom));
-            socket.emit('activeCompanionPets', petManager.getPetsInRoom(newRoom));
-            socket.to(newRoom).emit('newPlayer', { id: socket.id, player: adminP });
-            if (helpers && typeof helpers.broadcastRoomCounts === 'function') helpers.broadcastRoomCounts();
+        const { movePlayerToRoom } = require('../rooms/roomTransition');
+        const moveOpts = {
+            socket,
+            newRoom,
+            spawn: { x: newX, y: newY },
+            emitRoomChanged: true,
+            syncHouse: true
+        };
+        if (helpers && typeof helpers.movePlayerToRoom === 'function') {
+            helpers.movePlayerToRoom(moveOpts);
         } else {
-            io.to(newRoom).emit('playerMoved', { id: socket.id, x: newX, y: newY });
+            movePlayerToRoom({
+                io,
+                players,
+                cleanupRoomBeforeLeave: helpers && helpers.cleanupRoomBeforeLeave,
+                getPlayersInRoom,
+                broadcastRoomCounts: helpers && helpers.broadcastRoomCounts,
+                ...moveOpts
+            });
         }
         socket.emit('adminTeleported', { room: newRoom, x: newX, y: newY, target: targetP.name });
         socket.emit('systemMessage', `🚀 ${targetP.name} adlı oyuncunun yanına ışınlandınız! (${newRoom})`);
@@ -247,40 +242,40 @@ function registerAdminHandlers(io, socket, players, helpers) {
         }
 
         let targetSocket = io.sockets.sockets.get(targetSid);
-        let oldRoom = targetP.room;
         let adminRoom = adminP.room;
         let summonX = Math.max(30, Math.min(getRoomMaxX(adminRoom), adminP.x + 30));
         let summonY = adminP.y;
-
-        if (targetSocket && oldRoom !== adminRoom && helpers && typeof helpers.cleanupRoomBeforeLeave === 'function') {
-            helpers.cleanupRoomBeforeLeave(oldRoom, adminRoom, targetSocket);
-        }
-
-        targetP.room = adminRoom;
-        targetP.x = summonX;
-        targetP.y = summonY;
 
         let roleTitle = senderIsAdmin ? 'Admin' : 'Moderatör';
         console.log(`[STAFF AUDIT] ${adminP.name} (${roleTitle}) oyuncusu ${targetP.name} kullanıcısını yanına çekti (${adminRoom}).`);
 
         if (targetSocket) {
-            if (oldRoom !== adminRoom) {
-                targetSocket.leave(oldRoom);
-                targetSocket.join(adminRoom);
-                targetSocket.to(oldRoom).emit('playerDisconnected', targetSid);
-                targetSocket.emit('roomChanged', { room: adminRoom, spawn: { x: summonX, y: summonY } });
-                fatherPetManager.handleRoomChange(targetSid, oldRoom, adminRoom);
-                petManager.handleRoomChange(targetSid, oldRoom, adminRoom);
-                targetSocket.emit('currentPlayers', getPlayersInRoom(adminRoom));
-                targetSocket.emit('activeFatherPets', fatherPetManager.getPetsInRoom(adminRoom));
-                targetSocket.emit('activeCompanionPets', petManager.getPetsInRoom(adminRoom));
-                targetSocket.to(adminRoom).emit('newPlayer', { id: targetSid, player: targetP });
-                if (helpers && typeof helpers.broadcastRoomCounts === 'function') helpers.broadcastRoomCounts();
+            const { movePlayerToRoom } = require('../rooms/roomTransition');
+            const moveOpts = {
+                socket: targetSocket,
+                newRoom: adminRoom,
+                spawn: { x: summonX, y: summonY },
+                emitRoomChanged: true,
+                syncHouse: true
+            };
+            if (helpers && typeof helpers.movePlayerToRoom === 'function') {
+                helpers.movePlayerToRoom(moveOpts);
             } else {
-                io.to(adminRoom).emit('playerMoved', { id: targetSid, x: summonX, y: summonY });
+                movePlayerToRoom({
+                    io,
+                    players,
+                    cleanupRoomBeforeLeave: helpers && helpers.cleanupRoomBeforeLeave,
+                    getPlayersInRoom,
+                    broadcastRoomCounts: helpers && helpers.broadcastRoomCounts,
+                    ...moveOpts
+                });
             }
             targetSocket.emit('adminSummoned', { room: adminRoom, x: summonX, y: summonY, adminName: adminP.name });
             targetSocket.emit('systemMessage', `🧲 ${roleTitle} ${adminP.name} sizi yanına ışınladı!`);
+        } else {
+            targetP.room = adminRoom;
+            targetP.x = summonX;
+            targetP.y = summonY;
         }
         socket.emit('systemMessage', `🧲 ${targetP.name} adlı oyuncu yanınıza çekildi!`);
     });
@@ -496,7 +491,8 @@ function registerAdminHandlers(io, socket, players, helpers) {
     // 13. ŞİKAYET / RAPOR LİSTESİ (ADMİN & MODERATÖR)
     socket.on('adminGetReports', () => {
         if (!requireStaff()) return;
-        socket.emit('adminReportsList', Array.isArray(global.playerReports) ? global.playerReports : []);
+        const { getReports } = require('../state/reportsStore');
+        socket.emit('adminReportsList', getReports());
     });
 }
 

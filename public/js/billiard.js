@@ -72,7 +72,14 @@ socket.on('billiardUpdate', (state) => {
         if (state.isSpectator) {
             specBanner.style.display = 'block';
             if (hasVacant) {
-                specBanner.innerHTML = `👁️ Yancısın | ⚠️ <b>${vacantName}</b> masadan ayrıldı! <button onclick="takeoverSeat('${state.tableId}', '${vacantPid}')" style="margin-left: 8px; padding: 4px 10px; background: #27ae60; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">💺 Boş Koltuğu Devral (${vacantName} yerine)</button>`;
+                const esc = window.escapeHtml || (s => String(s ?? ''));
+                specBanner.innerHTML = `👁️ Yancısın | ⚠️ <b>${esc(vacantName)}</b> masadan ayrıldı! `;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = `💺 Boş Koltuğu Devral (${vacantName} yerine)`;
+                btn.style.cssText = 'margin-left: 8px; padding: 4px 10px; background: #27ae60; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.3);';
+                btn.addEventListener('click', () => { if (typeof window.takeoverSeat === 'function') window.takeoverSeat(state.tableId, vacantPid); });
+                specBanner.appendChild(btn);
             } else {
                 specBanner.innerHTML = `👁️ İzleyici Modu (Yancısın) - Oyuncuları izliyorsun`;
             }

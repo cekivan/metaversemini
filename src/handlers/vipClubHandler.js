@@ -3,6 +3,9 @@ const dataManager = require('../dataManager');
 const petManager = require('../petManager');
 const fatherPetManager = require('../fatherPetManager');
 const { checkRateLimit } = require('../utils/securityUtils');
+const { canEnterRoom } = require('../rooms/roomRegistry');
+const { movePlayerToRoom } = require('../rooms/roomTransition');
+const { findActiveProtector, deductProtectorFromUser, saveAndNotifyProtectorConsumed } = require('../services/protectorService');
 
 const VIP_CLUB_ENTRY_FEE = 0; // Kapı ücreti kaldırıldı (Giriş için Seviye 2 gereklidir)
 
@@ -138,65 +141,36 @@ function registerVipClubHandlers(io, socket, players, helpers) {
         const userData = dataManager.persistentData.users[uKey];
         if (!userData) return;
 
-        const playerLevel = players[socket.id].level || (userData.level || 1);
-        if (playerLevel < 2) {
-            socket.emit('gameError', '🔒 VİP CLUB\'a girebilmek için en az 2. Seviye (Level 2) olmalısınız!');
+        const gate = canEnterRoom('vip_club', players[socket.id], dataManager);
+        if (!gate.allowed) {
+            socket.emit('gameError', gate.error || '🔒 VİP CLUB\'a şu anda giriş yapılamıyor!');
             return;
         }
 
         socket.emit('systemMessage', `🚪 VİP CLUB'a giriş yaptınız. Mekanın tadını çıkarın!`);
 
-        // Oyuncuyu VİP Club odasına taşı
-        const oldRoom = players[socket.id].room;
-        const newRoom = 'vip_club';
-
-        if (helpers && typeof helpers.cleanupRoomBeforeLeave === 'function') {
-            helpers.cleanupRoomBeforeLeave(oldRoom, newRoom, socket);
-        }
-
-        socket.leave(oldRoom);
-        socket.join(newRoom);
-        players[socket.id].room = newRoom;
-        players[socket.id].x = 500;
-        players[socket.id].y = 530;
-
-        io.to(oldRoom).emit('playerDisconnected', socket.id);
-        socket.emit('roomChanged', {
-            room: newRoom,
+        // Ortak oda geçiş servisi ile VİP Club'a taşı
+        const transitionOpts = {
+            socket,
+            newRoom: 'vip_club',
             spawn: { x: 500, y: 530 },
-            money: userData.money
-        });
-
-        // Yoldaşları ve korumaları VIP Club'a taşı
-        if (typeof fatherPetManager.handleRoomChange === 'function') {
-            fatherPetManager.handleRoomChange(socket.id, oldRoom, newRoom);
+            emitRoomChanged: true,
+            extraRoomChangedPayload: { money: userData.money },
+            markExplore: true,
+            syncHouse: false
+        };
+        if (helpers && typeof helpers.movePlayerToRoom === 'function') {
+            helpers.movePlayerToRoom(transitionOpts);
+        } else {
+            movePlayerToRoom({
+                io,
+                players,
+                cleanupRoomBeforeLeave: helpers && helpers.cleanupRoomBeforeLeave,
+                getPlayersInRoom: helpers && helpers.getPlayersInRoom,
+                broadcastRoomCounts: helpers && helpers.broadcastRoomCounts,
+                ...transitionOpts
+            });
         }
-        if (typeof petManager.handleRoomChange === 'function') {
-            petManager.handleRoomChange(socket.id, oldRoom, newRoom);
-        }
-
-        // Çevredeki oyuncuları ve petleri bildir (Obje formatında dictionary)
-        const roomPlayers = (helpers && typeof helpers.getPlayersInRoom === 'function')
-            ? helpers.getPlayersInRoom(newRoom)
-            : (() => {
-                const rp = {};
-                for (let sid in players) {
-                    if (players[sid] && players[sid].room === newRoom) rp[sid] = players[sid];
-                }
-                return rp;
-            })();
-
-        socket.emit('currentPlayers', roomPlayers);
-        if (typeof fatherPetManager.getPetsInRoom === 'function') {
-            socket.emit('activeFatherPets', fatherPetManager.getPetsInRoom(newRoom));
-        }
-        if (typeof petManager.getPetsInRoom === 'function') {
-            socket.emit('activeCompanionPets', petManager.getPetsInRoom(newRoom));
-        }
-        if (helpers && typeof helpers.broadcastRoomCounts === 'function') {
-            helpers.broadcastRoomCounts();
-        }
-        socket.to(newRoom).emit('newPlayer', { id: socket.id, player: players[socket.id] });
     });
 
     // 2. TEKİNSİZ TEKİN KARABORSA DURUMUNU ALMA
@@ -404,6 +378,7 @@ function registerVipClubHandlers(io, socket, players, helpers) {
     // 3.1 İZBANDUT FEDAİ KUŞANMA / ÇIKARMA (EQUIP / UNEQUIP TOGGLE)
     socket.on('toggleEquipBodyguard', () => {
         if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'vipToggle', 6, 3000)) return;
         const username = players[socket.id].name;
         const uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
         const userData = dataManager.persistentData.users[uKey];
@@ -461,6 +436,7 @@ function registerVipClubHandlers(io, socket, players, helpers) {
     // 3.2 DOBERMAN KUŞANMA / ÇIKARMA (EQUIP / UNEQUIP TOGGLE)
     socket.on('toggleEquipDoberman', () => {
         if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'vipToggle', 6, 3000)) return;
         const username = players[socket.id].name;
         const uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
         const userData = dataManager.persistentData.users[uKey];
@@ -508,6 +484,7 @@ function registerVipClubHandlers(io, socket, players, helpers) {
     // 3.3 GİZLİ KİMLİK MASKESİ KUŞANMA (USE ANON MASK - 30 DAKİKA)
     socket.on('useAnonMask', () => {
         if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'vipMask', 6, 3000)) return;
         const username = players[socket.id].name;
         const uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
         const userData = dataManager.persistentData.users[uKey];
@@ -572,6 +549,7 @@ function registerVipClubHandlers(io, socket, players, helpers) {
     // 3.4 GİZLİ KİMLİK MASKESİ ÇIKARMA (REMOVE ANON MASK)
     socket.on('removeAnonMask', () => {
         if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'vipMask', 6, 3000)) return;
         const username = players[socket.id].name;
         const uKey = (dataManager.findUserKey ? dataManager.findUserKey(username) : null) || username;
         const userData = dataManager.persistentData.users[uKey];
@@ -758,27 +736,8 @@ function registerVipClubHandlers(io, socket, players, helpers) {
                 if (curTargetData) {
                     curTargetData.jammerExpiresAt = 0;
                     // Bu 15 saniyede aynı koruma gasp/yıldırım savunmasında feda olduysa çantadan zaten düşülmüştür
-                    if (sacrificeProtector.isSacrificing) {
-                        // ikinci kez düşme
-                    } else if (protectorType === 'izbandut') {
-                        curTargetData.bodyguardsEquipped = Math.max(0, (curTargetData.bodyguardsEquipped || 1) - 1);
-                        curTargetData.bodyguardCount = Math.max(0, (curTargetData.bodyguardCount || 1) - 1);
-                        curTargetData.propInventory = curTargetData.propInventory || {};
-                        if (curTargetData.bodyguardCount <= 0) {
-                            delete curTargetData.propInventory['props_izbandut'];
-                        } else {
-                            curTargetData.propInventory['props_izbandut'] = curTargetData.bodyguardCount;
-                        }
-                    } else if (protectorType === 'doberman') {
-                        curTargetData.hasDoberman = false;
-                        curTargetData.dobermanEquipped = false;
-                        if (curTargetData.propInventory) {
-                            delete curTargetData.propInventory['props_doberman'];
-                            delete curTargetData.propInventory['props_pet_doberman'];
-                        }
-                        if (curTargetData.inventory) {
-                            curTargetData.inventory = curTargetData.inventory.filter(i => i !== 'props_doberman' && i !== 'props_pet_doberman');
-                        }
+                    if (!sacrificeProtector.isSacrificing) {
+                        deductProtectorFromUser(curTargetData, protectorType);
                     }
                     dataManager.savePersistentData(targetUsername);
                 }
@@ -794,16 +753,17 @@ function registerVipClubHandlers(io, socket, players, helpers) {
                     }
                 }
 
+                const curTargetRoom = (players[curSocketId] && players[curSocketId].room) || targetRoom;
                 if (players[curSocketId]) {
                     players[curSocketId].jammerExpiresAt = 0;
                 }
-                io.emit('playerJammedState', {
+                io.to(curTargetRoom).emit('playerJammedState', {
                     id: curSocketId,
                     name: targetKey,
                     jammerExpiresAt: 0
                 });
 
-                io.to(targetRoom).emit('protectorJammerBurnout', {
+                io.to(curTargetRoom).emit('protectorJammerBurnout', {
                     protectorId: protectorIdToDespawn,
                     targetId: curSocketId,
                     targetName: targetUsername
@@ -933,18 +893,7 @@ function registerVipClubHandlers(io, socket, players, helpers) {
         socket.emit('propInventoryUpdate', callerData.propInventory);
 
         // 1. Hedefin Koruma veya Dobermanı Var mı Kontrol Et! (Can Siperi Savunması)
-        // Eğer eşya olarak olduğu halde giyilmemişse (unequipped) hedef soyulabilir!
-        const guards = (typeof petManager.getBodyguardsByUsername === 'function') ? petManager.getBodyguardsByUsername(targetUsername) : [];
-        const companionPet = (typeof petManager.getPetByUsername === 'function') ? petManager.getPetByUsername(targetUsername) : null;
-        let sacrificeProtector = null;
-        const availableGuards = guards.filter(g => !g.isSacrificing);
-        if (availableGuards && availableGuards.length > 0) {
-            // Sıralama: En yüksek slot önce gider (Slot 2 -> Slot 1 -> Slot 0)
-            sacrificeProtector = availableGuards.sort((a, b) => (b.slotIndex || 0) - (a.slotIndex || 0))[0];
-        } else if (companionPet && companionPet.petType === 'doberman' && !companionPet.isSacrificing) {
-            // Fedailer bittiyse son can siperi Doberman!
-            sacrificeProtector = companionPet;
-        }
+        const sacrificeProtector = findActiveProtector(targetUsername);
 
         if (sacrificeProtector) {
             sacrificeProtector.isSacrificing = true;
@@ -953,34 +902,15 @@ function registerVipClubHandlers(io, socket, players, helpers) {
             const protectorId = sacrificeProtector.id;
             const protectorType = sacrificeProtector.petType;
 
-            // Kurbanın çantasından fedaiyi/Dobermanı düş
-            if (protectorType === 'izbandut') {
-                targetData.bodyguardsEquipped = Math.max(0, (targetData.bodyguardsEquipped || 1) - 1);
-                targetData.bodyguardCount = Math.max(0, (targetData.bodyguardCount || 1) - 1);
-                targetData.propInventory = targetData.propInventory || {};
-                if (targetData.bodyguardCount <= 0) {
-                    delete targetData.propInventory['props_izbandut'];
-                } else {
-                    targetData.propInventory['props_izbandut'] = targetData.bodyguardCount;
-                }
-            } else if (protectorType === 'doberman') {
-                targetData.hasDoberman = false;
-                targetData.dobermanEquipped = false;
-                if (targetData.propInventory) {
-                    delete targetData.propInventory['props_doberman'];
-                    delete targetData.propInventory['props_pet_doberman'];
-                }
-                if (targetData.inventory) {
-                    targetData.inventory = targetData.inventory.filter(i => i !== 'props_doberman' && i !== 'props_pet_doberman');
-                }
-            }
-            dataManager.savePersistentData(targetUsername);
-
-            io.to(targetSocketId).emit('propInventoryUpdate', targetData.propInventory || {});
-            const targetSock = io.sockets.sockets.get(targetSocketId);
-            if (targetSock) {
-                emitShadyShopStateToSocket(targetSock, targetData, players[targetSocketId]);
-            }
+            deductProtectorFromUser(targetData, protectorType);
+            saveAndNotifyProtectorConsumed({
+                io,
+                players,
+                targetSocketId,
+                targetUsername,
+                userData: targetData,
+                emitShadyShopStateToSocket
+            });
 
             // Bildirimler
             const targetDisplayNameGasp = targetIsAnon ? "kimliği belirsiz şahsı" : `${targetKey}'ı`;

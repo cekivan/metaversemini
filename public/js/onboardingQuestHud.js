@@ -85,6 +85,13 @@
         if (stepKey === 'style' && window.socket && window.socket.connected) {
             window.socket.emit('onboardingStyleOpened'); // diğer iki adımı sunucu kendisi görür
         }
+        if (stepKey === 'greet') {
+            const inp = document.getElementById('bottomChatInput');
+            if (inp && inp.placeholder === 'Selam yaz') {
+                const chBtn = document.getElementById('bottomChannelToggleBtn');
+                inp.placeholder = (chBtn && chBtn.classList.contains('is-all')) ? 'Herkese yaz' : 'Odaya yaz';
+            }
+        }
         if (window.playSound) {
             try { window.playSound('uiClick'); } catch (_) {}
         }

@@ -843,6 +843,30 @@
                 this.drawCatTail(ctx, effFacing, isBack, isSitting, isMoving, now, cycle, customOutfitCol || teeColor);
             }
 
+            // Evrensel Hibrit Adaptör (Yalnız K2'nin yerel çizmediği K1/K4C parçalarında devreye girer)
+            const uAdapter = (typeof window !== 'undefined') ? window.UniversalRigAdapter : null;
+            const uGarments = uAdapter ? uAdapter.resolveK2Garments(p) : null;
+            const uLegsInfo = { far: farLeg, near: nearLeg };
+            const uArmsInfo = { far: farArm, near: nearArm };
+            // Evrensel parça giyildiğinde altta eski K2 kolu/pantolonu/ayakkabısı taşmasın (yerli K2 kıyafetlerde %100 sıfır değişim!)
+            const effIsSleeveless = isSleeveless || !!(uGarments && uGarments.top);
+            const effIsSkirt = isSkirt || !!(uGarments && uGarments.bottom && (uGarments.bottom.cut === 'skirt' || uGarments.bottom.cut === 'dress_skirt'));
+            const effIsBarefoot = isBarefoot || !!(uGarments && uGarments.shoes);
+
+            // KATMAN 0.5: Uzun evrensel arka saç perdesi (K2'nin gövde ve yüzünün arkasında!)
+            if (uAdapter && p && p.hair && p.hair !== 'none' && !isBack) {
+                ctx.save();
+                if (upperBodyLean !== 0 || leanY !== 0) {
+                    ctx.translate(0, PIVOT_HIP_Y + leanY);
+                    ctx.rotate(upperBodyLean);
+                    ctx.translate(0, -PIVOT_HIP_Y);
+                }
+                const preHeadY = -17.0 + bounceY * 0.7 + sleepHeadNod;
+                ctx.translate(0, preHeadY);
+                uAdapter.drawK2HeadFallback(ctx, 'hair', p.hair, p.hairColor, effFacing, isFemale, !!(p.hat && p.hat !== 'none'), 'back');
+                ctx.restore();
+            }
+
             // KATMAN 1: Arka Kol (Far Arm - Gövdenin Arkasında Salınır / Otururken Dirsekli)
             if (farArm) {
                 ctx.save();
@@ -856,10 +880,13 @@
                     const a = farList[i];
                     const armIsFar = (a.isFar !== undefined) ? a.isFar : true;
                     if (a.bent && typeof this.drawSittingBentArm === 'function') {
-                        this.drawSittingBentArm(ctx, a.x, a.y, a.elbowDx, a.elbowDy, a.wristDx, a.wristDy, teeColor, teeAccent, skinColor, isCyberTee, armIsFar, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie);
+                        this.drawSittingBentArm(ctx, a.x, a.y, a.elbowDx, a.elbowDy, a.wristDx, a.wristDy, teeColor, teeAccent, skinColor, isCyberTee, armIsFar, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, effIsSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie);
                     } else {
-                        this.drawStreetwearArm(ctx, a.x, a.y, a.angle, teeColor, teeAccent, skinColor, isCyberTee, armIsFar, a.handPose, null, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie, a.elbowBend || 0);
+                        this.drawStreetwearArm(ctx, a.x, a.y, a.angle, teeColor, teeAccent, skinColor, isCyberTee, armIsFar, a.handPose, null, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, effIsSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie, a.elbowBend || 0);
                     }
+                }
+                if (uGarments && uGarments.top) {
+                    uAdapter.drawK2BodyOverlay(ctx, effFacing, isLeft, isFemale, isSitting, bounceY, uLegsInfo, uArmsInfo, uGarments, 'farArm');
                 }
                 ctx.restore();
             }
@@ -871,23 +898,33 @@
                     this.drawCrossLeggedFloorCargoLegs(ctx, effFacing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants, isSkateShoes);
                 } else {
                     const legPart = splitSitLegs ? 'far' : 'all';
-                    this.drawSittingCargoLegs(ctx, effFacing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants, isSkateShoes, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isSkirt, isK2GothBoots, isK2GothFishnet, isK2GothDress, isK2CyberDress, isK2CyberChic, isBarefoot, legPart);
+                    this.drawSittingCargoLegs(ctx, effFacing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants, isSkateShoes, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, effIsSkirt, isK2GothBoots, isK2GothFishnet, isK2GothDress, isK2CyberDress, isK2CyberChic, effIsBarefoot, legPart);
+                    if (uGarments && (uGarments.bottom || uGarments.shoes)) {
+                        uAdapter.drawK2BodyOverlay(ctx, effFacing, isLeft, isFemale, isSitting, bounceY, uLegsInfo, uArmsInfo, uGarments, 'farLeg');
+                        if (!splitSitLegs) uAdapter.drawK2BodyOverlay(ctx, effFacing, isLeft, isFemale, isSitting, bounceY, uLegsInfo, uArmsInfo, uGarments, 'nearLeg');
+                    }
                 }
             } else {
                 // Arka Bacak (Far Leg)
                 if (farLeg && (legFilter === 'all' || legFilter === 'far')) {
-                    this.drawCargoLegAndShoe(ctx, farLeg.x, farLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, true, farLeg.angle || 0, isSkaterPants, isSkateShoes, isSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isBarefoot, farLeg.kin || null);
+                    this.drawCargoLegAndShoe(ctx, farLeg.x, farLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, true, farLeg.angle || 0, isSkaterPants, isSkateShoes, effIsSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, effIsBarefoot, farLeg.kin || null);
+                    if (uGarments && (uGarments.bottom || uGarments.shoes)) {
+                        uAdapter.drawK2BodyOverlay(ctx, effFacing, isLeft, isFemale, isSitting, bounceY, uLegsInfo, uArmsInfo, uGarments, 'farLeg');
+                    }
                 }
             }
 
             // KATMAN 2.5: Yeni bağlı iskelette ayakta/yürürken Ön Bacak tişört/etek eteğinin ALTINDAN çıkar (sıfır kesik üst kenar!)
             const tuckNearLegUnderTorso = (!isSitting && !legacyWalk);
-            if (tuckNearLegUnderTorso && !isSkirt) {
+            if (tuckNearLegUnderTorso && !effIsSkirt) {
                 // Pantolonlu yürüyüşte pelvis arka bacağı kapatır, ön bacak kalça yuvasından çıkıp tişört eteğinin altında kalır
                 this.drawCargoPelvis(ctx, 5.5 + bounceY, cargoColor, pocketColor, strapColor, effFacing, isFemale, isSkaterPants, isK2CargoMini, isK2ScarletGala, isK2KpopRebel, isK2CyberChic, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo);
             }
             if (tuckNearLegUnderTorso && nearLeg && (legFilter === 'all' || legFilter === 'near')) {
-                this.drawCargoLegAndShoe(ctx, nearLeg.x, nearLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, false, nearLeg.angle || 0, isSkaterPants, isSkateShoes, isSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isBarefoot, nearLeg.kin || null);
+                this.drawCargoLegAndShoe(ctx, nearLeg.x, nearLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, false, nearLeg.angle || 0, isSkaterPants, isSkateShoes, effIsSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, effIsBarefoot, nearLeg.kin || null);
+                if (uGarments && (uGarments.bottom || uGarments.shoes)) {
+                    uAdapter.drawK2BodyOverlay(ctx, effFacing, isLeft, isFemale, isSitting, bounceY, uLegsInfo, uArmsInfo, uGarments, 'nearLeg');
+                }
             }
 
             // KATMAN 3 & 4: Pelvis ve Oversize Streetwear Tişört / Elbise Eteği ve Torso
@@ -897,15 +934,29 @@
                 ctx.rotate(upperBodyLean);
                 ctx.translate(0, -PIVOT_HIP_Y);
             }
-            // KATMAN 3: Taktik Kargo Pantolon Bel / Elbise Eteği (Pelvis)
-            if (isSkirt) {
-                this.drawDressSkirt(ctx, 5.5 + bounceY, effFacing, isK2CyberDress, isK2GothDress, teeColor, isK2CargoMini, isK2ScarletGala, isK2KpopRebel, isK2CyberChic);
-            } else if (!tuckNearLegUnderTorso) {
-                this.drawCargoPelvis(ctx, 5.5 + bounceY, cargoColor, pocketColor, strapColor, effFacing, isFemale, isSkaterPants, isK2CargoMini, isK2ScarletGala, isK2KpopRebel, isK2CyberChic, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo);
-            }
+            if (uGarments && (uGarments.top || uGarments.bottom)) {
+                if (!uGarments.bottom) {
+                    if (isSkirt) {
+                        this.drawDressSkirt(ctx, 5.5 + bounceY, effFacing, isK2CyberDress, isK2GothDress, teeColor, isK2CargoMini, isK2ScarletGala, isK2KpopRebel, isK2CyberChic);
+                    } else if (!tuckNearLegUnderTorso) {
+                        this.drawCargoPelvis(ctx, 5.5 + bounceY, cargoColor, pocketColor, strapColor, effFacing, isFemale, isSkaterPants, isK2CargoMini, isK2ScarletGala, isK2KpopRebel, isK2CyberChic, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo);
+                    }
+                }
+                if (!uGarments.top) {
+                    this.drawStreetwearTorso(ctx, 0 + bounceY, teeColor, teeAccent, isCyberTee, effFacing, isFemale, breathChestScaleX, isGraffitiTee, isDress, isK2CyberDress, isK2GothDress, isK2CyberCrop, isK2GrungeOversize, isK2PastelHoodie, skinColor, isK2Tuxedo, isK2Overcoat, isK2ScarletGala, isK2KpopRebel, isK2TechwearBomber, isK2CyberChic, isK2Y2KCrop, isK2BoxyTee, isK2CorsetBustier, isK2AsymmCutout, isK2CatCostume, isK2UrbanHoodie, (!legacyWalk && isLeft));
+                }
+                uAdapter.drawK2BodyOverlay(ctx, effFacing, isLeft, isFemale, isSitting, bounceY, uLegsInfo, uArmsInfo, uGarments, 'torso');
+            } else {
+                // KATMAN 3: Taktik Kargo Pantolon Bel / Elbise Eteği (Pelvis)
+                if (isSkirt) {
+                    this.drawDressSkirt(ctx, 5.5 + bounceY, effFacing, isK2CyberDress, isK2GothDress, teeColor, isK2CargoMini, isK2ScarletGala, isK2KpopRebel, isK2CyberChic);
+                } else if (!tuckNearLegUnderTorso) {
+                    this.drawCargoPelvis(ctx, 5.5 + bounceY, cargoColor, pocketColor, strapColor, effFacing, isFemale, isSkaterPants, isK2CargoMini, isK2ScarletGala, isK2KpopRebel, isK2CyberChic, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo);
+                }
 
-            // KATMAN 4: Oversize Streetwear Tişört / Elbise Üstü (Torso)
-            this.drawStreetwearTorso(ctx, 0 + bounceY, teeColor, teeAccent, isCyberTee, effFacing, isFemale, breathChestScaleX, isGraffitiTee, isDress, isK2CyberDress, isK2GothDress, isK2CyberCrop, isK2GrungeOversize, isK2PastelHoodie, skinColor, isK2Tuxedo, isK2Overcoat, isK2ScarletGala, isK2KpopRebel, isK2TechwearBomber, isK2CyberChic, isK2Y2KCrop, isK2BoxyTee, isK2CorsetBustier, isK2AsymmCutout, isK2CatCostume, isK2UrbanHoodie, (!legacyWalk && isLeft));
+                // KATMAN 4: Oversize Streetwear Tişört / Elbise Üstü (Torso)
+                this.drawStreetwearTorso(ctx, 0 + bounceY, teeColor, teeAccent, isCyberTee, effFacing, isFemale, breathChestScaleX, isGraffitiTee, isDress, isK2CyberDress, isK2GothDress, isK2CyberCrop, isK2GrungeOversize, isK2PastelHoodie, skinColor, isK2Tuxedo, isK2Overcoat, isK2ScarletGala, isK2KpopRebel, isK2TechwearBomber, isK2CyberChic, isK2Y2KCrop, isK2BoxyTee, isK2CorsetBustier, isK2AsymmCutout, isK2CatCostume, isK2UrbanHoodie, (!legacyWalk && isLeft));
+            }
             ctx.restore();
 
             // KATMAN 4.5: K2 Kedi Kostümü Sallanan Kuyruk (Arkadan Bakışta Pelvisin Üstünde / Ön Plana Çıkar)
@@ -915,9 +966,15 @@
 
             // KATMAN 5: Ön Bacak (Otururken 3/4 ön-çapraz dizler pelvisin önünde; eski modda yürüyüş ön bacağı)
             if (splitSitLegs) {
-                this.drawSittingCargoLegs(ctx, effFacing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants, isSkateShoes, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isSkirt, isK2GothBoots, isK2GothFishnet, isK2GothDress, isK2CyberDress, isK2CyberChic, isBarefoot, 'near');
+                this.drawSittingCargoLegs(ctx, effFacing, cargoColor, sneakerColor, isK2Shoes, skinColor, isFemale, isSkaterPants, isSkateShoes, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, effIsSkirt, isK2GothBoots, isK2GothFishnet, isK2GothDress, isK2CyberDress, isK2CyberChic, effIsBarefoot, 'near');
+                if (uGarments && (uGarments.bottom || uGarments.shoes)) {
+                    uAdapter.drawK2BodyOverlay(ctx, effFacing, isLeft, isFemale, isSitting, bounceY, uLegsInfo, uArmsInfo, uGarments, 'nearLeg');
+                }
             } else if (!isSitting && !tuckNearLegUnderTorso && nearLeg && (legFilter === 'all' || legFilter === 'near')) {
-                this.drawCargoLegAndShoe(ctx, nearLeg.x, nearLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, false, nearLeg.angle || 0, isSkaterPants, isSkateShoes, isSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, isBarefoot, nearLeg.kin || null);
+                this.drawCargoLegAndShoe(ctx, nearLeg.x, nearLeg.y, cargoColor, pocketColor, strapColor, sneakerColor, isK2Shoes, effFacing, false, nearLeg.angle || 0, isSkaterPants, isSkateShoes, effIsSkirt, skinColor, isK2CyberDress, isK2GothDress, isK2FlaredJeans, isK2GothFishnet, isK2GothBoots, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2ParachuteCargo, isK2WideLegDenim, isK2LowRiseFlare, isK2LeatherCargo, isK2CatCostume, isK2UrbanHoodie, isK2HighSneakers, highSneakerAccent, isK2NbRunner, runnerAccent, effIsBarefoot, nearLeg.kin || null);
+                if (uGarments && (uGarments.bottom || uGarments.shoes)) {
+                    uAdapter.drawK2BodyOverlay(ctx, effFacing, isLeft, isFemale, isSitting, bounceY, uLegsInfo, uArmsInfo, uGarments, 'nearLeg');
+                }
             }
 
             // KATMAN 6: Ön Kol (Near Arm - Gövdenin Önünde Salınır / Otururken Dirsekli)
@@ -932,10 +989,13 @@
                 for (let i = 0; i < nearList.length; i++) {
                     const a = nearList[i];
                     if (a.bent && typeof this.drawSittingBentArm === 'function') {
-                        this.drawSittingBentArm(ctx, a.x, a.y, a.elbowDx, a.elbowDy, a.wristDx, a.wristDy, teeColor, teeAccent, skinColor, isCyberTee, false, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie);
+                        this.drawSittingBentArm(ctx, a.x, a.y, a.elbowDx, a.elbowDy, a.wristDx, a.wristDy, teeColor, teeAccent, skinColor, isCyberTee, false, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, effIsSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie);
                     } else {
-                        this.drawStreetwearArm(ctx, a.x, a.y, a.angle, teeColor, teeAccent, skinColor, isCyberTee, false, a.handPose, smokeState, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, isSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie, a.elbowBend || 0);
+                        this.drawStreetwearArm(ctx, a.x, a.y, a.angle, teeColor, teeAccent, skinColor, isCyberTee, false, a.handPose, smokeState, effFacing, isGraffitiTee, isFemale, isDress, isK2CyberDress, isK2GothDress, effIsSleeveless, watchId, isK2TechwearBomber, isK2CyberChic, isK2Tuxedo, isK2Overcoat, isK2CatCostume, isK2UrbanHoodie, a.elbowBend || 0);
                     }
+                }
+                if (uGarments && uGarments.top) {
+                    uAdapter.drawK2BodyOverlay(ctx, effFacing, isLeft, isFemale, isSitting, bounceY, uLegsInfo, uArmsInfo, uGarments, 'nearArm');
                 }
                 ctx.restore();
             }

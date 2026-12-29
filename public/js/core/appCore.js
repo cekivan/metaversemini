@@ -51,34 +51,21 @@
         }
     };
 
-    // 3. Geniş Ekran (1000x625) Oda Kayıt Defteri
-    const WIDE_SCREEN_ROOMS = new Set([
-        'star_caddesi',
-        'meydanv2',
-        'meydan_neon',
-        'dostlar_kiraathanesi',
-        'sahilv2',
-        'kafe',
-        'sahil_yolu',
-        'cadde2',
-        'mine_cave',
-        'vip_club',
-        'optik',
-        'optika',
-        'botanic_shop',
-        'kultur_merkezi_lobi',
-        'kultur_merkezi_sahne',
-        'kultur_merkezi_kulis',
-        'kultur_merkezi_sinema',
-        'avm_kat1',
-        'avm_kat2',
-        'pet_shop'
+    // 3. Geniş Ekran (1000x625) Oda Kayıt Defteri (RoomManifest tek kaynağından beslenir)
+    const FALLBACK_WIDE = new Set([
+        'star_caddesi', 'meydanv2', 'meydan_neon', 'dostlar_kiraathanesi', 'sahilv2',
+        'kafe', 'sahil_yolu', 'cadde2', 'mine_cave', 'vip_club', 'optik', 'optika',
+        'botanic_shop', 'kultur_merkezi_lobi', 'kultur_merkezi_sahne', 'kultur_merkezi_kulis',
+        'kultur_merkezi_sinema', 'avm_kat1', 'avm_kat2', 'pet_shop'
     ]);
 
     const ClientRoomRegistry = {
         isWideScreenRoom(roomName) {
+            if (window.RoomManifest && typeof window.RoomManifest.isWideScreenRoom === 'function') {
+                return window.RoomManifest.isWideScreenRoom(roomName);
+            }
             if (!roomName || typeof roomName !== 'string') return false;
-            return WIDE_SCREEN_ROOMS.has(roomName) || roomName.startsWith('avm_magaza_') || roomName.startsWith('house_');
+            return FALLBACK_WIDE.has(roomName) || roomName.startsWith('avm_magaza_') || roomName.startsWith('house_');
         }
     };
 
@@ -120,6 +107,8 @@
                 modalEl.style.margin = '0';
                 modalEl.style.left = initialLeft + 'px';
                 modalEl.style.top = initialTop + 'px';
+                modalEl.style.right = 'auto';
+                modalEl.style.bottom = 'auto';
             }
             if (!hasMoved) return;
 

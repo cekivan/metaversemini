@@ -381,8 +381,9 @@ function renderSeats(table) {
             const nameEl = document.getElementById(`bjSeatName_${idx}`);
             const leaveContainer = document.getElementById(`bjSeatLeaveContainer_${idx}`);
             if (nameEl) {
+                const esc = window.escapeHtml || (s => String(s ?? ''));
                 nameEl.className = `bj-player-name ${isMe ? 'is-me' : ''}`;
-                nameEl.innerHTML = `<span>${isMe ? '👤 Sen' : '👤 ' + seat.username}</span>`;
+                nameEl.innerHTML = `<span>${isMe ? '👤 Sen' : '👤 ' + esc(seat.username)}</span>`;
             }
             if (leaveContainer) {
                 leaveContainer.innerHTML = isMe ? `<button class="bj-leave-seat-btn" onclick="bjLeaveSeat(${idx})" title="Masadan Kalk">Masadan Kalk</button>` : '';
@@ -492,8 +493,9 @@ function renderControls(table) {
         if (infoText) {
             if (mySeat) {
                 if (table.state === 'PLAYER_TURNS') {
+                    const esc = window.escapeHtml || (s => String(s ?? ''));
                     let curSeat = table.seats[table.activeTurnSeatIndex];
-                    let curName = curSeat ? curSeat.username : "Oyuncu";
+                    let curName = esc(curSeat ? curSeat.username : "Oyuncu");
                     infoText.innerHTML = `Sıradaki oyuncu hamlesini yapıyor: <b>${curName}</b>...`;
                 } else if (table.state === 'DEALER_TURN') {
                     infoText.innerHTML = `Kasa kart çekiyor...`;

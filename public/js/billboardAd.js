@@ -83,8 +83,12 @@ function openBillboardAdModal() {
     const queueInfoEl = document.getElementById('adModalQueueInfo');
     if (queueInfoEl) {
         if (currentBillboardAd.activeAd) {
+            const esc = window.escapeHtml || (s => String(s ?? ''));
             let qLen = currentBillboardAd.queueLength || 0;
-            queueInfoEl.innerHTML = `⚠️ Şu an <b>${currentBillboardAd.activeAd.username}</b> kullanıcısının reklamı yayında (${currentBillboardAd.activeAd.secondsLeft} sn kaldı). ${qLen > 0 ? `Sırada <b>${qLen}</b> reklam var.` : 'Sırada bekleyen başka reklam yok, sizinki sıradaki olacak!'}`;
+            const liveSec = currentBillboardAd.activeAd.expiresAt
+                ? Math.max(0, Math.ceil((currentBillboardAd.activeAd.expiresAt - Date.now()) / 1000))
+                : (currentBillboardAd.activeAd.secondsLeft || 0);
+            queueInfoEl.innerHTML = `⚠️ Şu an <b>${esc(currentBillboardAd.activeAd.username)}</b> kullanıcısının reklamı yayında (${liveSec} sn kaldı). ${qLen > 0 ? `Sırada <b>${qLen}</b> reklam var.` : 'Sırada bekleyen başka reklam yok, sizinki sıradaki olacak!'}`;
         } else {
             queueInfoEl.innerHTML = `✨ Şu an pano boştur! Verdiğiniz reklam <b>hemen</b> yayına girecektir.`;
         }

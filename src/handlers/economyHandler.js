@@ -3,6 +3,7 @@ const dataManager = require('../dataManager');
 const petManager = require('../petManager');
 const { checkRateLimit, getOwn } = require('../utils/securityUtils');
 const { registerMysteryBoxHandlers } = require('./mysteryBoxHandler');
+const { registerQuestsAndLeaderboardHandlers } = require('./economy/questsAndLeaderboardHandler');
 const { MAX_LOOKS, normalizeModel, cleanK4C, looksOf } = require('../config/avatarModels');
 
 // Kuğu Bisikleti 5 Dakikalık Kiralama Zamanlayıcıları Havuzu
@@ -410,12 +411,18 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         } else {
             userData.avatar.outfit = null;
             players[socket.id].outfit = null;
-            if (newAv.shirt !== undefined && userOwnsAvatarPart(userData, ['tshirts', 'shirts'], newAv.shirt)) {
+            if (userData.avatar.model === 'k4c' && newAv.shirt === null) {
+                userData.avatar.shirt = null;
+                players[socket.id].shirt = null;
+            } else if (newAv.shirt !== undefined && userOwnsAvatarPart(userData, ['tshirts', 'shirts'], newAv.shirt)) {
                 userData.avatar.shirt = newAv.shirt;
                 userData.avatar.shirtColor = newAv.shirt;
                 userData.avatar.color = newAv.shirt;
             }
-            if (newAv.pants !== undefined && userOwnsAvatarPart(userData, ['pants'], newAv.pants)) userData.avatar.pants = newAv.pants;
+            if (userData.avatar.model === 'k4c' && newAv.pants === null) {
+                userData.avatar.pants = null;
+                players[socket.id].pants = null;
+            } else if (newAv.pants !== undefined && userOwnsAvatarPart(userData, ['pants'], newAv.pants)) userData.avatar.pants = newAv.pants;
         }
         if (newAv.shoes !== undefined && userOwnsAvatarPart(userData, ['shoes'], newAv.shoes)) userData.avatar.shoes = newAv.shoes;
         if (newAv.skinColor !== undefined && userOwnsAvatarPart(userData, ['skins'], newAv.skinColor)) userData.avatar.skinColor = newAv.skinColor;
@@ -537,8 +544,10 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         return dataManager.persistentData.users[uKey] || null;
     }
     function cleanLook(userData, av, model) {
-        if (model === 'k4c') return { k4c: cleanK4C(av.k4c, null, userData.gender === 'female') };
         const look = {};
+        if (model === 'k4c') {
+            look.k4c = cleanK4C(av.k4c, null, userData.gender === 'female');
+        }
         for (const part of Object.keys(LOOK_PARTS)) {
             const v = av[part];
             const known = typeof v === 'string' && v !== 'costume_invisibility' && userOwnsAvatarPart(userData, LOOK_PARTS[part], v);
@@ -716,6 +725,7 @@ function registerEconomyHandlers(io, socket, players, helpers) {
 
     socket.on('toggle_swan_boat', (data) => {
         if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'toggleSwan', 5, 2000)) return;
         const wantMount = !!(data && data.mounted);
         if (wantMount) {
             if (players[socket.id].hasHorse) {
@@ -898,101 +908,8 @@ function registerEconomyHandlers(io, socket, players, helpers) {
         io.to(room).emit('playerAvatarChange', { id: socket.id, avatar: userData.avatar, heldItem: players[socket.id].heldItem });
     });
 
-    // 4. LİDERLİK TABLOSU
-    socket.on('getLeaderboard', () => {
-        const isHuman = (name) => name && !name.startsWith('🤖') && !name.startsWith('bot_') && !name.includes('🤖') && !name.toLowerCase().includes('dayı') && !name.toLowerCase().includes('ismail') && !name.toLowerCase().includes('emmi');
-
-        let topBilliard = Object.entries(dataManager.persistentData.leaderboard.billiard || {})
-            .filter(([name]) => isHuman(name))
-            .map(([name, wins]) => ({ name, wins }))
-            .sort((a, b) => b.wins - a.wins).slice(0, 5);
-
-        let topBatak = Object.entries(dataManager.persistentData.leaderboard.batak || {})
-            .filter(([name]) => isHuman(name))
-            .map(([name, score]) => ({ name, score }))
-            .sort((a, b) => b.score - a.score).slice(0, 5);
-
-        let topTavla = Object.entries(dataManager.persistentData.leaderboard.tavla || {})
-            .filter(([name]) => isHuman(name))
-            .map(([name, wins]) => ({ name, wins }))
-            .sort((a, b) => b.wins - a.wins).slice(0, 5);
-
-        let topOkey101 = Object.entries(dataManager.persistentData.leaderboard.okey101 || {})
-            .filter(([name]) => isHuman(name))
-            .map(([name, wins]) => ({ name, wins }))
-            .sort((a, b) => b.wins - a.wins).slice(0, 5);
-
-        let topChess = Object.entries(dataManager.persistentData.leaderboard.chess || {})
-            .filter(([name]) => isHuman(name))
-            .map(([name, wins]) => ({ name, wins }))
-            .sort((a, b) => b.wins - a.wins).slice(0, 5);
-
-        socket.emit('leaderboardData', {
-            billiard: topBilliard,
-            batak: topBatak,
-            tavla: topTavla,
-            okey101: topOkey101,
-            chess: topChess
-        });
-    });
-
-    // 6. GÜNLÜK GÖREVLER (DAILY QUESTS)
-    socket.on('getDailyQuests', async () => { try {
-        if (!players[socket.id]) return;
-        let username = players[socket.id].name;
-        let quests = await dataManager.getUserDailyQuests(username);
-        socket.emit('dailyQuestsData', quests); } catch (err) { console.error('[Economy] getDailyQuests hatası:', err); }
-    });
-
-    socket.on('claimDailyQuest', async (questId) => {
-        if (!players[socket.id] || !questId) return;
-        if (!checkRateLimit(socket, 'claimDailyQuest', 5, 3000)) return;
-        let username = players[socket.id].name;
-        let res; try { res = await dataManager.claimQuestReward(username, questId); } catch (err) { console.error('[Economy] claimDailyQuest hatası:', err); return; }
-        if (res.success) {
-            if (players[socket.id]) players[socket.id].money = res.newMoney;
-            socket.emit('moneyUpdate', res.newMoney);
-            socket.emit('dailyQuestsData', res.quests);
-            socket.emit('systemMessage', res.msg);
-        } else {
-            socket.emit('gameError', res.msg);
-        }
-    });
-
-    // 6.5 HOŞ GELDİN REHBERİ (PAKET C1: Tek Seferlik Sunucu Doğrulamalı +250 TL Ödül)
-    socket.on('getOnboardingStatus', () => {
-        if (!players[socket.id]) return;
-        const status = dataManager.getOnboardingStatus(players[socket.id].name);
-        socket.emit('onboardingStatusData', status);
-    });
-
-    // Dolap/mağaza penceresi yalnızca istemcide açıldığı için bu adımı istemci bildirir
-    socket.on('onboardingStyleOpened', () => {
-        if (!players[socket.id]) return;
-        if (!checkRateLimit(socket, 'onboardingStyleOpened', 5, 5000)) return;
-        dataManager.markOnboardingStep(players[socket.id].name, 'style');
-    });
-
-    socket.on('claimOnboardingReward', async () => {
-        if (!players[socket.id]) return;
-        if (!checkRateLimit(socket, 'claimOnboardingReward', 3, 5000)) return;
-        const username = players[socket.id].name;
-        let res;
-        try {
-            res = await dataManager.claimOnboardingReward(username);
-        } catch (err) {
-            console.error('[Economy] claimOnboardingReward hatası:', err);
-            return;
-        }
-        if (res.success) {
-            if (players[socket.id]) players[socket.id].money = res.newMoney;
-            socket.emit('moneyUpdate', res.newMoney);
-            socket.emit('onboardingStatusData', { claimed: true, reward: res.reward });
-            socket.emit('onboardingRewardResult', res);
-        } else {
-            socket.emit('onboardingRewardResult', res);
-        }
-    });
+    // 4–6.5: Liderlik Tablosu, Günlük Görevler & Hoş Geldin Rehberi (Modüler Alt-Handler)
+    registerQuestsAndLeaderboardHandlers(io, socket, players);
 
     // 7. SKİN SETLERİ (AION 2 PRESET 1 - 2 - 3)
     socket.on('saveSkinSet', (data) => {
@@ -1126,17 +1043,17 @@ function registerEconomyHandlers(io, socket, players, helpers) {
 
     // 8. ŞANSLI KUTU (MYSTERY BOX) MEKANİĞİ (Modüler src/handlers/mysteryBoxHandler.js)
     registerMysteryBoxHandlers(io, socket, players, dataManager);
+}
 
-    socket.on('disconnect', () => {
-        if (playerKiraathaneDrinkTimers[socket.id]) {
-            clearTimeout(playerKiraathaneDrinkTimers[socket.id]);
-            delete playerKiraathaneDrinkTimers[socket.id];
-        }
-        if (playerCocktailTimers[socket.id]) {
-            clearTimeout(playerCocktailTimers[socket.id]);
-            delete playerCocktailTimers[socket.id];
-        }
-    });
+function handleEconomyDisconnect(socketId) {
+    if (playerKiraathaneDrinkTimers[socketId]) {
+        clearTimeout(playerKiraathaneDrinkTimers[socketId]);
+        delete playerKiraathaneDrinkTimers[socketId];
+    }
+    if (playerCocktailTimers[socketId]) {
+        clearTimeout(playerCocktailTimers[socketId]);
+        delete playerCocktailTimers[socketId];
+    }
 }
 
 function clearKiraathaneDrinkForPlayer(io, players, socketId, silent = false) {
@@ -1147,7 +1064,7 @@ function clearKiraathaneDrinkForPlayer(io, players, socketId, silent = false) {
     if (!players || !players[socketId]) return;
 
     let p = players[socketId];
-    const KIRAATHANE_HELD_ITEMS = ['cay', 'kahve', 'gazoz', 'limonata', 'kupa', 'cocktail_coconut'];
+    const KIRAATHANE_HELD_ITEMS = ['cay', 'kahve', 'gazoz', 'limonata', 'oralet', 'cocktail_coconut'];
     let held = p.heldItem;
     let isKiraathaneItem = p.isKiraathaneDrink || KIRAATHANE_HELD_ITEMS.includes(held);
 
@@ -1182,4 +1099,4 @@ function clearKiraathaneDrinkForPlayer(io, players, socketId, silent = false) {
     }
 }
 
-module.exports = { registerEconomyHandlers, playerSwanTimers, playerKiraathaneDrinkTimers, clearKiraathaneDrinkForPlayer };
+module.exports = { registerEconomyHandlers, handleEconomyDisconnect, playerSwanTimers, playerKiraathaneDrinkTimers, clearKiraathaneDrinkForPlayer };

@@ -67,7 +67,14 @@
                     if (discKeys.length > 0) {
                         let dPid = discKeys[0];
                         let dName = data.disconnectedPlayers[dPid].name;
-                        specBanner.innerHTML = `👁️ Yancısın | ⚠️ <b>${dName}</b> masadan ayrıldı! <button onclick="takeoverSeat('${data.tableId}', '${dPid}')" style="margin-left:8px; padding:3px 9px; background:#22c55e; color:white; border:none; border-radius:5px; font-weight:800; cursor:pointer;">💺 Boş Koltuğu Devral</button>`;
+                        const esc = window.escapeHtml || (s => String(s ?? ''));
+                        specBanner.innerHTML = `👁️ Yancısın | ⚠️ <b>${esc(dName)}</b> masadan ayrıldı! `;
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.textContent = '💺 Boş Koltuğu Devral';
+                        btn.style.cssText = 'margin-left:8px; padding:3px 9px; background:#22c55e; color:white; border:none; border-radius:5px; font-weight:800; cursor:pointer;';
+                        btn.addEventListener('click', () => { if (typeof window.takeoverSeat === 'function') window.takeoverSeat(data.tableId, dPid); });
+                        specBanner.appendChild(btn);
                     } else {
                         specBanner.innerHTML = `👁️ Amiral Battı Masasını İzliyorsun (Yancısın)`;
                     }
@@ -179,7 +186,8 @@
             const banner = document.getElementById('amiralStatusBanner');
             if (banner && serverAmiralData?.gameOver) {
                 let votesCount = Object.values(data.votes || {}).filter(v => v).length;
-                banner.innerHTML = `<span style="color:#facc15;">🔄 ${data.playerName} rövanş istedi (${votesCount}/${data.totalPlayers})</span>`;
+                const esc = window.escapeHtml || (s => String(s ?? ''));
+                banner.innerHTML = `<span style="color:#facc15;">🔄 ${esc(data.playerName)} rövanş istedi (${votesCount}/${data.totalPlayers})</span>`;
             }
         });
 
@@ -759,7 +767,8 @@
         if (serverAmiralData) {
             if (serverAmiralData.isSpectator) {
                 const winnerName = serverAmiralData.playerProfiles?.[serverAmiralData.winner]?.name || 'Oyuncu';
-                if (banner) banner.innerHTML = `<span style="color:#facc15; font-size:16px;">🏆 Muharebe bitti! Kazanan: ${winnerName}</span>`;
+                const esc = window.escapeHtml || (s => String(s ?? ''));
+                if (banner) banner.innerHTML = `<span style="color:#facc15; font-size:16px;">🏆 Muharebe bitti! Kazanan: ${esc(winnerName)}</span>`;
                 const specControls = document.getElementById('amiralSetupControls');
                 if (specControls) specControls.style.display = 'none'; // İzleyici rövanş oyu veremez
                 return;
@@ -860,10 +869,11 @@
             }
             let betText = serverAmiralData.bet > 0 ? `💰 Bahis: ${serverAmiralData.bet} TL` : `🌱 Ücretsiz`;
             let potText = serverAmiralData.pot > 0 ? `🏆 Dev Pot: ${serverAmiralData.pot} TL` : `🏆 Pot: 0 TL`;
+            const esc = window.escapeHtml || (s => String(s ?? ''));
             bannerEl.innerHTML = `
                 <span style="color:#facc15;">${betText}</span>
                 <span style="color:#4ade80;">${potText}</span>
-                <span style="color:#38bdf8;">🎲 ${serverAmiralData.tableId}</span>
+                <span style="color:#38bdf8;">🎲 ${esc(serverAmiralData.tableId)}</span>
             `;
             bannerEl.style.display = 'flex';
         } else if (bannerEl) {
@@ -939,7 +949,8 @@
         if (banner) {
             if (serverAmiralData) {
                 let curPid = serverAmiralData.players[serverAmiralData.turnIndex];
-                let curName = serverAmiralData.playerProfiles?.[curPid]?.name || 'Oyuncu';
+                const esc = window.escapeHtml || (s => String(s ?? ''));
+                let curName = esc(serverAmiralData.playerProfiles?.[curPid]?.name || 'Oyuncu');
                 let lastRes = serverAmiralData.lastShotResult;
                 let wasLastHit = lastRes && lastRes.hit && !serverAmiralData.gameOver;
 
@@ -957,7 +968,7 @@
                     }
                 } else {
                     let oppPid = serverAmiralData.players.find(p => p !== socket.id);
-                    let oppName = (oppPid && serverAmiralData.playerProfiles?.[oppPid]?.name) || 'Düşman';
+                    let oppName = esc((oppPid && serverAmiralData.playerProfiles?.[oppPid]?.name) || 'Düşman');
                     if (wasLastHit && lastRes.playerId === oppPid) {
                         banner.innerHTML = `<span style="color:#f87171; font-weight:800;">💥 <b>${oppName}</b> isabet sağladı, tekrar ateş ediyor...</span>`;
                     } else {

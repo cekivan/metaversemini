@@ -31,9 +31,13 @@
         function ensure() {
             if (!userPrefs.sound) return null;
             if (!ctx) {
-                const AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return null;
-                ctx = new AC();
+                if (window.audioCtx) {
+                    ctx = window.audioCtx;
+                } else {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return null;
+                    ctx = new AC();
+                }
             }
             if (ctx.state === 'suspended') ctx.resume().catch(() => {});
             if (!noiseBuf && ctx) {
@@ -1956,10 +1960,14 @@
                 if (sec <= 10 && sec > 0 && sec < lastTickSec && currentData.myTurn) {
                     lastTickSec = sec; SFX.tick(sec <= 5);
                 }
-                const tc = document.getElementById('ok3dTimerChip');
-                if (tc) {
-                    tc.textContent = `⏱️ ${currentData.myTurn ? 'Sende' : (currentData.turnPlayerName || '')} ${sec}s`;
-                    tc.classList.toggle('urgent', sec <= 10);
+                const nextChipText = `⏱️ ${currentData.myTurn ? 'Sende' : (currentData.turnPlayerName || '')} ${sec}s`;
+                if (nextChipText !== tick._lastChipText) {
+                    tick._lastChipText = nextChipText;
+                    const tc = document.getElementById('ok3dTimerChip');
+                    if (tc) {
+                        tc.textContent = nextChipText;
+                        tc.classList.toggle('urgent', sec <= 10);
+                    }
                 }
             }
 
@@ -2070,29 +2078,34 @@
         }
     }
 
+    let showPromise = null;
     async function show() {
-        ensureCSS();
-        buildOverlayDOM();
-        const th = await ensureThree();
-        if (!th || !initScene()) {
-            switchToClassic2D(false);
-            return false;
-        }
-        const ov = document.getElementById('okey101_3dOverlay');
-        if (ov) ov.classList.add('active');
-        isVisible = true;
-        if (renderer && camera) {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        }
-        startLoop();
-        if (currentData) {
-            renderSeatsAndHeader(currentData);
-            render3DRack(currentData);
-            rebuild3DFromData(currentData);
-        }
-        return true;
+        if (showPromise) return showPromise;
+        showPromise = (async () => {
+            ensureCSS();
+            buildOverlayDOM();
+            const th = await ensureThree();
+            if (!th || !initScene()) {
+                switchToClassic2D(false);
+                return false;
+            }
+            const ov = document.getElementById('okey101_3dOverlay');
+            if (ov) ov.classList.add('active');
+            isVisible = true;
+            if (renderer && camera) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+            startLoop();
+            if (currentData) {
+                renderSeatsAndHeader(currentData);
+                render3DRack(currentData);
+                rebuild3DFromData(currentData);
+            }
+            return true;
+        })().finally(() => { showPromise = null; });
+        return showPromise;
     }
 
     function hide() {

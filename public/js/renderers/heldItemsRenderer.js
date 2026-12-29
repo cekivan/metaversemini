@@ -35,9 +35,12 @@ function drawHeldItem(targetCtx, pX, pY, heldItem, isPreview = false, facing = '
 
     targetCtx.save();
 
-    // Dinamik El Pozisyonu Çapaları (Klasik 2 vs Klasik Chibi)
+    // Dinamik El Pozisyonu Çapaları (Evrensel Soket Sözleşmesi → Klasik 2 → Klasik Chibi)
     let handX, handY;
-    if (model === 'classic_2') {
+    if (p && p._activeSockets && p._activeSockets.handNear) {
+        handX = p._activeSockets.handNear.x;
+        handY = p._activeSockets.handNear.y;
+    } else if (model === 'classic_2') {
         // Klasik 2 Modeline (Sabit El Pozisyonu) Tam Milimetrik Senkron El Koordinatları
         if (f === 'down') {
             handX = pX + 9.0; handY = pY + 6.2;

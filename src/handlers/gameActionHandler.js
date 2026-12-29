@@ -6,83 +6,7 @@ const { checkRateLimit } = require('../utils/securityUtils');
 const { transferSeat } = require('../utils/seatTransfer');
 const { canPlayBetGame, BET_GAME_LEVEL_MESSAGE } = require('../utils/transferRules');
 const { registerBoardGameActionHandlers } = require('./boardGameActionHandler');
-const { addPlayerXP } = require('../utils/levelSystem');
-
-/**
- * Masa oyunu tamamlandığında XP ve rozet sayacı dağıtımı:
- * - Masada en az 2 gerçek insan yoksa XP ve rozet sayacı İŞLEME ALINMAZ.
- * - Gerçek katılımcıların her biri için uData.gamerGamesCount artırılır.
- * - XP Dağıtımı:
- *   - batak, okey, okey101, dostkazigi: Kazanan 15 XP, Kaybeden 6 XP
- *   - chess, tavla, billiard: Kazanan 8 XP, Kaybeden 4 XP
- *   - xox, amiral: Kazanan 2 XP, Kaybeden 1 XP
- * - addPlayerXP(io, players, socketId, uData, xp, 'masa_oyunu') çağrılır.
- */
-function handleTableGameEndXP(io, players, gameType, playerParticipants, winnerIdentifiers = []) {
-    if (!playerParticipants || !Array.isArray(playerParticipants) || playerParticipants.length === 0) return;
-
-    // Bot Kontrolü
-    const isBot = (p) => {
-        if (!p) return true;
-        const pid = typeof p === 'string' ? p : (p.socketId || p.pid || p.id);
-        const prof = typeof p === 'object' ? p : null;
-        const name = (prof && prof.name) || (players && pid && players[pid] && players[pid].name) || '';
-        return !pid || pid.startsWith('bot_') || (prof && prof.isBot) || name.startsWith('🤖') || name.includes('🤖');
-    };
-
-    const realHumans = playerParticipants.filter(p => !isBot(p));
-    if (realHumans.length < 2) {
-        // Masada en az 2 gerçek insan yoksa XP ve rozet sayacı işleme alınmaz!
-        return;
-    }
-
-    const winners = Array.isArray(winnerIdentifiers) ? winnerIdentifiers : [winnerIdentifiers];
-
-    realHumans.forEach(p => {
-        const socketId = typeof p === 'string' ? p : (p.socketId || p.pid || p.id);
-        const name = (typeof p === 'object' && p.name) || (players && socketId && players[socketId] && players[socketId].name) || (typeof p === 'string' ? p : '');
-        const uKey = dataManager.findUserKey(name) || name;
-        const uData = (uKey && dataManager.persistentData.users[uKey]);
-        if (!uData) return;
-
-        // Rozet kontrolü ve senkronizasyonu
-        if (typeof dataManager.checkAndAwardBadgeLevelUp === 'function') {
-            dataManager.checkAndAwardBadgeLevelUp(name, 'gamer');
-        }
-        if (players && socketId && players[socketId]) {
-            players[socketId].gamerGamesCount = uData.gamerGamesCount;
-        }
-
-        // Kazanan tespiti
-        const isWinner = winners.some(w => {
-            if (!w) return false;
-            if (typeof w === 'string') {
-                return w === socketId || w.toLowerCase() === name.toLowerCase();
-            }
-            if (typeof w === 'object') {
-                return (w.socketId && w.socketId === socketId) || (w.name && w.name.toLowerCase() === name.toLowerCase());
-            }
-            return false;
-        });
-
-        // XP Puanlaması
-        let xp = 0;
-        const g = (gameType || '').toLowerCase();
-        if (['batak', 'okey', 'okey101', 'dostkazigi'].includes(g)) {
-            xp = isWinner ? 15 : 6;
-        } else if (['chess', 'tavla', 'billiard'].includes(g)) {
-            xp = isWinner ? 8 : 4;
-        } else if (['xox', 'amiral', 'amiralbatti'].includes(g)) {
-            xp = isWinner ? 2 : 1;
-        } else {
-            xp = isWinner ? 8 : 4;
-        }
-
-        addPlayerXP(io, players, socketId, uData, xp, 'masa_oyunu');
-    });
-
-    dataManager.savePersistentData();
-}
+const { addPlayerXP, handleTableGameEndXP } = require('../utils/levelSystem');
 
 // Ücretsiz iki kişilik oyunu bitirir ve masayı kapatır
 function closeFreeDuel(io, players, gid, g, sid, pName) {
@@ -215,6 +139,10 @@ function handlePlayerLeaveTable(io, players, targetSocket, silent = false, { dro
                     if (gameCoordinator.okey101AfkTimers && gameCoordinator.okey101AfkTimers[gid]) {
                         clearTimeout(gameCoordinator.okey101AfkTimers[gid]);
                         delete gameCoordinator.okey101AfkTimers[gid];
+                    }
+                    if (g && g.nextRoundTimer) {
+                        clearTimeout(g.nextRoundTimer);
+                        delete g.nextRoundTimer;
                     }
                     if (gameCoordinator.batakAfkTimers && gameCoordinator.batakAfkTimers[gid]) {
                         clearTimeout(gameCoordinator.batakAfkTimers[gid]);
@@ -387,7 +315,9 @@ function handlePlayerLeaveTable(io, players, targetSocket, silent = false, { dro
                         }
                     });
                     if (res.isFull) {
-                        gameCoordinator.startGameForTable(t.id, t, "kafe", io, players);
+                        const humanPid = t.players.find(pid => !String(pid).startsWith('bot_') && players[pid]);
+                        const lobbyRoom = (humanPid && players[humanPid]?.room) || 'kafe';
+                        gameCoordinator.startGameForTable(t.id, t, lobbyRoom, io, players);
                     }
                 }
             }
@@ -568,12 +498,13 @@ function registerGameActionHandlers(io, socket, players) {
         let game = gameCoordinator.getActiveGame(tableId);
         if (!table && !game) return;
 
+        const isAdmin = dataManager.isUserAdmin ? dataManager.isUserAdmin(players[socket.id].name) : !!players[socket.id].isAdmin;
         let isOwner = (
             (table && (
                 table.creatorId === socket.id ||
                 (table.creatorUserId && String(table.creatorUserId).toLowerCase() === String(players[socket.id].name).toLowerCase())
             )) ||
-            players[socket.id].isAdmin
+            isAdmin
         );
 
         let isDuel = (
@@ -587,7 +518,7 @@ function registerGameActionHandlers(io, socket, players) {
         );
 
         // Aktif devam eden bir oyun varken masayı silmek yerine yalnızca ayrılma işlemi yap
-        if (game && !game.gameOver && game.phase !== 'game_over' && !players[socket.id].isAdmin) {
+        if (game && !game.gameOver && game.phase !== 'game_over' && !isAdmin) {
             if (isParticipant) handlePlayerLeaveTable(io, players, socket, false);
             return;
         }
@@ -652,7 +583,9 @@ function registerGameActionHandlers(io, socket, players) {
             gameCoordinator.sendChessUpdate(game, io);
         }
 
-        io.to(tableId).emit('systemMessage', `👁️ ${players[socket.id]?.name || "Biri"} masayı izlemeye başladı.`);
+        const specMsg = `👁️ ${players[socket.id]?.name || "Biri"} masayı izlemeye başladı.`;
+        game.players.forEach(pid => { if (!String(pid).startsWith('bot_')) io.to(pid).emit('systemMessage', specMsg); });
+        game.spectators.forEach(sid => io.to(sid).emit('systemMessage', specMsg));
     });
 
     // 6. MASA REAKSİYONU

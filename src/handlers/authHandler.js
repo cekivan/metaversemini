@@ -3,6 +3,7 @@ const tableManager = require('../tableManager');
 const gameCoordinator = require('../gameCoordinator');
 const fatherPetManager = require('../fatherPetManager');
 const petManager = require('../petManager');
+const botanicHandler = require('./botanicHandler');
 const { givePlayerHorseWithTimer } = require('./ganyanHandler');
 const { calculateLevel, getRequiredTotalXP, getDeltaXP } = require('../utils/levelSystem');
 const { checkRateLimit } = require('../utils/securityUtils');
@@ -126,7 +127,9 @@ function registerAuthHandlers(io, socket, players, helpers) {
             jammerExpiresAt: uData.jammerExpiresAt || 0,
             anonMaskExpiresAt: uData.anonMaskExpiresAt || 0,
             neonRedNickExpiresAt: uData.neonRedNickExpiresAt || 0,
-            invisibilityExpiresAt: uData.invisibilityExpiresAt || 0
+            invisibilityExpiresAt: uData.invisibilityExpiresAt || 0,
+            isAshed: !!(uData.isAshed && uData.ashedUntil && Date.now() < uData.ashedUntil),
+            ashedUntil: (uData.ashedUntil && Date.now() < uData.ashedUntil) ? uData.ashedUntil : 0
         };
 
         const isAdmin = players[socket.id].isAdmin;
@@ -496,8 +499,18 @@ function registerAuthHandlers(io, socket, players, helpers) {
             players[socket.id].name = newUsername;
             players[socket.id].isGuest = false;
 
-            // Aktif bir oyun masasında oturuyorsa playerProfiles içindeki adı da anında güncelle (el sonu kazanç/XP kaybını önler)
+            // Aktif pet, çiftlik ve masa sahipliği referanslarını yeni kullanıcı adına aktar
             try {
+                if (typeof fatherPetManager.renameOwner === 'function') fatherPetManager.renameOwner(oldName, newUsername);
+                if (typeof petManager.renameOwner === 'function') petManager.renameOwner(oldName, newUsername);
+                if (typeof botanicHandler.renameFarmOwner === 'function') botanicHandler.renameFarmOwner(oldName, newUsername);
+                const allTables = tableManager.getTables ? tableManager.getTables() : {};
+                for (const tid in allTables) {
+                    const t = allTables[tid];
+                    if (t && t.creatorUserId && String(t.creatorUserId).toLowerCase() === oldName.toLowerCase()) {
+                        t.creatorUserId = newUsername;
+                    }
+                }
                 const activeGames = gameCoordinator.getActiveGames();
                 for (const tid in activeGames) {
                     const g = activeGames[tid];

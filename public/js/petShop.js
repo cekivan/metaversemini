@@ -189,9 +189,10 @@ window.requestBuyPet = requestBuyPet;
         const noticeEl = document.getElementById('petShopActivePetNotice');
         if (noticeEl) {
             if (data.activePet) {
+                const esc = window.escapeHtml || (s => String(s ?? ''));
                 const mins = Math.ceil(data.activePet.remainingMs / 60000);
                 noticeEl.style.display = 'block';
-                noticeEl.innerHTML = `⏳ Şu anda aktif bir yoldaşın var: <b>${data.activePet.name} (${data.activePet.emoji})</b> (${mins} dk kaldı). Yeni bir pet alırsan eskisinin yerini alır.`;
+                noticeEl.innerHTML = `⏳ Şu anda aktif bir yoldaşın var: <b>${esc(data.activePet.name)} (${esc(data.activePet.emoji)})</b> (${mins} dk kaldı). Yeni bir pet alırsan eskisinin yerini alır.`;
             } else {
                 noticeEl.style.display = 'none';
             }

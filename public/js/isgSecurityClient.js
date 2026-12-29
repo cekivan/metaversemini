@@ -996,18 +996,8 @@
     window.buyOrEquipIsgItem = buyOrEquipIsgItem;
     window.renderIsgShopUI = renderIsgShopUI;
 
-    // Canlı Bakiye ve Gardırop Güncelleme Dinleyicileri
+    // Canlı Gardırop Güncelleme Dinleyicisi (moneyUpdate merkezi EconomyManager tarafından yönetilir)
     if (typeof socket !== 'undefined' && socket) {
-        socket.on('moneyUpdate', (money) => {
-            const amt = (typeof money === 'object' && money !== null && money.money !== undefined) ? money.money : money;
-            const num = (typeof amt === 'number') ? amt : (parseInt(amt, 10) || 0);
-            window.myMoney = num;
-            const balEl = document.getElementById('isgShopBalance');
-            if (balEl) balEl.innerText = `${num.toLocaleString('tr-TR')} TL`;
-            if (document.getElementById('isgSafetyShopModal')?.style.display === 'flex') {
-                renderIsgShopUI();
-            }
-        });
         socket.on('wardrobeUpdate', (data) => {
             const av = (data && data.avatar) || {};
             const worn = [...pendingIsgItems].find(id => av.hat === id || av.shirt === id);

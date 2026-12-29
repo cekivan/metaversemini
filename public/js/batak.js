@@ -84,7 +84,8 @@ socket.on('batakUpdate', (data) => {
                 vacantSeatPid = pid;
                 vacantSeatName = pInfo.name;
             }
-            scoreboardDiv.innerHTML += `<div style="color: ${color}; font-weight: bold; margin: 0 5px;">${turnIcon}${pInfo.name}${discBadge}: Puan ${pInfo.score} <span style="font-weight:normal; font-size:12px;">(El: ${pInfo.tricks})</span></div>`;
+            const esc = window.escapeHtml || (s => String(s ?? ''));
+            scoreboardDiv.innerHTML += `<div style="color: ${color}; font-weight: bold; margin: 0 5px;">${turnIcon}${esc(pInfo.name)}${discBadge}: Puan ${pInfo.score} <span style="font-weight:normal; font-size:12px;">(El: ${pInfo.tricks})</span></div>`;
         });
     }
 
@@ -99,7 +100,14 @@ socket.on('batakUpdate', (data) => {
         if (data.isSpectator) {
             specBanner.style.display = 'block';
             if (vacantSeatPid) {
-                specBanner.innerHTML = `👁️ Yancısın | ⚠️ <b>${vacantSeatName}</b> masadan ayrıldı! <button onclick="takeoverSeat('${data.tableId}', '${vacantSeatPid}')" style="margin-left: 8px; padding: 4px 10px; background: #27ae60; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">💺 Boş Koltuğu Devral (${vacantSeatName} yerine)</button>`;
+                const esc = window.escapeHtml || (s => String(s ?? ''));
+                specBanner.innerHTML = `👁️ Yancısın | ⚠️ <b>${esc(vacantSeatName)}</b> masadan ayrıldı! `;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = `💺 Boş Koltuğu Devral (${vacantSeatName} yerine)`;
+                btn.style.cssText = 'margin-left: 8px; padding: 4px 10px; background: #27ae60; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.3);';
+                btn.addEventListener('click', () => { if (typeof window.takeoverSeat === 'function') window.takeoverSeat(data.tableId, vacantSeatPid); });
+                specBanner.appendChild(btn);
             } else {
                 specBanner.innerHTML = `👁️ İzleyici Modu (Yancısın) - Oyuncuları izliyorsun`;
             }

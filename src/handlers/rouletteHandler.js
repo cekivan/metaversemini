@@ -107,6 +107,24 @@ function registerRouletteHandlers(io, socket, players) {
             socket.emit('roulette_error', 'Geçersiz bahis isteği.');
             return;
         }
+        const curRoom = players[socket.id].room || '';
+        const isCasinoRoom = (curRoom === 'dedenin_yeri' || curRoom === 'vip_casino');
+        let isHouseWithRoulette = false;
+        if (!isCasinoRoom && curRoom.startsWith('house_') && dataManager.parseHouseRoom) {
+            const parsed = dataManager.parseHouseRoom(curRoom);
+            if (parsed && parsed.owner) {
+                const oKey = (dataManager.findUserKey ? dataManager.findUserKey(parsed.owner) : null) || parsed.owner;
+                const oData = dataManager.persistentData.users[oKey];
+                const hObj = (oData && oData.houses && parsed.houseType && oData.houses[parsed.houseType]) || (oData && oData.house);
+                if (hObj && Array.isArray(hObj.furniture) && hObj.furniture.some(f => f && f.id === 'roulette_table')) {
+                    isHouseWithRoulette = true;
+                }
+            }
+        }
+        if (!isCasinoRoom && !isHouseWithRoulette) {
+            socket.emit('roulette_error', 'Rulet oynamak için rulet masası bulunan mekanda olmalısınız!');
+            return;
+        }
 
         if (!checkRateLimit(socket, 'roulette_spin', 1, 4500)) {
             socket.emit('roulette_error', 'Lütfen çarkın durmasını bekleyin.');

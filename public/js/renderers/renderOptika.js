@@ -2732,15 +2732,8 @@
     window.OPTIKA_SEATS = OPTIKA_SEATS;
     window.OPTIKA_KENAN = OPTIKA_KENAN;
 
-    // Canlı Bakiye Güncellemesi (Optik Butiği)
+    // Canlı Gardırop Bakiye Senkronu (moneyUpdate merkezi EconomyManager tarafından yönetilir)
     if (typeof socket !== 'undefined' && socket) {
-        socket.on('moneyUpdate', (money) => {
-            const amt = (typeof money === 'object' && money !== null && money.money !== undefined) ? money.money : money;
-            const num = (typeof amt === 'number') ? amt : (parseInt(amt, 10) || 0);
-            window.myMoney = num;
-            const balEl = document.getElementById('optika-user-balance');
-            if (balEl) balEl.innerText = `${num.toLocaleString('tr-TR')} TL`;
-        });
         socket.on('wardrobeUpdate', () => {
             const balEl = document.getElementById('optika-user-balance');
             if (balEl && typeof window.myMoney !== 'undefined') {

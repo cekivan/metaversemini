@@ -287,8 +287,9 @@
             if (!voteData) return;
             const statusEl = document.getElementById('chessRematchVotesText');
             if (statusEl) {
+                const esc = window.escapeHtml || (s => String(s ?? ''));
                 let votesCount = Object.values(voteData.votes || {}).filter(v => v).length;
-                statusEl.innerHTML = `<span style="color:#facc15;">🔄 ${voteData.playerName} rövanş istedi (${votesCount}/${voteData.totalPlayers})</span>`;
+                statusEl.innerHTML = `<span style="color:#facc15;">🔄 ${esc(voteData.playerName)} rövanş istedi (${votesCount}/${voteData.totalPlayers})</span>`;
             }
         });
     }
@@ -311,8 +312,9 @@
         const bottomPid = data.players.find(p => data.playerColors[p] === bottomColor);
         const topPid = data.players.find(p => data.playerColors[p] === topColor);
 
-        const bottomName = bottomPid ? (data.playerProfiles[bottomPid]?.name || "Oyuncu") : "Oyuncu";
-        const topName = topPid ? (data.playerProfiles[topPid]?.name || "Oyuncu") : "Oyuncu";
+        const esc = window.escapeHtml || (s => String(s ?? ''));
+        const bottomName = esc(bottomPid ? (data.playerProfiles[bottomPid]?.name || "Oyuncu") : "Oyuncu");
+        const topName = esc(topPid ? (data.playerProfiles[topPid]?.name || "Oyuncu") : "Oyuncu");
 
         // İsim ve Rozet Güncellemeleri
         const topNameEl = document.getElementById('chessTopPlayerName');

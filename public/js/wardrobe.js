@@ -482,22 +482,7 @@ window.WARDROBE_PAGE_SIZE = WARDROBE_PAGE_SIZE;
 var isWardrobeOpen = false;
 window.isWardrobeOpen = isWardrobeOpen;
 
-function getPlayerGender() {
-    if (typeof myId !== 'undefined' && typeof players !== 'undefined' && players && players[myId]) {
-        if (players[myId].gender) return players[myId].gender;
-        if (players[myId].avatar && players[myId].avatar.gender) return players[myId].avatar.gender;
-    }
-    if (typeof myAvatar !== 'undefined' && myAvatar && myAvatar.gender) {
-        return myAvatar.gender;
-    }
-    if (typeof window !== 'undefined') {
-        if (window.myGender) return window.myGender;
-        if (window.selectedGender) return window.selectedGender;
-        if (window.selectedRegisterGender) return window.selectedRegisterGender;
-    }
-    return 'male';
-}
-window.getPlayerGender = getPlayerGender;
+// getPlayerGender tek kaynak olarak main.js içinde tanımlıdır.
 
 function setWardrobeGenderFilter(filter) {
     wardrobeGenderFilter = filter;
@@ -543,62 +528,6 @@ function updateMoneyDisplay(amount) {
     const num = (typeof amt === 'number') ? amt : (parseInt(amt, 10) || 0);
     myMoney = num;
     window.myMoney = num;
-    window.userMoney = num;
-
-    if (typeof players !== 'undefined' && typeof myId !== 'undefined' && players && players[myId]) {
-        players[myId].money = num;
-    }
-
-    const fmtTL = `${num.toLocaleString('tr-TR')} TL`;
-    const fmtNum = num.toLocaleString('tr-TR');
-
-    // 1. Ana HUD & Menü Rozetleri
-    const uBadge = document.getElementById('userMoneyDisplay');
-    if (uBadge) uBadge.innerText = fmtNum;
-    const badge = document.getElementById('moneyDisplay');
-    if (badge) badge.innerText = fmtNum;
-    const wBadge = document.getElementById('wardrobeMoneyDisplay');
-    if (wBadge) wBadge.innerText = fmtNum;
-    const mBadge = document.getElementById('marketMoneyDisplay');
-    if (mBadge) mBadge.innerText = fmtNum;
-
-    // 2. Dükkan & Mağaza Modalları (Botanik, İSG, Optik, Pet Shop, Butik, VIP Tekin)
-    const pBadge = document.getElementById('petShopUserMoney');
-    if (pBadge) pBadge.innerText = fmtTL;
-    const aBadge = document.getElementById('animalBoutiqueUserMoney');
-    if (aBadge) aBadge.innerText = fmtTL;
-    const bSupBadge = document.getElementById('botanicSupplierBalance');
-    if (bSupBadge) bSupBadge.innerText = fmtTL;
-    const bMktBadge = document.getElementById('botanicMarketBalance');
-    if (bMktBadge) bMktBadge.innerText = fmtTL;
-    const isgBadge = document.getElementById('isgShopBalance');
-    if (isgBadge) isgBadge.innerText = fmtTL;
-    const tekinBadge = document.getElementById('tekinShopUserMoney');
-    if (tekinBadge) tekinBadge.innerText = fmtTL;
-    const optikBadge = document.getElementById('optika-user-balance');
-    if (optikBadge) optikBadge.innerText = fmtTL;
-    const adBadge = document.getElementById('adModalUserMoney');
-    if (adBadge) adBadge.innerText = fmtNum;
-    const barberBadge = document.getElementById('barberShopBalance');
-    if (barberBadge) barberBadge.innerText = fmtTL;
-
-    // 3. Kumarhane & Masa Oyunları
-    const bjBadge = document.getElementById('bjUserMoney');
-    if (bjBadge) bjBadge.innerText = fmtNum;
-    const roBadge = document.getElementById('rouletteUserBalance');
-    if (roBadge) roBadge.innerText = fmtNum;
-    const slotBadge = document.getElementById('slotUserBalance');
-    if (slotBadge) slotBadge.innerText = fmtNum;
-
-    // 4. Emlak & Konut
-    const hcBadge = document.getElementById('houseConfirmBalance');
-    if (hcBadge) hcBadge.innerHTML = `Mevcut Bakiyeniz: <b>${fmtTL}</b>`;
-    const lmBadge = document.getElementById('lemonadePlayerBalance');
-    if (lmBadge) lmBadge.innerHTML = `Mevcut Bakiyeniz: <b>${fmtTL}</b>`;
-
-    try {
-        window.dispatchEvent(new CustomEvent('balanceChanged', { detail: { money: num } }));
-    } catch (_) {}
     return num;
 }
 window.updateMoneyDisplay = updateMoneyDisplay;
@@ -610,21 +539,6 @@ function updateDiamondDisplay(amount) {
     const amt = (typeof amount === 'object' && amount !== null && amount.diamonds !== undefined) ? amount.diamonds : amount;
     const num = (typeof amt === 'number') ? amt : (parseInt(amt, 10) || 0);
     window.myDiamonds = num;
-    if (typeof players !== 'undefined' && typeof myId !== 'undefined' && players && players[myId]) {
-        players[myId].diamonds = num;
-    }
-    const fmtNum = num.toLocaleString('tr-TR');
-    const dEl = document.getElementById('myDiamonds');
-    if (dEl) dEl.innerText = fmtNum;
-    const cEl = document.getElementById('diamondBadgeContainer');
-    if (cEl) cEl.style.display = 'flex';
-
-    if (window.miningClient && window.miningClient.state) {
-        window.miningClient.state.diamonds = num;
-    }
-    try {
-        window.dispatchEvent(new CustomEvent('diamondsChanged', { detail: { diamonds: num } }));
-    } catch (_) {}
     return num;
 }
 window.updateDiamondDisplay = updateDiamondDisplay;
@@ -656,48 +570,18 @@ function normalizeAvatarModel(model) {
 window.normalizeAvatarModel = normalizeAvatarModel;
 
 function itemMatchesModel(itemModel, currentModel, item = null) {
-    // K4C kendi parçalarını giyer; mağazadakilerden yalnızca tüm karakteri kaplayan kostümler ona olur
-    if (currentModel === 'k4c') return !!(item && item.id && item.id.startsWith('costume_'));
-    const isK2User = (currentModel === 'karakter_2' || currentModel === 'character_2');
-
-    // İstisnalar: Görünmezlik pelerini, kostümler, Sokak Kova Şapka ve Bileklikli Sneakers her iki karaktere de aittir
-    const isSpecialExemption = item && (
-        item.id === 'costume_invisibility' || 
-        item.id === 'outfit_invisibility' || 
-        item.id === 'k2_skater_bucket' ||
-        item.id === 'shoes_k2_high_sneakers' ||
-        item.id === 'shoes_k2_nb_runner' ||
-        item.id === 'outfit_k2_cat' ||
-        item.id === 'hair_curly_brown' ||
-        (item.id && item.id.startsWith('costume_'))
-    );
-
-    // K1 (Klasik) kullanıcısının gardırobundan "K2" yazan tüm eşyalar kesinlikle kaldırılsın
-    if (!isK2User && !isSpecialExemption) {
-        if (item && item.name && (item.name.includes('K2') || item.name.includes('k2'))) {
-            return false;
-        }
-        if (itemModel === 'karakter_2' || itemModel === 'character_2') {
-            return false;
-        }
-    }
-
-    // K2 (Eklemli) kullanıcısı için model eşleşmesi
-    if (isK2User) {
-        if (itemModel === 'karakter_2' || itemModel === 'all') return true;
-        if (Array.isArray(itemModel) && itemModel.includes('karakter_2')) return true;
-        // Klasik modele özel eşyalar K2'de listelenmesin
-        if (itemModel === 'classic' || itemModel === 'classic_2') return false;
-        if (Array.isArray(itemModel) && !itemModel.includes('all') && !itemModel.includes('karakter_2')) return false;
+    const cur = normalizeAvatarModel(currentModel);
+    // K2 ve K4C (ve gelecekteki modern karakterler) Evrensel İskelet Motoru v2 ile
+    // tüm modern + klasik mağaza kıyafetlerini ortak gardırop olarak paylaşır.
+    if (cur === 'karakter_2' || cur === 'k4c') {
         return true;
     }
-
-    // K1 (Klasik) kullanıcısı için model eşleşmesi
+    // Karakter 1 (classic_2): kendi klasik retro gardırobu + ortak ('all') eşyalarla ayrı tutulur.
     if (!itemModel || itemModel === 'all') return true;
     if (Array.isArray(itemModel)) {
-        return itemModel.includes(currentModel) || itemModel.includes('classic') || itemModel.includes('classic_2');
+        return itemModel.includes('classic_2') || itemModel.includes('classic');
     }
-    return itemModel === currentModel || itemModel === 'classic' || itemModel === 'classic_2';
+    return itemModel === 'classic_2' || itemModel === 'classic';
 }
 
 function sanitizeAvatarForModel(av, targetModel) {
@@ -706,23 +590,32 @@ function sanitizeAvatarForModel(av, targetModel) {
     if (!av.watch) av.watch = 'none';
     av.model = targetModel;
 
-    // Eğer K1 (Klasik) modeline geçildiyse, K2 özel kıyafetlerini klasik varsayılanlara sıfırla
+    // Eğer Karakter 1 (Klasik) modeline geçildiyse, K2/K4C özel parçalarını klasik varsayılanlara sıfırla
     if (targetModel === 'classic_2') {
-        if (av.shirt && (av.shirt.startsWith('top_k2_') || av.shirt === 'k2_cyber_street' || av.shirt === 'k2_graffiti_oversize')) {
+        const k4cTops = ['tee_street_04', 'hoodie_urban', 'crop_sport', 'shirt_classic', 'jacket_bomber'];
+        const k4cPants = ['pants_cargo', 'jeans_classic', 'shorts_street', 'skirt_pleated'];
+        const k4cShoes = ['sneaker_street', 'sneaker_runner', 'boot_urban'];
+        if (av.shirt && (av.shirt.startsWith('top_k2_') || av.shirt === 'k2_cyber_street' || av.shirt === 'k2_graffiti_oversize' || k4cTops.includes(av.shirt))) {
             av.shirt = '#3b82f6';
             av.color = '#3b82f6';
         }
-        if (av.pants && av.pants.startsWith('pants_k2_')) {
+        if (av.pants && (av.pants.startsWith('pants_k2_') || k4cPants.includes(av.pants))) {
             av.pants = 'pants_classic_jeans';
         }
-        if (av.hat && (av.hat.startsWith('hair_k2_') || av.hat === 'hair_k2_flaming_fire')) {
+        if (av.hair && (av.hair.startsWith('hair_k2_') || av.hair.startsWith('hair_fade_') || av.hair === 'hair_long_waves' || av.hair === 'hair_wolf_cut')) {
+            av.hair = 'none';
+        }
+        if (av.hat && (av.hat.startsWith('hair_k2_') || av.hat === 'k4c_hat_beanie')) {
             av.hat = 'none';
         }
-        if (av.shoes && av.shoes.startsWith('shoes_k2_') && av.shoes !== 'shoes_k2_high_sneakers' && av.shoes !== 'shoes_k2_nb_runner') {
+        if (av.shoes && ((av.shoes.startsWith('shoes_k2_') && av.shoes !== 'shoes_k2_high_sneakers' && av.shoes !== 'shoes_k2_nb_runner') || k4cShoes.includes(av.shoes))) {
             av.shoes = 'sneakers';
         }
-        if (av.outfit && av.outfit.startsWith('outfit_k2_') && av.outfit !== 'outfit_k2_cat') {
+        if (av.outfit && ((av.outfit.startsWith('outfit_k2_') || av.outfit.startsWith('dress_k2_')) && av.outfit !== 'outfit_k2_cat')) {
             av.outfit = null;
+        }
+        if (av.watch === 'watch_k2_tourbillon_astral') {
+            av.watch = 'none';
         }
         if (av.face && (av.face === 'shadow_stubble_scar' || av.face === 'cute_blush_freckles' || av.face === 'goth_eyeliner_heart')) {
             av.face = 'none';
@@ -1914,7 +1807,7 @@ function selectSkinSetSlot(slot) {
         if (typeof previewAvatar !== 'undefined') {
             previewAvatar = {
                 ...previewAvatar,
-                model: 'classic_2',
+                model: (typeof normalizeAvatarModel === 'function') ? normalizeAvatarModel(saved.model || 'classic_2') : (saved.model || 'classic_2'),
                 hat: saved.hat || 'bere',
                 hair: saved.hair || 'none',
                 face: saved.face || 'none',

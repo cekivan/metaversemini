@@ -62,9 +62,14 @@ function registerVoiceHandlers(io, socket, players) {
 
     // 2. WebRTC Sinyal İletimi (Offer / Answer / ICE Candidate)
     socket.on('voiceSignal', (data) => {
-        if (!players[socket.id] || !data || typeof data.to !== 'string' || !data.signal) return;
+        if (!players[socket.id] || !data || typeof data.to !== 'string' || !data.signal || typeof data.signal !== 'object') return;
         if (!checkRateLimit(socket, 'voiceSignal', 40, 2000)) return;
         if (players[socket.id]?.jammerExpiresAt && players[socket.id].jammerExpiresAt > Date.now()) return;
+        try {
+            if (JSON.stringify(data.signal).length > 65536) return;
+        } catch (_) {
+            return;
+        }
         let targetSocketId = data.to;
         if (!players[targetSocketId] || !shareVoiceRoom(socket.id, targetSocketId)) return;
 

@@ -16,8 +16,13 @@
         gear: { id: 'settingsModal', close: call('closeSettingsModal') }
     };
 
+    const winEls = {};
+    const dockBtns = {};
+    let goalEl = null;
+    let chatEl = null;
+
     const isOpen = (key) => {
-        const el = $(WINDOWS[key].id);
+        const el = winEls[key] || (winEls[key] = $(WINDOWS[key].id));
         return !!el && el.style.display !== 'none' && el.style.display !== '';
     };
 
@@ -30,6 +35,9 @@
     function bindDock() {
         const dock = $('bzDock');
         if (!dock) return;
+        Object.keys(WINDOWS).forEach((k) => {
+            dockBtns[k] = dock.querySelector(`[data-panel="${k}"]`);
+        });
         dock.addEventListener('click', (e) => {
             const btn = e.target.closest('button[data-panel]');
             if (!btn) return;
@@ -45,14 +53,14 @@
     }
 
     function syncDock() {
-        Object.keys(WINDOWS).forEach((k) => {
-            const btn = document.querySelector(`#bzDock [data-panel="${k}"]`);
+        for (const k in WINDOWS) {
+            const btn = dockBtns[k];
             if (btn) btn.setAttribute('aria-expanded', String(isOpen(k)));
-        });
+        }
         document.body.classList.toggle('bz-ring-on', isOpen('move'));
-        const goal = $('mmOnboardingCard');
+        const goal = goalEl || (goalEl = $('mmOnboardingCard'));
         document.body.classList.toggle('bz-goal-on', !!goal && goal.style.display !== 'none');
-        const chat = $('sideChatContainer');
+        const chat = chatEl || (chatEl = $('sideChatContainer'));
         document.body.classList.toggle('bz-chat-on', !!chat && chat.style.display === 'flex' && chat.classList.contains('bz-docked'));
     }
 
@@ -76,6 +84,13 @@
         const n = parseInt(String(el ? el.textContent : '0').replace(/[^\d-]/g, ''), 10);
         return isNaN(n) ? 0 : n;
     }
+    function syncDeskTopWidth() {
+        if (!document.body.classList.contains('bz-desk')) return;
+        const shell = $('mmGameShell'), top = $('bzTop');
+        if (shell && top && top.offsetWidth > 0) {
+            shell.style.setProperty('--df-top-w', top.offsetWidth + 'px');
+        }
+    }
     function syncMoney() {
         const mode = document.body.classList.contains('bz-tall') ? 'tall' : (document.body.classList.contains('bz-side') ? 'side' : 'desk');
         const money = readNumber('userMoneyDisplay'), gems = readNumber('myDiamonds');
@@ -86,6 +101,7 @@
         const mc = $('moneyBadgeContainer'), gc = $('diamondBadgeContainer');
         if (mc) mc.title = 'TL Bakiyen: ' + full;
         if (gc) gc.title = 'Elmas Bakiyen: ' + gems.toLocaleString('tr-TR');
+        if (mode === 'desk') requestAnimationFrame(syncDeskTopWidth);
     }
     function watchMoney() {
         const obs = new MutationObserver(syncMoney);

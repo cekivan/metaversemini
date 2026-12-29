@@ -3,6 +3,7 @@ const dataManager = require('../dataManager');
 const petManager = require('../petManager');
 const { checkRateLimit } = require('../utils/securityUtils');
 const { emitShadyShopStateToSocket } = require('./vipClubHandler');
+const { deductProtectorFromUser, saveAndNotifyProtectorConsumed } = require('../services/protectorService');
 
 // Günlük sınır yok: Kullanıcı sahip olduğu Zeus Yıldırımı adedi (zeusCount) kadar kullanabilir.
 const MAX_DAILY_STRIKES = null;
@@ -263,35 +264,20 @@ function registerZeusHandlers(io, socket, players, helpers) {
 
                         petManager.despawnPet(protectorInfo.id, "Zeus yıldırımıyla kül oldu ve toza dönüştü");
 
-                        // Kurbanın çantasından fedaiyi/Dobermanı düş
-                        if (targetData) {
-                            if (protectorInfo.petType === 'izbandut') {
-                                targetData.bodyguardsEquipped = Math.max(0, (targetData.bodyguardsEquipped || 1) - 1);
-                                targetData.bodyguardCount = Math.max(0, (targetData.bodyguardCount || 1) - 1);
-                                targetData.propInventory = targetData.propInventory || {};
-                                if (targetData.bodyguardCount <= 0) {
-                                    delete targetData.propInventory['props_izbandut'];
-                                } else {
-                                    targetData.propInventory['props_izbandut'] = targetData.bodyguardCount;
-                                }
-                            } else if (protectorInfo.petType === 'doberman') {
-                                targetData.hasDoberman = false;
-                                targetData.dobermanEquipped = false;
-                                if (targetData.propInventory) {
-                                    delete targetData.propInventory['props_doberman'];
-                                    delete targetData.propInventory['props_pet_doberman'];
-                                }
-                                if (targetData.inventory) {
-                                    targetData.inventory = targetData.inventory.filter(i => i !== 'props_doberman' && i !== 'props_pet_doberman');
-                                }
-                            }
-                            dataManager.savePersistentData(targetUsername);
-
-                            io.to(targetSocketId).emit('propInventoryUpdate', targetData.propInventory || {});
-                            const targetSock = io.sockets.sockets.get(targetSocketId);
-                            if (targetSock && typeof emitShadyShopStateToSocket === 'function') {
-                                emitShadyShopStateToSocket(targetSock, targetData, players[targetSocketId]);
-                            }
+                        // Kurbanın çantasından fedaiyi/Dobermanı düş (güncel kullanıcı kaydını çözerek misafir sahiplenme yarışı engellenir)
+                        const freshName = (players[targetSocketId] && players[targetSocketId].name) || targetUsername;
+                        const freshKey = (dataManager.findUserKey ? dataManager.findUserKey(freshName) : null) || freshName;
+                        const freshUserData = dataManager.persistentData.users[freshKey] || targetData;
+                        if (freshUserData) {
+                            deductProtectorFromUser(freshUserData, protectorInfo.petType);
+                            saveAndNotifyProtectorConsumed({
+                                io,
+                                players,
+                                targetSocketId,
+                                targetUsername: freshKey,
+                                userData: freshUserData,
+                                emitShadyShopStateToSocket
+                            });
                         }
                     }, 4000);
 
@@ -357,31 +343,46 @@ function registerZeusHandlers(io, socket, players, helpers) {
         setTimeout(() => {
             if (intercepted) return;
 
-            if (players[targetSocketId]) {
-                players[targetSocketId].isElectrocuted = false;
-                players[targetSocketId].isAshed = false;
-                players[targetSocketId].ashedUntil = 0;
-                players[targetSocketId].strikeInProgress = false;
+            // Hedef yenileme (F5) yaptıysa güncel soketini ve kullanıcı verisini bul
+            let curSocketId = players[targetSocketId] ? targetSocketId : null;
+            if (!curSocketId) {
+                for (const sid in players) {
+                    if (players[sid] && players[sid].name && players[sid].name.toLowerCase() === targetUsername.toLowerCase()) {
+                        curSocketId = sid;
+                        break;
+                    }
+                }
             }
-            if (targetData) {
-                targetData.isAshed = false;
-                targetData.ashedUntil = 0;
-                dataManager.savePersistentData(targetUsername);
+            const curRoom = (curSocketId && players[curSocketId]) ? players[curSocketId].room : callerRoom;
+            if (curSocketId && players[curSocketId]) {
+                players[curSocketId].isElectrocuted = false;
+                players[curSocketId].isAshed = false;
+                players[curSocketId].ashedUntil = 0;
+                players[curSocketId].strikeInProgress = false;
+            }
+            const curUKey = (dataManager.findUserKey ? dataManager.findUserKey(targetUsername) : null) || targetUsername;
+            const curUserData = dataManager.persistentData.users[curUKey] || targetData;
+            if (curUserData) {
+                curUserData.isAshed = false;
+                curUserData.ashedUntil = 0;
+                dataManager.savePersistentData(curUKey);
             }
 
-            io.to(callerRoom).emit('zeusTargetRebirth', {
-                strikeId,
-                targetId: targetSocketId,
-                targetName: targetUsername
-            });
+            if (curSocketId && curRoom) {
+                io.to(curRoom).emit('zeusTargetRebirth', {
+                    strikeId,
+                    targetId: curSocketId,
+                    targetName: targetUsername
+                });
 
-            io.to(callerRoom).emit('chatUpdate', {
-                id: 'system',
-                name: '🔥 KÜLLERİNDEN DOĞUŞ',
-                room: callerRoom,
-                msg: `✨ Anka kuşu gibi parlayan ${targetDisplayNamePatron}, altın ışıklar saçarak küllerinden yeniden doğdu ve sapasağlam ayağa kalktı!`,
-                channel: 'room'
-            });
+                io.to(curRoom).emit('chatUpdate', {
+                    id: 'system',
+                    name: '🔥 KÜLLERİNDEN DOĞUŞ',
+                    room: curRoom,
+                    msg: `✨ Anka kuşu gibi parlayan ${targetDisplayNamePatron}, altın ışıklar saçarak küllerinden yeniden doğdu ve sapasağlam ayağa kalktı!`,
+                    channel: 'room'
+                });
+            }
 
         }, TOTAL_STRIKE_TIME_MS);
     });

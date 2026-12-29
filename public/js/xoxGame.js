@@ -61,8 +61,9 @@
             if (!data) return;
             const statusEl = document.getElementById('xoxStatusText');
             if (statusEl && serverXoxData?.gameOver) {
+                const esc = window.escapeHtml || (s => String(s ?? ''));
                 let votesCount = Object.values(data.votes || {}).filter(v => v).length;
-                statusEl.innerHTML = `<span style="color:#facc15;">🔄 ${data.playerName} rövanş istedi (${votesCount}/${data.totalPlayers})</span>`;
+                statusEl.innerHTML = `<span style="color:#facc15;">🔄 ${esc(data.playerName)} rövanş istedi (${votesCount}/${data.totalPlayers})</span>`;
             }
         });
 
@@ -465,9 +466,10 @@
         // Durum Başlığı
         const statusEl = document.getElementById('xoxStatusText');
         if (statusEl) {
+            const esc = window.escapeHtml || (s => String(s ?? ''));
             if (serverXoxData) {
                 if (serverXoxData.isSpectator) {
-                    let curName = serverXoxData.playerProfiles[serverXoxData.players[serverXoxData.turnIndex]]?.name || 'Oyuncu';
+                    let curName = esc(serverXoxData.playerProfiles[serverXoxData.players[serverXoxData.turnIndex]]?.name || 'Oyuncu');
                     statusEl.innerHTML = `<span style="color:#facc15;">👁️ İzleyici Modu (Sıra: ${curName})</span>`;
                 } else if (serverXoxData.gameOver) {
                     if (serverXoxData.winner === 'tie') {
@@ -475,7 +477,7 @@
                     } else {
                         let winPid = serverXoxData.players.find(p => serverXoxData.playerSymbols[p] === serverXoxData.winner);
                         let isMe = (socket && winPid === socket.id);
-                        let winName = serverXoxData.playerProfiles[winPid]?.name || serverXoxData.winner;
+                        let winName = esc(serverXoxData.playerProfiles[winPid]?.name || serverXoxData.winner);
                         statusEl.innerHTML = isMe
                             ? `<span style="color:#22c55e;">🎉 TEBRİKLER! DÜELLOYU KAZANDIN!</span>`
                             : `<span style="color:#ef4444;">💀 ${winName} KAZANDI!</span>`;
@@ -484,7 +486,7 @@
                     let currentTurnPid = serverXoxData.players[serverXoxData.turnIndex];
                     let isMyTurn = (socket && currentTurnPid === socket.id);
                     let mySym = serverXoxData.playerSymbols[socket.id] || 'X';
-                    let turnName = serverXoxData.playerProfiles[currentTurnPid]?.name || 'Rakip';
+                    let turnName = esc(serverXoxData.playerProfiles[currentTurnPid]?.name || 'Rakip');
                     statusEl.innerHTML = isMyTurn
                         ? `<span style="color:#38bdf8;">🟢 SENİN SIRAN (${mySym})</span>`
                         : `<span style="color:#f43f5e;">⏳ ${turnName} Bekleniyor...</span>`;

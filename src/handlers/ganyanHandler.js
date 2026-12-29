@@ -79,6 +79,14 @@ function initGanyanEngine(io, players) {
 function tickGanyanEngine() {
     if (!ioInstance) return;
 
+    // Odada kimse yoksa ve bahis yapılmamışsa bahis aşamasında boşuna 10Hz işlem/yayın yapma
+    if (ganyanState.phase === 'BETTING' && Object.keys(ganyanState.bets).length === 0) {
+        const roomSet = ioInstance.sockets && ioInstance.sockets.adapter && ioInstance.sockets.adapter.rooms
+            ? ioInstance.sockets.adapter.rooms.get(GANYAN_ROOM)
+            : null;
+        if (!roomSet || roomSet.size === 0) return;
+    }
+
     ganyanTickCounter++;
 
     if (ganyanState.phase === 'BETTING') {
@@ -345,6 +353,10 @@ function registerGanyanHandlers(io, socket, players) {
             socket.emit('ganyan_error', "Bahis yapmak için giriş yapmış olmalısınız.");
             return;
         }
+        if (pObj.room !== GANYAN_ROOM) {
+            socket.emit('ganyan_error', "Ganyan kuponu yatırmak için Ganyan Bayisinde olmalısınız!");
+            return;
+        }
 
         // KURAL 1: Yarış esnasında kimse bahis yapamasın
         if (ganyanState.phase !== 'BETTING') {
@@ -362,8 +374,8 @@ function registerGanyanHandlers(io, socket, players) {
         const horseId = data.horseId;
         const amount = parseInt(data.amount, 10);
 
-        if (!horseId || !amount || amount <= 0 || isNaN(amount)) {
-            socket.emit('ganyan_error', "Geçersiz bahis tutarı!");
+        if (!horseId || !amount || isNaN(amount) || amount < 50 || amount > 50000) {
+            socket.emit('ganyan_error', "Bahis tutarı 50 TL ile 50.000 TL arasında olmalıdır!");
             return;
         }
 
@@ -461,6 +473,7 @@ function registerGanyanHandlers(io, socket, players) {
 
     socket.on('toggle_horse_mount', (data) => {
         if (!players[socket.id]) return;
+        if (!checkRateLimit(socket, 'toggleHorse', 5, 2000)) return;
         const wantMount = !!(data && data.mounted);
         const pObj = players[socket.id];
         const username = pObj ? (pObj.name || pObj.username) : null;
@@ -490,13 +503,13 @@ function registerGanyanHandlers(io, socket, players) {
             socket.emit('horse_mount_state', { isMounted: false, remainingSeconds: remSec });
         }
     });
+}
 
-    socket.on('disconnect', () => {
-        if (horseMountTimers[socket.id]) {
-            clearTimeout(horseMountTimers[socket.id]);
-            delete horseMountTimers[socket.id];
-        }
-    });
+function handleGanyanDisconnect(socketId) {
+    if (horseMountTimers[socketId]) {
+        clearTimeout(horseMountTimers[socketId]);
+        delete horseMountTimers[socketId];
+    }
 }
 
 function givePlayerHorseWithTimer(io, players, socketId, username, durationMs = 300000, startMounted = true) {
@@ -558,6 +571,7 @@ function givePlayerHorseWithTimer(io, players, socketId, username, durationMs = 
 module.exports = {
     initGanyanEngine,
     registerGanyanHandlers,
+    handleGanyanDisconnect,
     givePlayerHorseWithTimer,
     horseMountTimers,
     ganyanState,

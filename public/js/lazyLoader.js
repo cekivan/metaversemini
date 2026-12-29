@@ -4,12 +4,12 @@
 
     function loadScript(src) {
         if (!src) return Promise.resolve();
-        if (_loadedScripts.has(src)) return _loadedScripts.get(src);
+        const file = src.split('?')[0];
+        if (_loadedScripts.has(file)) return _loadedScripts.get(file);
 
         const promise = new Promise((resolve) => {
             const script = document.createElement('script');
             // Sunucu içerik özetini verdiyse onu kullan (tarayıcı önbelleği dosya değişene dek geçerli kalır)
-            const file = src.split('?')[0];
             const version = window.__ASSET_V && window.__ASSET_V[file];
             script.src = version ? `${file}?v=${version}` : src;
             script.async = true;
@@ -21,19 +21,20 @@
                     : activeRoom.startsWith('avm_magaza_') ? ['js/renderers/renderAvmMall.js?v=20261228_carsi1', 'js/renderers/renderAvmShops.js?v=20261228_carsi1']
                     : (ROOM_SCRIPTS[activeRoom] || [])
                 ) : [];
-                if (roomList.includes(src) && typeof window.invalidateBgCache === 'function') {
+                const matchesRoom = roomList.some(r => r.split('?')[0] === file);
+                if (matchesRoom && typeof window.invalidateBgCache === 'function') {
                     window.invalidateBgCache();
                 }
                 resolve(true);
             };
             script.onerror = () => {
                 console.warn('[LazyLoader] Script yüklenemedi:', src);
-                _loadedScripts.delete(src);
+                _loadedScripts.delete(file);
                 resolve(false);
             };
             document.body.appendChild(script);
         });
-        _loadedScripts.set(src, promise);
+        _loadedScripts.set(file, promise);
         return promise;
     }
 
@@ -138,10 +139,14 @@
         ]
     };
 
-    const ALL_LAZY_SCRIPTS = Array.from(new Set([
-        ...Object.values(ROOM_SCRIPTS).flat(),
-        'js/renderers/renderAvmShops.js?v=20261228_carsi1'
-    ]));
+    // Yalnızca Meydan'ın hemen komşu 4 ana mekanının hafif renderer'ları boşta önden yüklenir;
+    // geri kalan tüm odalar ve masa oyunları yalnızca oyuncu oraya girince anında (on-demand) indirilir.
+    const LIGHT_IDLE_SCRIPTS = [
+        'js/renderers/renderDostlarKiraathanesi.js?v=1',
+        'js/renderers/renderMeydanV2.js?v=1',
+        'js/renderers/renderSahil.js?v=1',
+        'js/renderers/renderCadde.js?v=1'
+    ];
 
     let _idlePreloadStarted = false;
 
@@ -165,27 +170,27 @@
         startIdlePreload() {
             if (_idlePreloadStarted) return;
             _idlePreloadStarted = true;
-            const queue = ALL_LAZY_SCRIPTS.filter(s => !_loadedScripts.has(s));
+            if (navigator.connection && navigator.connection.saveData) return;
+            const queue = LIGHT_IDLE_SCRIPTS.filter(s => !_loadedScripts.has(s.split('?')[0]));
             let idx = 0;
 
             const scheduleNext = () => {
                 if (idx >= queue.length) return;
                 const run = () => {
                     if (idx >= queue.length) return;
-                    const batch = queue.slice(idx, idx + 2);
-                    idx += 2;
-                    loadParallel(batch).then(() => {
-                        setTimeout(scheduleNext, 250);
+                    const next = queue[idx++];
+                    loadScript(next).then(() => {
+                        setTimeout(scheduleNext, 500);
                     });
                 };
                 if (typeof window.requestIdleCallback === 'function') {
-                    window.requestIdleCallback(run, { timeout: 2000 });
+                    window.requestIdleCallback(run, { timeout: 3000 });
                 } else {
-                    setTimeout(run, 300);
+                    setTimeout(run, 500);
                 }
             };
 
-            setTimeout(scheduleNext, 1500);
+            setTimeout(scheduleNext, 3500);
         }
     };
 

@@ -628,7 +628,14 @@
             container.style.gridTemplateColumns = 'repeat(2, 1fr)';
             container.style.gap = '10px';
 
-            BARBER_HAIR_STYLES.forEach(item => {
+            const curModel = (typeof normalizeAvatarModel === 'function')
+                ? normalizeAvatarModel(previewAvatar && previewAvatar.model)
+                : ((previewAvatar && previewAvatar.model) || 'classic_2');
+            const hairStyles = (curModel === 'classic_2')
+                ? BARBER_HAIR_STYLES.filter(item => !item.id.startsWith('hair_k2_'))
+                : BARBER_HAIR_STYLES;
+
+            hairStyles.forEach(item => {
                 const currentHair = previewAvatar.hair || (previewAvatar.hat && previewAvatar.hat.startsWith('hair_') ? previewAvatar.hat : 'none');
                 const isSelected = (currentHair === item.id);
                 const isOwned = isItemOwned('hair', item.id) || isItemOwned('hats', item.id);
@@ -655,6 +662,7 @@
                 `;
                 card.addEventListener('click', () => {
                     previewAvatar.hair = item.id;
+                    if (previewAvatar.k4c) previewAvatar.k4c = { ...previewAvatar.k4c, hair: 'none' };
                     if (previewAvatar.hat && previewAvatar.hat.startsWith('hair_')) {
                         previewAvatar.hat = 'none';
                     }
@@ -671,7 +679,15 @@
             container.style.gridTemplateColumns = 'repeat(2, 1fr)';
             container.style.gap = '10px';
 
-            BARBER_BEARD_STYLES.forEach(item => {
+            const curModel = (typeof normalizeAvatarModel === 'function')
+                ? normalizeAvatarModel(previewAvatar && previewAvatar.model)
+                : ((previewAvatar && previewAvatar.model) || 'classic_2');
+            const k2OnlyFaces = new Set(['shadow_stubble_scar', 'cute_blush_freckles', 'goth_eyeliner_heart']);
+            const beardStyles = (curModel === 'classic_2')
+                ? BARBER_BEARD_STYLES.filter(item => !k2OnlyFaces.has(item.id))
+                : BARBER_BEARD_STYLES;
+
+            beardStyles.forEach(item => {
                 const isSelected = (previewAvatar.face === item.id);
                 const isOwned = isItemOwned('faces', item.id);
 
@@ -957,13 +973,7 @@
     };
 
     if (typeof socket !== 'undefined' && socket) {
-        socket.on('moneyUpdate', (money) => {
-            const amt = (typeof money === 'object' && money !== null && money.money !== undefined) ? money.money : money;
-            const num = (typeof amt === 'number') ? amt : (parseInt(amt, 10) || 0);
-            window.myMoney = num;
-            const bEl = document.getElementById('barberShopBalance');
-            if (bEl) bEl.innerText = `${num.toLocaleString('tr-TR')} TL`;
-        });
+        // moneyUpdate merkezi EconomyManager üzerinden (#barberShopBalance dahil) senkronize edilir
         socket.on('wardrobeUpdate', () => {
             const bEl = document.getElementById('barberShopBalance');
             if (bEl && typeof window.myMoney !== 'undefined') {

@@ -33,8 +33,8 @@ class AdManager {
                 this.activeAd = null;
                 this.advanceQueue();
             } else {
+                // Yalnızca yerel sayacı güncelle; tüm sunucuya her 1 sn'de io.emit atma (istemci expiresAt'ten hesaplar)
                 this.activeAd.secondsLeft = left;
-                this.broadcastState();
             }
         } else if (this.queue.length > 0) {
             this.advanceQueue();
@@ -67,11 +67,14 @@ class AdManager {
     }
 
     getState() {
+        const left = this.activeAd ? Math.max(0, Math.ceil((this.activeAd.expiresAt - Date.now()) / 1000)) : 0;
         return {
             activeAd: this.activeAd ? {
+                id: this.activeAd.id,
                 username: this.activeAd.username,
                 text: this.activeAd.text,
-                secondsLeft: this.activeAd.secondsLeft
+                expiresAt: this.activeAd.expiresAt,
+                secondsLeft: left
             } : null,
             queueLength: this.queue.length,
             adPrice: this.AD_PRICE,

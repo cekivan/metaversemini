@@ -662,11 +662,14 @@
             const cloth = { top: '#d97757', topShadow: '#b85b3d', bottom: '#3f3a36', bottomShadow: '#2a2623', bottomLine: '#1f1b18', trim: '#f2e3cf', line: '#5a2a18' };
             const eye = p.eyeColor || '#6b4423';
 
-            // Evrensel kıyafet katmanı (varsa içliğin ilgili parçasının yerini alır)
+            // Evrensel kıyafet katmanı (varsa takım/elbise veya içliğin ilgili parçasının yerini alır)
             const cat = global.GarmentCatalog;
             const eng = global.GarmentEngine;
-            const topItem = (cat && eng) ? cat.resolve('top', p.top, p.topColor) : null;
-            const bottomItem = (cat && eng) ? cat.resolve('bottom', p.bottom, p.bottomColor) : null;
+            const outfitSpec = (cat && eng && p.outfit && typeof cat.resolveOutfit === 'function')
+                ? cat.resolveOutfit(p.outfit, p.outfitColor)
+                : null;
+            const topItem = outfitSpec ? outfitSpec.top : ((cat && eng) ? cat.resolve('top', p.top, p.topColor) : null);
+            const bottomItem = outfitSpec ? outfitSpec.bottom : ((cat && eng) ? cat.resolve('bottom', p.bottom, p.bottomColor) : null);
             const shoesItem = (cat && eng) ? cat.resolve('shoes', p.shoes, p.shoesColor) : null;
             const wearFlags = { top: wear && !topItem, bottom: wear && !bottomItem };
             const rig = (topItem || bottomItem || shoesItem) ? this._toRigContract(P, pal) : null;
@@ -1499,11 +1502,17 @@
                 }
 
                 const faceView = v === 'front' || v === 'frontDiag' || v === 'side';
+                const faceEng = global.FaceAccessoryEngine;
+                const faceItem = (faceEng && p && p.face) ? faceEng.resolve(p.face, p.faceColor) : null;
+                const headRig = (faceItem || (p && p.hat && global.HatEngine)) ? this._toHeadContract(P, p) : null;
+
                 if (faceView) {
                     ctx.save();
                     ctx.beginPath(); hp(ctx); ctx.clip();   // yüz kafa hattının dışına taşmasın
                     this._face(ctx, P, p, pal, eye);
+                    if (faceItem && headRig) faceEng.draw(ctx, headRig, faceItem, 'skin');
                     ctx.restore();
+                    if (faceItem && headRig) faceEng.draw(ctx, headRig, faceItem, 'chin');
                 }
 
                 this._items(ctx, P, p, 'over');            // saç kütlesi / perçem
@@ -1513,6 +1522,7 @@
                     ctx.beginPath(); hp(ctx); ctx.clip();
                     this._brows(ctx, P, p);
                     ctx.restore();
+                    if (faceItem && headRig) faceEng.draw(ctx, headRig, faceItem, 'over');
                 }
 
                 this._items(ctx, P, p, 'hat');
@@ -1539,7 +1549,8 @@
                     sway: P.sway || 0,
                     view: v,
                     female: f,
-                    hasHat: !!(p && p.hat),
+                    hasHat: !!(p && p.hat && p.hat !== 'none'),
+                    face: (v === 'front' || v === 'frontDiag' || v === 'side') ? this._faceLayout(v) : null,
                     headPath: c => this._headPath(c, v, f)
                 },
                 style: {
@@ -1552,6 +1563,13 @@
         }
 
         static _items(ctx, P, p, part) {
+            if (part === 'hat' && p.hat && global.HatEngine) {
+                const uHat = global.HatEngine.resolve(p.hat, p.hatColor);
+                if (uHat) {
+                    global.HatEngine.draw(ctx, this._toHeadContract(P, p), uHat);
+                    return;
+                }
+            }
             if (part !== 'hat' && p.hair && global.HairCatalog && global.HairEngine) {
                 const uHair = global.HairCatalog.resolve(p.hair, p.hairColor);
                 if (uHair) {
@@ -1884,12 +1902,16 @@
                 x: root.x + (pt.x - root.x) * ds,
                 y: root.y + (pt.y - root.y) * ds
             };
+            const nearArm = P.arms.near;
+            const wristLocal = lerpPt(nearArm.elbow, nearArm.hand, 0.78);
             return {
                 headTop,
                 headCenter: W({ x: hx, y: P.headY + HEAD_PIVOT * (1 - hs) }, true),
                 nameTag: { x: headTop.x, y: headTop.y - 5 },
                 neck: W({ x: 0, y: P.sy - 1.2 }, true),
-                handNear: W(scaleFrom(P.arms.near.sh, P.arms.near.hand, P.arms.near.depthScale), true),
+                backPack: W({ x: 0, y: lerp(P.sy, P.hy, 0.45) }, true),
+                handNear: W(scaleFrom(nearArm.sh, nearArm.hand, nearArm.depthScale), true),
+                wristNear: W(scaleFrom(nearArm.sh, wristLocal, nearArm.depthScale), true),
                 handFar: W(scaleFrom(P.arms.far.sh, P.arms.far.hand, P.arms.far.depthScale), true),
                 footNear: W(scaleFrom(P.legs.near.hip, P.legs.near.ankle, P.legs.near.depthScale), false),
                 footFar: W(scaleFrom(P.legs.far.hip, P.legs.far.ankle, P.legs.far.depthScale), false),

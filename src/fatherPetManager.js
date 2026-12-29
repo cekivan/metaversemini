@@ -78,6 +78,12 @@ function getPetsInRoom(roomName) {
 }
 
 function getPetByOwnerId(ownerId) {
+    if (!ownerId) return null;
+    // O(1) hızlı yol: playersRef[ownerId].name üzerinden doğrudan lookup
+    if (playersRef && playersRef[ownerId] && playersRef[ownerId].name) {
+        const direct = activeFatherPets[playersRef[ownerId].name];
+        if (direct && direct.ownerId === ownerId) return direct;
+    }
     for (const u in activeFatherPets) {
         if (activeFatherPets[u].ownerId === ownerId) {
             return activeFatherPets[u];
@@ -179,9 +185,9 @@ function spawnFatherPet(ownerId) {
         });
     }
 
-    // 1. ZAMANLAYICI: 30 SANİYE SONRA HARÇLIK VE GURUR MESAJI
+    // 1. ZAMANLAYICI: 30 SANİYE SONRA HARÇLIK VE GURUR MESAJI (yeniden bağlanılsa bile username üzerinden çalışır)
     petMoneyTimers[username] = setTimeout(() => {
-        giveFatherPocketMoney(ownerId);
+        giveFatherPocketMoney(username);
     }, 30000);
 
     // 2. PERİYODİK BABA SÖZLERİ (Her 2 dakikada bir tatlı bir baba tavsiyesi)
@@ -203,6 +209,7 @@ function spawnFatherPet(ownerId) {
 function triggerRandomFatherTalk(username) {
     const pet = activeFatherPets[username];
     if (!pet || Date.now() >= pet.expiresAt) return;
+    if (!pet.ownerId || !playersRef || !playersRef[pet.ownerId]) return;
 
     const sayings = (pet.gender === 'female') ? FATHER_SAYINGS_FEMALE : FATHER_SAYINGS_MALE;
     const chosen = sayings[Math.floor(Math.random() * sayings.length)];
@@ -222,16 +229,18 @@ function triggerRandomFatherTalk(username) {
 /**
  * 30 saniye sonra bir kereye mahsus 700 TL harçlık ve gurur mesajı
  */
-function giveFatherPocketMoney(ownerId) {
-    const pet = getPetByOwnerId(ownerId);
+function giveFatherPocketMoney(ownerIdOrName) {
+    const pet = activeFatherPets[ownerIdOrName] || getPetByUsername(ownerIdOrName) || getPetByOwnerId(ownerIdOrName);
     if (!pet || pet.pocketMoneyGiven) return;
     pet.pocketMoneyGiven = true;
 
-    const player = playersRef ? playersRef[ownerId] : null;
+    const currentOwnerId = pet.ownerId;
+    const player = (playersRef && currentOwnerId) ? playersRef[currentOwnerId] : null;
     if (!player) return;
 
     const username = player.name;
-    const uData = dataManagerRef.persistentData.users[username];
+    const uKey = (dataManagerRef.findUserKey ? dataManagerRef.findUserKey(username) : null) || username;
+    const uData = dataManagerRef.persistentData.users[uKey];
     const childWord = (pet.gender === 'female' ? 'kızım' : 'oğlum');
     const speechText = `Seninle gurur duyuyorum ${childWord}`;
     const amount = 700;
@@ -241,7 +250,7 @@ function giveFatherPocketMoney(ownerId) {
         uData.money = (uData.money || 0) + amount;
         player.money = uData.money;
         dataManagerRef.savePersistentData();
-        if (ioRef) ioRef.to(ownerId).emit('moneyUpdate', player.money);
+        if (ioRef) ioRef.to(currentOwnerId).emit('moneyUpdate', player.money);
     }
 
     pet.speech = speechText + " ❤️";
@@ -249,7 +258,7 @@ function giveFatherPocketMoney(ownerId) {
 
     if (ioRef) {
         // Sadece sahibine ekranında 'Baban cebine 700 TL harçlık koydu' uyarısı ve harçlık eventi
-        ioRef.to(ownerId).emit('fatherPocketMoneyReceived', {
+        ioRef.to(currentOwnerId).emit('fatherPocketMoneyReceived', {
             amount: amount,
             speech: speechText,
             message: "Baban cebine 700 TL harçlık koydu!"
@@ -396,6 +405,35 @@ function handleDisconnect(ownerId) {
     pet.ownerId = null;
 }
 
+function renameOwner(oldName, newName) {
+    if (!oldName || !newName || oldName === newName) return;
+    const pet = activeFatherPets[oldName] || getPetByUsername(oldName);
+    if (!pet) return;
+    const prevKey = pet.ownerName || oldName;
+    delete activeFatherPets[prevKey];
+    pet.ownerName = newName;
+    activeFatherPets[newName] = pet;
+
+    if (petMoneyTimers[prevKey]) {
+        clearTimeout(petMoneyTimers[prevKey]);
+        delete petMoneyTimers[prevKey];
+        if (!pet.pocketMoneyGiven) {
+            petMoneyTimers[newName] = setTimeout(() => giveFatherPocketMoney(newName), 5000);
+        }
+    }
+    if (petTalkIntervals[prevKey]) {
+        clearInterval(petTalkIntervals[prevKey]);
+        delete petTalkIntervals[prevKey];
+        petTalkIntervals[newName] = setInterval(() => triggerRandomFatherTalk(newName), 120000);
+    }
+    if (petExpireTimers[prevKey]) {
+        clearTimeout(petExpireTimers[prevKey]);
+        delete petExpireTimers[prevKey];
+        const rem = Math.max(1000, (pet.expiresAt || Date.now()) - Date.now());
+        petExpireTimers[newName] = setTimeout(() => despawnFatherPet(newName, "15 dakika doldu"), rem);
+    }
+}
+
 module.exports = {
     init,
     toPetDTO,
@@ -410,5 +448,6 @@ module.exports = {
     handleRoomChange,
     updateOwnerPosition,
     handleLogin,
-    handleDisconnect
+    handleDisconnect,
+    renameOwner
 };

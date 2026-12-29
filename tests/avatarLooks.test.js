@@ -76,3 +76,27 @@ test('Kombin sınırı ve eski setler', () => {
     assert.strictEqual(looks.karakter_2[0].shirt, 'a');
     assert.strictEqual(old.looks, undefined); // eski kayıt değişmez
 });
+
+test('K4C kombinleri sahip olunan mağaza eşyalarını da saklar, sahip olunmayanı reddeder', () => {
+    const c = join('l3', 'Can', {
+        inventory: ['hats_baret_sari', 'faces_sunglasses_cyber', 'outfits_outfit_k2_tuxedo', 'watches_watch_gold_rolex']
+    });
+    c.fire('saveLook', {
+        avatar: {
+            model: 'k4c',
+            hat: 'baret_sari',
+            face: 'sunglasses_cyber',
+            outfit: 'outfit_k2_tuxedo',
+            watch: 'watch_gold_rolex',
+            shoes: 'heels_gold', // sahip değil
+            k4c: { hair: 'hair_fade_quiff', shirt: 'tee_street_04', pants: 'pants_cargo' }
+        }
+    });
+    const [look] = lastLooks().looks.k4c;
+    assert.strictEqual(look.hat, 'baret_sari');
+    assert.strictEqual(look.face, 'sunglasses_cyber');
+    assert.strictEqual(look.outfit, 'outfit_k2_tuxedo');
+    assert.strictEqual(look.watch, 'watch_gold_rolex');
+    assert.strictEqual(look.shoes, 'none');
+    assert.strictEqual(look.k4c.hair, 'hair_fade_quiff');
+});

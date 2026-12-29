@@ -118,7 +118,14 @@ socket.on('tavlaUpdate', (state) => {
             if (discKeys.length > 0) {
                 let dPid = discKeys[0];
                 let dName = state.disconnectedPlayers[dPid].name;
-                specBanner.innerHTML = `👁️ Yancısın | ⚠️ <b>${dName}</b> masadan ayrıldı! <button onclick="takeoverSeat('${state.tableId}', '${dPid}')" style="margin-left:8px; padding:4px 10px; background:#27ae60; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">💺 Boş Koltuğu Devral (${dName} yerine)</button>`;
+                const esc = window.escapeHtml || (s => String(s ?? ''));
+                specBanner.innerHTML = `👁️ Yancısın | ⚠️ <b>${esc(dName)}</b> masadan ayrıldı! `;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = `💺 Boş Koltuğu Devral (${dName} yerine)`;
+                btn.style.cssText = 'margin-left:8px; padding:4px 10px; background:#27ae60; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;';
+                btn.addEventListener('click', () => { if (typeof window.takeoverSeat === 'function') window.takeoverSeat(state.tableId, dPid); });
+                specBanner.appendChild(btn);
             } else {
                 specBanner.innerHTML = `👁️ Tavla Masasını İzliyorsun (Yancısın)`;
             }
@@ -147,17 +154,18 @@ function renderTavlaBoard(state, opts = {}) {
     let currentPid = state.players[state.turnIndex];
     let isMyTurn = !state.isSpectator && (currentPid === myPid);
 
+    const esc = window.escapeHtml || (s => String(s ?? ''));
     // 1. Durum Metni & Zar Butonu
     if (state.gameOver) {
         let isWinner = (state.winner === myPid);
-        let winnerName = state.playerProfiles?.[state.winner]?.name || "Rakip";
+        let winnerName = esc(state.playerProfiles?.[state.winner]?.name || "Rakip");
         let winText = state.isSpectator
             ? `🏆 Maç Bitti! Kazanan: ${winnerName}`
             : (isWinner ? `🏆 TEBRİKLER KAZANDIN! (+${(state.winPrize || 20).toLocaleString('tr-TR')} TL Kazandın)` : `KAYBETTİN! (${winnerName} kazandı)`);
         statusEl.innerHTML = `<span style="color:#f1c40f; font-weight:800; font-size:17px;">${winText}</span>`;
         if (rollBtn) rollBtn.style.display = 'none';
     } else if (state.isSpectator) {
-        let turnName = state.playerProfiles[currentPid]?.name || "Biri";
+        let turnName = esc(state.playerProfiles[currentPid]?.name || "Biri");
         let diceText = (state.dice || []).join(' - ');
         let hasCurrLastMove = !!(state.lastMove && state.lastMove.playerId === currentPid);
         let moveDesc = hasCurrLastMove ? formatTavlaMoveDesc(state.lastMove, viewColor) : '';
@@ -194,7 +202,7 @@ function renderTavlaBoard(state, opts = {}) {
                 if (rollBtn) rollBtn.style.display = 'none';
             }
         } else {
-            let oppName = state.playerProfiles[currentPid]?.name || "Rakip";
+            let oppName = esc(state.playerProfiles[currentPid]?.name || "Rakip");
             let oppColor = state.playerColors ? state.playerColors[currentPid] : (myColor === 'white' ? 'black' : 'white');
             let oppColorBadge = oppColor === 'white' ? '⚪ Beyaz' : '⚫ Siyah';
             let diceText = (state.dice || []).join(' - ');

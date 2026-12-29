@@ -213,9 +213,10 @@ const DEMO_HOUSES = {
         { id: 'bitki', x: 120, y: 165, rot: 0 }
     ],
     garden: [
-        { id: 'sedir', x: 260, y: 315, rot: 0, rotation: 0 },
-        { id: 'bitki', x: 185, y: 260, rot: 0, rotation: 0 },
-        { id: 'bitki', x: 450, y: 240, rot: 0, rotation: 0 }
+        { id: 'hali', x: 280, y: 280, rot: 0, rotation: 0 },
+        { id: 'sedir', x: 255, y: 265, rot: 0, rotation: 0 },
+        { id: 'bitki', x: 675, y: 235, rot: 0, rotation: 0 },
+        { id: 'yemek_masasi', x: 470, y: 465, rot: 0, rotation: 0 }
     ],
     pool: [
         { id: 'hali', x: 400, y: 300, rot: 0 },
@@ -236,7 +237,7 @@ const DEMO_HOUSES = {
 function getRoomSpawn(newRoom, oldRoom) {
     if (newRoom && newRoom.startsWith("house_")) {
         let isGarden = newRoom.endsWith('_garden') || newRoom.includes('_garden') || newRoom === 'house_ornek_garden';
-        return isGarden ? { x: 330, y: 380 } : { x: 400, y: 400 };
+        return isGarden ? { x: 390, y: 205 } : { x: 400, y: 400 };
     }
     const targetRoomConfig = ROOM_SPAWN_MAP[newRoom];
     if (!targetRoomConfig) {

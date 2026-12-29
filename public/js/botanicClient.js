@@ -706,17 +706,27 @@
     }
     window.applyFarmingItemToTargetPlot = applyFarmingItemToTargetPlot;
 
+    function toggleGardenTrayCollapsed(e) {
+        if (e) e.stopPropagation();
+        window._gardenTrayCollapsed = !window._gardenTrayCollapsed;
+        const tray = document.getElementById('gardenQuickFarmingTray');
+        if (tray) tray._lastRenderedHtml = '';
+        renderGardenQuickTray();
+    }
+    window.toggleGardenTrayCollapsed = toggleGardenTrayCollapsed;
+
     /**
      * 5. BAHÇIVAN HIZLI ÇANTASI / TRAY (HUD)
      */
     function renderGardenQuickTray() {
         let isGarden = false;
-        if (typeof window.currentRoom !== 'undefined') {
-            if (window.currentRoom.startsWith('house_')) {
-                let house = (typeof window.getCurrentViewingHouse === 'function') ? window.getCurrentViewingHouse() : null;
-                if (house && house.type === 'garden') isGarden = true;
-                if (window.currentRoom.includes('garden')) isGarden = true;
-            }
+        let cRoom = (typeof window.currentRoom !== 'undefined' && window.currentRoom)
+            ? window.currentRoom
+            : ((typeof currentRoom !== 'undefined') ? currentRoom : '');
+        if (cRoom && cRoom.startsWith('house_') && !cRoom.startsWith('house_ornek_')) {
+            let house = (typeof window.getCurrentViewingHouse === 'function') ? window.getCurrentViewingHouse() : null;
+            if (house && house.type === 'garden') isGarden = true;
+            if (cRoom.includes('garden')) isGarden = true;
         }
 
         let tray = document.getElementById('gardenQuickFarmingTray');
@@ -732,12 +742,17 @@
             return;
         }
 
+        const shell = document.getElementById('mmGameShell') || document.body;
         if (!tray) {
             tray = document.createElement('div');
             tray.id = 'gardenQuickFarmingTray';
-            tray.style.cssText = 'position: fixed; bottom: 85px; right: 20px; background: rgba(15,23,42,0.92); backdrop-filter: blur(10px); border: 2px solid #22c55e; border-radius: 20px; padding: 10px 14px; z-index: 10050; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); max-width: 320px;';
-            document.body.appendChild(tray);
+            tray.className = 'bz-garden-tray';
+            shell.appendChild(tray);
+        } else if (tray.parentElement !== shell) {
+            shell.appendChild(tray);
         }
+        tray.classList.add('bz-garden-tray');
+        tray.classList.toggle('is-collapsed', !!window._gardenTrayCollapsed);
         tray.style.display = 'flex';
 
         let propInv = window.myPropInventory || {};
@@ -752,26 +767,43 @@
             window.selectedFarmingTrayItem = null;
             selectedKey = null;
         }
+        let totalCount = farmItems.reduce((sum, it) => sum + (propInv[it.key] || 0), 0);
+
+        if (window._gardenTrayCollapsed) {
+            const collapsedHtml = `
+                <button type="button" class="bz-gt-pill" onclick="window.toggleGardenTrayCollapsed(event)" title="Bahçıvan Çantasını Aç">
+                    <span>🌱</span><b>Bahçıvan Çantası</b><em>${totalCount}</em>
+                </button>`;
+            if (tray._lastRenderedHtml !== collapsedHtml) {
+                tray.innerHTML = collapsedHtml;
+                tray._lastRenderedHtml = collapsedHtml;
+            }
+            return;
+        }
+
         let helperSubtitle = selectedKey
             ? `<span style="color:#4ade80; font-weight:800;">✓ Seçili: Tarlaya dokun!</span>`
-            : `Sürükle veya Seç & Dokun`;
+            : `Sürükle veya seç`;
 
         let html = `
-        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px; gap: 8px;">
-            <div style="font-size: 12px; font-weight: 900; color: #86efac; display: flex; align-items: center; gap: 6px;">
+        <div class="bz-gt-head">
+            <div class="bz-gt-title">
                 <span>🌱</span> <span>Bahçıvan Çantası</span>
             </div>
-            <div style="font-size: 10px; color: #94a3b8;">${helperSubtitle}</div>
+            <div class="bz-gt-right">
+                <span class="bz-gt-sub">${helperSubtitle}</span>
+                <button type="button" class="bz-gt-min" onclick="window.toggleGardenTrayCollapsed(event)" title="Küçült" aria-label="Bahçıvan Çantasını Küçült">−</button>
+            </div>
         </div>
-        <div class="garden-tray-scroll" style="display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px; -webkit-overflow-scrolling: touch;">`;
+        <div class="garden-tray-scroll bz-gt-scroll">`;
 
         let hasAnyItem = false;
         farmItems.forEach(item => {
             let count = propInv[item.key] || 0;
             if (count > 0) hasAnyItem = true;
             let isSel = (selectedKey === item.key && count > 0);
-            let borderStyle = isSel ? '2px solid #facc15' : `1.5px solid ${count > 0 ? '#22c55e' : '#475569'}`;
-            let shadowStyle = isSel ? 'box-shadow: 0 0 12px rgba(250,204,21,0.75); transform: scale(1.06);' : '';
+            let borderStyle = isSel ? '2px solid #facc15' : `1.5px solid ${count > 0 ? 'rgba(52,211,153,0.75)' : 'rgba(71,85,105,0.65)'}`;
+            let shadowStyle = isSel ? 'box-shadow: 0 0 10px rgba(250,204,21,0.7); transform: scale(1.05);' : '';
 
             html += `
             <div draggable="${count > 0 ? 'true' : 'false'}" 
@@ -781,14 +813,14 @@
                  ontouchstart="window.handleFarmingItemTouchStart(event, '${item.key}')"
                  onclick="window.toggleSelectFarmingTrayItem('${item.key}')"
                  title="${item.name} (x${count}) - Tarlaya Sürükleyin veya Seçip Tarlaya Dokunun" 
-                 style="position: relative; width: 44px; height: 44px; flex-shrink: 0; border-radius: 10px; background: ${isSel ? 'rgba(250,204,21,0.22)' : (count > 0 ? 'rgba(34,197,94,0.18)' : 'rgba(30,41,59,0.5)')}; border: ${borderStyle}; ${shadowStyle} display: flex; align-items: center; justify-content: center; font-size: 20px; cursor: ${count > 0 ? 'grab' : 'not-allowed'}; user-select: none; touch-action: pan-x;">
+                 style="position: relative; width: 40px; height: 40px; flex-shrink: 0; border-radius: 9px; background: ${isSel ? 'rgba(250,204,21,0.22)' : (count > 0 ? 'rgba(34,197,94,0.16)' : 'rgba(30,41,59,0.52)')}; border: ${borderStyle}; ${shadowStyle} display: flex; align-items: center; justify-content: center; font-size: 19px; cursor: ${count > 0 ? 'grab' : 'not-allowed'}; user-select: none; touch-action: pan-x;">
                 ${item.emoji}
-                ${count > 0 ? `<span style="position: absolute; bottom: 2px; right: 3px; font-size: 9px; font-weight: 900; background: #22c55e; color: #000; border-radius: 4px; padding: 0 3px;">x${count}</span>` : ''}
+                ${count > 0 ? `<span style="position: absolute; bottom: 1px; right: 2px; font-size: 9px; font-weight: 900; background: #22c55e; color: #052e16; border-radius: 4px; padding: 0 3px; line-height: 1.25;">x${count}</span>` : ''}
             </div>`;
         });
 
         if (!hasAnyItem) {
-            html += `<div style="font-size: 11px; color: #94a3b8; padding: 4px;">Çantanızda tohum veya su/gübre yok.</div>`;
+            html += `<div style="font-size: 11px; color: #94a3b8; padding: 4px;">Tohum veya su/gübre yok.</div>`;
         }
 
         html += `</div>`;
@@ -854,22 +886,7 @@
             }
         });
 
-        socket.on('moneyUpdate', (money) => {
-            const amt = (typeof money === 'object' && money !== null && money.money !== undefined) ? money.money : money;
-            const num = (typeof amt === 'number') ? amt : (parseInt(amt, 10) || 0);
-            window.myMoney = num;
-            const bSup = document.getElementById('botanicSupplierBalance');
-            if (bSup) bSup.innerText = `${num.toLocaleString('tr-TR')} TL`;
-            const bMkt = document.getElementById('botanicMarketBalance');
-            if (bMkt) bMkt.innerText = `${num.toLocaleString('tr-TR')} TL`;
-
-            if (document.getElementById('botanicSupplierModal')?.style.display === 'flex') {
-                renderBotanicSupplierUI();
-            }
-            if (document.getElementById('botanicMarketModal')?.style.display === 'flex') {
-                renderBotanicMarketUI();
-            }
-        });
+        // moneyUpdate merkezi EconomyManager üzerinden (#botanicSupplierBalance / #botanicMarketBalance ve UI yenilemesi dahil) yönetilir
 
         socket.on('farmActionSuccess', (data) => {
             if (typeof playSound === 'function') playSound('coin');

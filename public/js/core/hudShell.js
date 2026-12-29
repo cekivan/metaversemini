@@ -4,45 +4,7 @@
 (function () {
     'use strict';
 
-    const ROOM_LABELS = {
-        sokak: 'Meydan',
-        cadde: 'Cadde',
-        cadde2: 'Cadde 2',
-        sahil: 'Sahil',
-        sahilv2: 'Sahil V2',
-        sahil_yolu: 'Sahil Yolu',
-        star_caddesi: 'Star Caddesi',
-        meydanv2: 'Meydan V2',
-        meydan_neon: 'Yeni Meydan 1',
-        avm_kat1: 'AVM Kat 1',
-        avm_kat2: 'AVM Kat 2',
-        kafe: 'Kafe & Oyun',
-        nargile: 'Nargile & 101',
-        nargile_cafe: 'Nargile & 101',
-        dostlar_kiraathanesi: 'Dostlar Kıraathanesi',
-        emlakci: 'Emlak Ofisi',
-        market: 'Market',
-        mobilya_market: 'Mobilya Marketi',
-        ganyan: 'Hipodrom',
-        dedenin_yeri: 'Dedenin Yeri',
-        vip_casino: 'VIP Casino',
-        sanalika_cadde: '1. Cadde',
-        pet_shop: 'Pet Shop',
-        mine_cave: 'Maden Ocağı',
-        vip_club: 'VIP Kulüp',
-        optik: 'Optika',
-        optika: 'Optika',
-        botanic_shop: 'Botanik Sera',
-        berber: 'Kuaför',
-        kultur_merkezi_lobi: 'Kültür Merkezi',
-        kultur_merkezi_sahne: 'Konser Sahnesi',
-        kultur_merkezi_kulis: 'Kulis',
-        kultur_merkezi_sinema: 'Sinema Salonu',
-        avm_magaza_centilmen: 'Centilmen',
-        avm_magaza_sneaker: 'Sneaker Lab',
-        avm_magaza_kuafor: 'Kuaför Arda',
-        avm_magaza_butik: 'Butik'
-    };
+    const ROOM_LABELS = (window.RoomManifest && window.RoomManifest.LABELS) || { sokak: 'Meydan' };
 
     const maxDurations = {
         horse: 0,
@@ -99,7 +61,7 @@
             const fields = [
                 'model', 'gender', 'skinColor', 'hair', 'hairColor', 'hat', 'hatColor',
                 'face', 'faceColor', 'shirt', 'shirtColor', 'pants', 'shoes',
-                'outfit', 'outfitColor', 'costume', 'costumeColor', 'color', 'anonMaskExpiresAt'
+                'outfit', 'outfitColor', 'costume', 'costumeColor', 'color', 'anonMaskExpiresAt', 'k4c'
             ];
             for (let i = 0; i < fields.length; i++) {
                 const k = fields[i];
@@ -139,11 +101,13 @@
 
     function getAvatarFingerprint(av) {
         const hasMask = !!(av.anonMaskExpiresAt && Number(av.anonMaskExpiresAt) > Date.now());
+        const k4cKey = av.model === 'k4c' && av.k4c ? JSON.stringify(av.k4c) : '';
+        const k4cReady = av.model === 'k4c' && window.K4CAvatar && window.K4CAvatar.ready() ? '1' : '0';
         return [
             av.model, av.gender, av.skinColor, av.hair, av.hairColor,
             av.hat, av.hatColor, av.face, av.faceColor,
             av.shirt, av.shirtColor, av.outfit, av.outfitColor,
-            av.costume, av.costumeColor, av.color, hasMask ? 'mask' : ''
+            av.costume, av.costumeColor, av.color, hasMask ? 'mask' : '', k4cKey, k4cReady
         ].join('|');
     }
 
@@ -170,7 +134,8 @@
         const costumeId = av.costume || (av.outfit && typeof av.outfit === 'string' && av.outfit.startsWith('costume_') ? av.outfit : null);
         const isZombie = (typeof ZombieCostumeRenderer !== 'undefined' && ZombieCostumeRenderer.isCostume(costumeId));
         const isAnimal = !isZombie && (typeof AnimalCostumeRenderer !== 'undefined' && AnimalCostumeRenderer.isCostume(costumeId));
-        const isK2 = !isZombie && !isAnimal && av.model === 'karakter_2' && typeof Karakter2Renderer !== 'undefined';
+        const isK4C = !isZombie && !isAnimal && av.model === 'k4c' && window.K4CAvatar;
+        const isK2 = !isZombie && !isAnimal && !isK4C && av.model === 'karakter_2' && typeof Karakter2Renderer !== 'undefined';
 
         let drew = false;
         ctx.save();
@@ -185,6 +150,10 @@
                 ctx.scale(1.55, 1.55);
                 AnimalCostumeRenderer.draw(ctx, 0, 0, av, 'down', false, false, 0, true);
                 drew = true;
+            } else if (isK4C) {
+                ctx.translate(w / 2, h * 0.89);
+                ctx.scale(1.95, 1.95);
+                drew = !!window.K4CAvatar.draw(ctx, 0, 0, av, 'down', false, 0, 0, false, true);
             } else if (isK2) {
                 // Karakter 2 yüz ve omuz kadrajı (headY = -17.0 -> 84x84 merkez = 42px)
                 ctx.translate(w / 2, h * 0.89);
@@ -234,7 +203,40 @@
 
         const badgeEl = _el('mmRailLevelBadge');
         if (badgeEl) badgeEl.textContent = String(level);
+    }
 
+    function syncRoomPill() {
+        const nameEl = _el('bzRoomName');
+        const cntEl = _el('bzRoomCount');
+        const pill = _el('bzRoomPill');
+        if (!nameEl && !cntEl) return;
+
+        const roomId = (typeof currentRoom !== 'undefined' && currentRoom) ? currentRoom : (window.currentRoom || 'sokak');
+        const label = formatRoomLabel(roomId);
+        const map = (typeof players !== 'undefined' && players) ? players : window.players;
+        let count = 0;
+        if (map && typeof map === 'object') {
+            for (const id in map) {
+                const p = map[id];
+                if (!p) continue;
+                if (!p.room || p.room === roomId) count++;
+            }
+        }
+        if (count < 1 && window.roomPlayerCounts && Number(window.roomPlayerCounts[roomId]) > 0) {
+            count = Number(window.roomPlayerCounts[roomId]);
+        }
+        if (count < 1) count = 1;
+
+        if (nameEl && nameEl.textContent !== label) nameEl.textContent = label;
+        const cntStr = String(count);
+        if (cntEl && cntEl.textContent !== cntStr) cntEl.textContent = cntStr;
+        if (pill) {
+            const aria = `Bulunduğun mekan: ${label}, ${count} kişi. Haritayı aç`;
+            if (pill.getAttribute('aria-label') !== aria) {
+                pill.setAttribute('aria-label', aria);
+                pill.title = `${label} · ${count} kişi (Haritayı açmak için tıkla)`;
+            }
+        }
     }
 
     function setBuffProgress(barId, secLeft, key) {
@@ -354,8 +356,15 @@
 
     }
 
+    function isOnLoginScreen() {
+        const login = _el('loginScreen');
+        return !!(login && login.style.display !== 'none');
+    }
+
     function syncAll() {
+        if (isOnLoginScreen()) return;
         syncLevelAndProfile();
+        syncRoomPill();
         syncBuffs();
         drawAvatarPortrait(false);
     }

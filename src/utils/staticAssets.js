@@ -96,7 +96,11 @@ function createStaticAssets(publicDir, { versionSources = [] } = {}) {
     }
 
     let page = null; // son hazırlanan sayfa
-    async function buildPage(full) {
+    let pageBuiltAt = 0;
+    let pageInFlight = null;
+    const isProd = process.env.NODE_ENV === 'production';
+
+    async function buildPageInner(full) {
         const source = await load(full);
         if (!source) return null;
         const html = source.body.toString('utf8');
@@ -108,13 +112,26 @@ function createStaticAssets(publicDir, { versionSources = [] } = {}) {
             collect(lists.flatMap(text => [...text.matchAll(LISTED_REF)].map(m => m[1])))
         ]);
         const key = source.hash + JSON.stringify([inPage, listed]);
-        if (page && page.key === key) return page;
+        if (page && page.key === key) {
+            pageBuiltAt = Date.now();
+            return page;
+        }
         const map = `<script>window.__ASSET_V=${JSON.stringify(listed)};</script>`;
         const body = Buffer.from(html
             .replace(LOCAL_REF, (all, attr, ref) => (inPage[ref] ? `${attr}${ref}?v=${inPage[ref]}"` : all))
             .replace(/<head[^>]*>/i, tag => tag + map));
         page = { key, body, size: body.length, hash: hashOf(body), encoded: {} };
+        pageBuiltAt = Date.now();
         return page;
+    }
+
+    async function buildPage(full) {
+        // Üretimde 5 sn TTL + eşzamanlı reconnect fırtınasında tek paylaşımlı promise (60×N fs.stat engel)
+        if (isProd && page && (Date.now() - pageBuiltAt) < 5000) return page;
+        if (!pageInFlight) {
+            pageInFlight = buildPageInner(full).finally(() => { pageInFlight = null; });
+        }
+        return pageInFlight;
     }
 
     return async function staticAssets(req, res, next) {

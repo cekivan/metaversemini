@@ -2685,7 +2685,8 @@ window.okey101RevealGosterge = okey101RevealGosterge;
 socket.on('okey101GostergeRevealed', (payload) => {
     let banner = document.getElementById('gostergeRevealBanner');
     if (banner) {
-        banner.innerHTML = `📢 <b>${payload.playerName}</b> elindeki Göstergeyi (<b style="color:#fde047;">${getOkeyTileName(payload.tile)}</b>) masaya gösterdi! <span style="font-size:12px; opacity:0.9;">(Çifte giderken tek taşla çift sayılacak)</span>`;
+        const esc = window.escapeHtml || (s => String(s ?? ''));
+        banner.innerHTML = `📢 <b>${esc(payload.playerName)}</b> elindeki Göstergeyi (<b style="color:#fde047;">${esc(getOkeyTileName(payload.tile))}</b>) masaya gösterdi! <span style="font-size:12px; opacity:0.9;">(Çifte giderken tek taşla çift sayılacak)</span>`;
         banner.classList.add('show');
         if (window.playSound) window.playSound('coin');
         setTimeout(() => {
@@ -2768,14 +2769,15 @@ function triggerVictoryCelebration(winnerName, data) {
         let winInfoText = (pInfo && pInfo.openedType === 'cift') ? "👥 Çift Açarak Bitirdi!" : "✨ Eli Başarıyla Bitirdi!";
         if (roundRow) winInfoText += ` ${roundRow.text.split(': ').slice(1).join(': ')}`;
 
+        const esc = window.escapeHtml || (s => String(s ?? ''));
         overlay.innerHTML = `
             <div class="victory-card">
                 <div style="font-size: 52px; margin-bottom: 8px;">🏆</div>
                 <h2 style="font-size: 24px; font-weight: 900; color: #facc15; margin: 0 0 8px 0; text-shadow: 0 0 15px rgba(250,204,21,0.6);">
-                    TEBRİKLER ${winnerName.toLocaleUpperCase('tr-TR')}!
+                    TEBRİKLER ${esc(String(winnerName || '').toLocaleUpperCase('tr-TR'))}!
                 </h2>
                 <div style="font-size: 14px; font-weight: 800; color: #38bdf8; margin-bottom: 22px;">
-                    ${winInfoText}
+                    ${esc(winInfoText)}
                 </div>
                 <div style="display: flex; justify-content: center; gap: 10px;">
                     <button onclick="closeVictoryAndOpenYazboz()" style="padding: 10px 22px; background: linear-gradient(135deg, #f59e0b, #d97706); color: white; border: none; border-radius: 9px; font-size: 13.5px; font-weight: 900; cursor: pointer; box-shadow: 0 4px 15px rgba(245,158,11,0.5);">

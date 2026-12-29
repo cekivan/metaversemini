@@ -2,6 +2,7 @@
 
 const dataManager = require('../dataManager');
 const petManager = require('../petManager');
+const { checkRateLimit } = require('../utils/securityUtils');
 
 function registerPetShopHandlers(io, socket, players) {
     socket.on('getPetShopCatalog', () => {
@@ -76,6 +77,13 @@ function registerPetShopHandlers(io, socket, players) {
 }
 
 function handleBuyPet(io, socket, players, data, legacyResponse = false) {
+    const buyer = players && players[socket.id];
+    if (!buyer) return;
+    if (!checkRateLimit(socket, 'buyPet', 4, 3000)) return;
+    if (buyer.room !== 'pet_shop') {
+        socket.emit('gameError', 'Evcil hayvan sahiplenmek için Pet Shop içinde olmalısınız!');
+        return;
+    }
     if (!data || typeof data.petType !== 'string') {
         socket.emit('gameError', "Geçersiz evcil hayvan seçimi!");
         return;

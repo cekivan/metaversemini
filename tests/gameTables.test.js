@@ -123,6 +123,7 @@ test('Satranç saati işler ve süre bitince oyun biter', async () => {
 
 test('Blackjack: "kal" ve taşma masayı kilitlemez, el ödeme aşamasına ulaşır', async () => {
     await reset();
+    players[id(0)].room = 'dedenin_yeri';
     const last = { 0: null };
     clients[0].on('blackjack_state_update', s => { last[0] = s; });
     fire(0, 'blackjack_join');
@@ -223,6 +224,7 @@ test('Kapanmış masada geciken rövanş oyu yeniden bahis kesmez', async () => 
 
 test('Ganyan: yarış sürerken hesabını kaydeden misafir kazancını yeni adıyla alır', async () => {
     await reset();
+    players[id(2)].room = 'ganyan';
     const { ganyanState } = require('../src/handlers/ganyanHandler');
     const endRace = () => { ganyanState.raceStartTime = Date.now() - 60000; }; // yarış gerçek saatle 30 sn sürer; beklemeden bitir
     if (ganyanState.phase === 'RACING') endRace();
@@ -283,9 +285,15 @@ test('Limonata yalnızca standı olan evde satılır; görünmezlik süresiz ku�
     user(1).houses = { garden: { type: 'garden', furniture: [] } };
     user(1).house = user(1).houses.garden;
     players[id(0)].room = `house_${seller}_garden`;
+    // Seviye 1 hesap limonata standından para aktaramaz; Seviye 3 ile stand kuruluyken alabilir
+    user(0).level = 3;
     fire(0, 'buyLemonadeFromStand', { owner: seller });
     assert.strictEqual(user(0).money, 10000);
     user(1).houses.garden.furniture.push({ id: 'meyve_arabasi', x: 1, y: 1, rotation: 0 });
+    user(0).level = 1;
+    fire(0, 'buyLemonadeFromStand', { owner: seller });
+    assert.strictEqual(user(0).money, 10000);
+    user(0).level = 3;
     fire(0, 'buyLemonadeFromStand', { owner: seller });
     assert.strictEqual(user(0).money, 9985);
     assert.strictEqual(user(1).money, 10015);

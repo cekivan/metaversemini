@@ -287,6 +287,26 @@ function drawSingleShoe(targetCtx, x, y, shoeType, skinColor, angle = 0, isCross
         targetCtx.fillRect(x + 4.5, y + 0.2, 1.2, 0.8);
         targetCtx.fillStyle = "#dc2626";
         targetCtx.fillRect(x + 5.5, y + 1, 2.5, 1.5);
+    } else if (shoeType === 'shoes_k2_nb_runner') {
+        // Miras Grisi Retro Koşu Sneaker (model: 'all' — Classic 2 Uyumlu)
+        targetCtx.fillStyle = "#f8fafc";
+        targetCtx.beginPath();
+        targetCtx.roundRect(x - 0.3, y + 2.2, 8.6, 2.6, 1.2);
+        targetCtx.fill();
+        targetCtx.fillStyle = "#cbd5e1";
+        targetCtx.fillRect(x, y + 4.1, 8, 0.8);
+        targetCtx.fillStyle = "#64748b";
+        targetCtx.beginPath();
+        targetCtx.roundRect(x, y - 0.4, 7.8, 3.0, [2, 2.5, 0.5, 0.5]);
+        targetCtx.fill();
+        targetCtx.fillStyle = "#94a3b8";
+        targetCtx.fillRect(x + 1.2, y + 0.1, 4.6, 1.6);
+        if (!isBack) {
+            targetCtx.fillStyle = "#ffffff";
+            targetCtx.fillRect(x + 2.6, y + 0.7, 2.4, 0.9);
+            targetCtx.fillStyle = "#1e293b";
+            targetCtx.fillRect(x + 0.4, y + 0.8, 1.3, 1.4);
+        }
     } else if (shoeType === 'none') {
         // Çıplak Ayak
         targetCtx.fillStyle = skinColor || "#ffd1a4";
@@ -2667,8 +2687,15 @@ function getClassic2SleeveStyle(p, isFemale) {
         if (out === 'dress_emerald') return { color: '#059669', cuffColor: null, isShort: false, is3Quarter: false };
         if (out === 'dress_lavender') return { color: '#c084fc', cuffColor: null, isShort: true, is3Quarter: false };
         if (out === 'dress_bridal') return { color: '#ffffff', cuffColor: null, isShort: false, is3Quarter: false };
+        if (out === 'dress_vintage_polka') return { color: '#dc2626', cuffColor: '#ffffff', isShort: true, is3Quarter: false };
+        if (out === 'dress_ocean_blue') return { color: '#06b6d4', cuffColor: null, isShort: true, is3Quarter: false };
         return { color: skin, cuffColor: null, isShort: true, is3Quarter: false };
     }
+    if (out === 'outfit_goth') return { color: '#581c87', cuffColor: '#18181b', isShort: false, is3Quarter: false };
+    if (out === 'outfit_business') return { color: '#fb7185', cuffColor: '#f8fafc', isShort: false, is3Quarter: true };
+    if (out === 'outfit_boho') return { color: '#ea580c', cuffColor: '#fed7aa', isShort: false, is3Quarter: true };
+    if (out === 'outfit_sporty') return { color: '#38bdf8', cuffColor: '#f8fafc', isShort: true, is3Quarter: false };
+    if (out === 'outfit_turtleneck_skirt') return { color: '#fef3c7', cuffColor: '#d6c3a5', isShort: false, is3Quarter: false };
 
     if (col === 'hoodie') return { color: '#6366f1', cuffColor: '#4f46e5', isShort: false, is3Quarter: false };
     if (col === 'leather') return { color: '#18181b', cuffColor: '#27272a', isShort: false, is3Quarter: false };
@@ -2721,9 +2748,27 @@ function drawClassic2Watch(targetCtx, wx, wy, watchId) {
         targetCtx.fill();
         targetCtx.fillStyle = "#22d3ee";
         targetCtx.fillRect(wx - 1.6, wy - 0.7, 3.2, 1.4);
+    } else if (watchId === 'watch_k2_tourbillon_astral') {
+        // Astral Tourbillon: lacivert kordon, altın kasa, safir kadran, dönen altın kafes
+        targetCtx.fillStyle = "#1e3a8a";
+        targetCtx.fillRect(wx - 2, wy - 1.2, 4, 2.4);
+        targetCtx.fillStyle = "#facc15";
+        targetCtx.beginPath();
+        targetCtx.arc(wx, wy, 1.9, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.fillStyle = "#0284c7";
+        targetCtx.beginPath();
+        targetCtx.arc(wx, wy, 1.3, 0, Math.PI * 2);
+        targetCtx.fill();
+        const spin = ((Date.now() % 4000) / 4000) * Math.PI * 2;
+        targetCtx.fillStyle = "#fef08a";
+        targetCtx.beginPath();
+        targetCtx.arc(wx + Math.cos(spin) * 0.65, wy + Math.sin(spin) * 0.65, 0.45, 0, Math.PI * 2);
+        targetCtx.fill();
     }
     targetCtx.restore();
 }
+if (typeof window !== 'undefined') window.drawClassic2Watch = drawClassic2Watch;
 
 function drawClassic2Arm(targetCtx, shoulderX, shoulderY, angle, isLeftArm, isFarArm, sleeveStyle, skinColor, watchId, isSitting) {
     targetCtx.save();
@@ -3065,9 +3110,8 @@ function drawClassic2Avatar(ctx, pX, pY, p, facing, isSitting, legSwing, playerW
         });
     }
 
-    let headNodY = (p.action === 'afk') ? ((Math.sin(Date.now() / 1150) * 0.5 + 0.5) * 1.5) : 0;
-
     // 5. Kafa
+    let headNodY = (p.action === 'afk') ? ((Math.sin(Date.now() / 1150) * 0.5 + 0.5) * 1.5) : 0;
     ctx.fillStyle = skinColor;
     ctx.beginPath();
     ctx.arc(pX, pY - 18 + headNodY, 10, 0, Math.PI * 2);
@@ -3552,10 +3596,14 @@ function drawAnimatedPlayer(p, id) {
 
     let effDisplayName = isAnonNick ? "???" : (p.name || '');
     let finalDisplayName = (isInvisible && isSelf) ? (effDisplayName + " (Görünmez)") : effDisplayName;
-    let npKey = `${finalDisplayName}|${isNeonRed ? 1 : 0}|${isSelf ? 1 : 0}`;
+    const sharpScale = (window.SharpCanvas && typeof window.SharpCanvas.scale === 'function') ? window.SharpCanvas.scale() : 1;
+    let npKey = `${finalDisplayName}|${isNeonRed ? 1 : 0}|${isSelf ? 1 : 0}|${sharpScale}`;
 
     if (!p._nameplateCache || p._nameplateCache.key !== npKey) {
-        const npCanvas = (p._nameplateCache && p._nameplateCache.canvas) || window.SharpCanvas.wrap(document.createElement('canvas'));
+        const rawNp = (p._nameplateCache && p._nameplateCache.canvas) || document.createElement('canvas');
+        const npCanvas = (rawNp._sharp || !window.SharpCanvas || typeof window.SharpCanvas.wrap !== 'function')
+            ? rawNp
+            : window.SharpCanvas.wrap(rawNp);
         const npCtx = npCanvas.getContext('2d');
         npCtx.font = "bold 11px sans-serif";
         const measuredW = Math.ceil(npCtx.measureText(finalDisplayName).width);
@@ -3601,8 +3649,13 @@ function drawAnimatedPlayer(p, id) {
     } else if (isCostumeActive && typeof AnimalCostumeRenderer !== 'undefined') {
         costumeOffset = AnimalCostumeRenderer.getNameTagOffset(costumeId, p, isMoving);
     }
-    let nameBoxY = (isK2 ? (pY - 55) : (pY - 50)) + costumeOffset;
-    let nameTextY = (isK2 ? (pY - 43) : (pY - 38)) + costumeOffset;
+    let nameBoxY;
+    if (isK4C && !isCostumeActive && p && p._lastAnchors && p._lastAnchors.nameTag) {
+        nameBoxY = Math.round(p._lastAnchors.nameTag.y - 16) + costumeOffset;
+    } else {
+        nameBoxY = (isK2 ? (pY - 55) : (pY - 50)) + costumeOffset;
+    }
+    let nameTextY = nameBoxY + 12;
 
     ctx.drawImage(
         p._nameplateCache.canvas,
@@ -3680,15 +3733,20 @@ function drawIsometricAnonMask(ctx, pX, pY, facing, isK2, p) {
     if (!ctx) return;
     facing = (typeof normalize8WayFacing === 'function') ? normalize8WayFacing(facing || 'down') : (facing || 'down');
     
-    // Kafa merkez koordinatları (K2 ve K1 kafalarının dikey anatomisi)
-    let headCenterY = isK2 ? (pY - 24) : (pY - 20);
-    let headCenterX = pX;
-
-    // Oturma veya yürüme kafa salınımı telafisi
-    if (p && p.isSitting) {
-        headCenterY += isK2 ? 5 : 4;
-    } else if (p && p.isMoving && typeof playerWalkCycle !== 'undefined') {
-        headCenterY += Math.sin(playerWalkCycle) * 1.2;
+    // Kafa merkez koordinatları (Evrensel Soket Çapası → K2 → K1 dikey anatomisi)
+    let headCenterY, headCenterX;
+    if (p && p.model === 'k4c' && p._lastAnchors && p._lastAnchors.headCenter) {
+        headCenterX = p._lastAnchors.headCenter.x;
+        headCenterY = p._lastAnchors.headCenter.y;
+    } else {
+        headCenterY = isK2 ? (pY - 24) : (pY - 20);
+        headCenterX = pX;
+        // Oturma veya yürüme kafa salınımı telafisi
+        if (p && p.isSitting) {
+            headCenterY += isK2 ? 5 : 4;
+        } else if (p && p.isMoving && typeof playerWalkCycle !== 'undefined') {
+            headCenterY += Math.sin(playerWalkCycle) * 1.2;
+        }
     }
 
     ctx.save();

@@ -10,6 +10,12 @@ const UserSchema = new mongoose.Schema({
         minlength: [2, 'Kullanıcı adı en az 2 karakter olmalıdır!'],
         maxlength: [20, 'Kullanıcı adı en fazla 20 karakter olabilir!']
     },
+    usernameLower: {
+        type: String,
+        trim: true,
+        lowercase: true,
+        index: true
+    },
     money: {
         type: Number,
         default: 1000
@@ -145,10 +151,20 @@ const UserSchema = new mongoose.Schema({
 
 
 
-// Kolay yardımcı statik metod: Kullanıcı adına göre arama
-UserSchema.statics.findByUsername = function(uname) {
-    if (!uname || typeof uname !== 'string') return Promise.resolve(null);
+UserSchema.pre('save', function(next) {
+    if (this.username) {
+        this.usernameLower = String(this.username).trim().toLowerCase();
+    }
+    if (typeof next === 'function') next();
+});
+
+// Kolay yardımcı statik metod: Önce indeksli usernameLower (O(log N)), eski kayıtlar için regex fallback
+UserSchema.statics.findByUsername = async function(uname) {
+    if (!uname || typeof uname !== 'string') return null;
     const clean = uname.trim();
+    const lower = clean.toLowerCase();
+    const indexed = await this.findOne({ usernameLower: lower });
+    if (indexed) return indexed;
     const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return this.findOne({ username: { $regex: new RegExp(`^${escaped}$`, 'i') } });
 };

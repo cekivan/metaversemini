@@ -170,8 +170,9 @@ function registerDailyRewardHandlers(io, socket, players, helpers) {
                 uData.dailyReward.freezesUsed = (uData.dailyReward.freezesUsed || 0) + 1;
                 targetDay = status.nextDay;
             } else {
-                // Kullanıcı sıfırlamayı seçti veya hakkı yandı
+                // Kullanıcı sıfırlamayı seçti veya hakkı yandı -> yeni 30 günlük döngüde can simidi hakkı da sıfırlanır
                 targetDay = 1;
+                uData.dailyReward.freezesUsed = 0;
             }
         } else {
             // Normal aralıksız giriş

@@ -18,6 +18,7 @@ const databaseGate = require('./src/databaseGate');
 const petManager = require('./src/petManager');
 const { getRoomSpawn } = require('./src/config/roomSpawns');
 const { canEnterRoom, handleRoomExitCleanup, syncHouseRoomOnEnter } = require('./src/rooms/roomRegistry');
+const { movePlayerToRoom } = require('./src/rooms/roomTransition');
 const { checkRateLimit, getClientIp } = require('./src/utils/securityUtils');
 const { createStaticAssets } = require('./src/utils/staticAssets');
 
@@ -25,7 +26,7 @@ const { createStaticAssets } = require('./src/utils/staticAssets');
 const { registerAuthHandlers } = require('./src/handlers/authHandler');
 const { registerSocialHandlers } = require('./src/handlers/socialHandler');
 const { registerHousingHandlers } = require('./src/handlers/housingHandler');
-const { registerEconomyHandlers, playerSwanTimers, clearKiraathaneDrinkForPlayer } = require('./src/handlers/economyHandler');
+const { registerEconomyHandlers, handleEconomyDisconnect, playerSwanTimers, clearKiraathaneDrinkForPlayer } = require('./src/handlers/economyHandler');
 const { registerFishingHandlers } = require('./src/handlers/fishingHandler');
 const { registerAdminHandlers } = require('./src/handlers/adminHandler');
 const { registerGameActionHandlers, handlePlayerLeaveTable } = require('./src/handlers/gameActionHandler');
@@ -33,11 +34,11 @@ const { registerVoiceHandlers, cleanupSocketVoice } = require('./src/handlers/vo
 const { registerBlackjackHandlers, removePlayerFromBlackjack } = require('./src/handlers/blackjackHandler');
 const { registerRouletteHandlers } = require('./src/handlers/rouletteHandler');
 const { registerSlotHandlers } = require('./src/handlers/slotHandler');
-const { initGanyanEngine, registerGanyanHandlers } = require('./src/handlers/ganyanHandler');
+const { initGanyanEngine, registerGanyanHandlers, handleGanyanDisconnect } = require('./src/handlers/ganyanHandler');
 const { initNargileLounge, registerNargileLoungeHandlers, handlePlayerDisconnect: handleNargileDisconnect } = require('./src/handlers/nargileLoungeHandler');
 const { registerPetShopHandlers } = require('./src/handlers/petShopHandler');
 const { registerVipClubHandlers } = require('./src/handlers/vipClubHandler');
-const { registerKulturMerkeziHandlers, handleHallExit } = require('./src/handlers/kulturMerkeziHandler');
+const { registerKulturMerkeziHandlers, handleHallExit, handleKulturDisconnect } = require('./src/handlers/kulturMerkeziHandler');
 const { startBotanicEngine, registerBotanicHandlers } = require('./src/handlers/botanicHandler');
 const { startMiningEngine, registerMiningHandlers } = require('./src/handlers/miningHandler');
 const { registerZeusHandlers } = require('./src/handlers/zeusHandler');
@@ -80,6 +81,16 @@ app.post('/api/dev/save-pet-asset', requireLocalDev, express.json({ limit: '10mb
         return res.status(500).json({ error: err.message });
     }
 });
+
+// Hafif sunucu event-loop gecikme örneklemesi (/perf ölçeri için, unref ile test çıkışını bloklamaz)
+let _lastElTick = Date.now();
+let _serverEventLoopLagMs = 0;
+const _elLagInterval = setInterval(() => {
+    const now = Date.now();
+    _serverEventLoopLagMs = Math.max(0, (now - _lastElTick) - 2000);
+    _lastElTick = now;
+}, 2000);
+if (typeof _elLagInterval.unref === 'function') _elLagInterval.unref();
 
 // Çevrimiçi Oyuncular Havuzu
 const players = {};
@@ -151,13 +162,19 @@ function flushMoves() {
     }
 }
 
+let _onlineCountTimer = null;
 function broadcastOnlineCount() {
-    let count = Object.keys(players).filter(sid => {
-        let p = players[sid];
-        return p && p.name && !sid.startsWith('bot_') && !p.isBot && !p.name.startsWith('🤖');
-    }).length;
-    io.emit('onlineCountUpdate', count);
     broadcastRoomCounts();
+    if (_onlineCountTimer) return;
+    _onlineCountTimer = setTimeout(() => {
+        _onlineCountTimer = null;
+        let count = 0;
+        for (const sid in players) {
+            const p = players[sid];
+            if (p && p.name && !sid.startsWith('bot_') && !p.isBot && !p.name.startsWith('🤖')) count++;
+        }
+        io.emit('onlineCountUpdate', count);
+    }, 150);
 }
 
 const helpers = {
@@ -168,6 +185,15 @@ const helpers = {
     getAdminSanctionsList: () => getAdminSanctionsList(),
     broadcastOnlineCount: () => broadcastOnlineCount(),
     broadcastRoomCounts: () => broadcastRoomCounts(),
+    movePlayerToRoom: (opts) => movePlayerToRoom({
+        io,
+        players,
+        cleanupRoomBeforeLeave: helpers.cleanupRoomBeforeLeave,
+        getPlayersInRoom: helpers.getPlayersInRoom,
+        broadcastRoomCounts,
+        pendingMoves,
+        ...opts
+    }),
     cleanupRoomBeforeLeave: (oldRoom, newRoom, socket) => handleRoomExitCleanup(oldRoom, newRoom, {
         io,
         players,
@@ -287,12 +313,23 @@ io.on('connection', (socket) => {
     });
     socket.on('getBillboardAdState', () => socket.emit('billboardAdUpdate', adManager.getState()));
 
-    // 2. Oyuncu Hareketi (Akıcı Ağ Filtrelemesi)
+    // 2. Oyuncu Hareketi (Akıcı Ağ Filtrelemesi + Hafif Hız Limiti)
     socket.on('playerMovement', (movementData) => {
-        if (!players[socket.id]) return;
-        if (players[socket.id].zombieStunnedUntil > Date.now()) return;
+        const pObj = players[socket.id];
+        if (!pObj) return;
+        const moveNow = Date.now();
+        // Saniyede ~45 hareket paketini aşan spam'ı kes (normal 20-30Hz akıcı yürüyüşü ve durma paketini etkilemez)
+        if (movementData && movementData.isMoving !== false) {
+            if (!pObj._mvWinAt || (moveNow - pObj._mvWinAt) >= 1000) {
+                pObj._mvWinAt = moveNow;
+                pObj._mvWinCnt = 1;
+            } else if (++pObj._mvWinCnt > 45) {
+                return;
+            }
+        }
+        if (pObj.zombieStunnedUntil > moveNow) return;
         // Zeus'un Yıldırımı ile Çarpılma & Kül Halinde Hareket Yasağı
-        if ((players[socket.id].isAshed || players[socket.id].isElectrocuted) && Date.now() < (players[socket.id].ashedUntil || 0)) {
+        if ((pObj.isAshed || pObj.isElectrocuted) && moveNow < (pObj.ashedUntil || 0)) {
             return;
         }
         if (movementData && Number.isFinite(movementData.x) && Number.isFinite(movementData.y)) {
@@ -383,43 +420,28 @@ io.on('connection', (socket) => {
             return;
         }
 
-        let oldRoom = players[socket.id].room;
-
-        handleRoomExitCleanup(oldRoom, newRoom, {
+        movePlayerToRoom({
             io,
-            players,
             socket,
-            playerFishingTimers,
-            playerTeaTimers,
-            playerSwanTimers,
-            clearKiraathaneDrinkForPlayer,
-            handlePlayerLeaveTable,
-            removePlayerFromBlackjack,
-            handleNargileDisconnect,
-            handleHallExit
+            players,
+            newRoom,
+            emitRoomChanged: false,
+            markExplore: true,
+            syncHouse: true,
+            cleanupRoomBeforeLeave: helpers.cleanupRoomBeforeLeave,
+            getPlayersInRoom: getRoomPlayers,
+            broadcastRoomCounts,
+            pendingMoves
         });
+    });
 
-        socket.leave(oldRoom);
-        socket.to(oldRoom).emit('playerDisconnected', socket.id);
-
-        socket.join(newRoom);
-        players[socket.id].room = newRoom;
-        if (newRoom !== oldRoom) dataManager.markOnboardingStep(players[socket.id].name, 'explore');
-
-        const spawnPos = getRoomSpawn(newRoom, oldRoom);
-        players[socket.id].x = spawnPos.x;
-        players[socket.id].y = spawnPos.y;
-
-        syncHouseRoomOnEnter(newRoom, socket, dataManager);
-
-        fatherPetManager.handleRoomChange(socket.id, oldRoom, newRoom);
-        petManager.handleRoomChange(socket.id, oldRoom, newRoom);
-
-        socket.emit('currentPlayers', getRoomPlayers(newRoom));
-        socket.emit('activeFatherPets', fatherPetManager.getPetsInRoom(newRoom));
-        socket.emit('activeCompanionPets', petManager.getPetsInRoom(newRoom));
-        socket.to(newRoom).emit('newPlayer', { id: socket.id, player: players[socket.id] });
-        broadcastRoomCounts();
+    // Hafif /perf RTT & Sunucu Event-Loop Gecikme Ölçümü
+    socket.on('perfPing', (data) => {
+        if (!checkRateLimit(socket, 'perfPing', 3, 2000)) return;
+        socket.emit('perfPong', {
+            t: (data && typeof data.t === 'number') ? data.t : Date.now(),
+            elLagMs: _serverEventLoopLagMs
+        });
     });
 
     // 4. Bağlantı Kopması
@@ -434,6 +456,9 @@ io.on('connection', (socket) => {
         };
 
         step('nargile', () => handleNargileDisconnect(socket.id));
+        step('ekonomi', () => handleEconomyDisconnect(socket.id));
+        step('ganyan', () => handleGanyanDisconnect(socket.id));
+        step('kultur', () => handleKulturDisconnect(io, players, socket.id));
         step('baba', () => fatherPetManager.handleDisconnect(socket.id));
         step('evcil hayvan', () => petManager.handleDisconnect(socket.id));
         if (playerFishingTimers[socket.id]) {

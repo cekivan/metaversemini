@@ -1,5 +1,11 @@
 
+// src/coordinators/dostKazigiCoordinator.js - Dost Kazığı Oyun Koordinatörü
+// 4 Kişilik Eşli & 3 Kişilik Tekli, Tek/Çift Deste Lobi ve Oyun Yönetimi
+const dostKazigiEngine = require('../engines/dostKazigi.js');
+const dataManager = require('../dataManager');
+const { activeGames } = require('./gameState');
 const { handleTableGameEndXP } = require('../utils/levelSystem');
+const { collectRematchBets } = require('./rematchHelper');
 
 function recordDostKazigiHandBadge(game, io, players) {
     if (!game || !game.players) return;
@@ -42,12 +48,6 @@ function recordDostKazigiHandBadge(game, io, players) {
     handleTableGameEndXP(io, players, 'dostkazigi', game.players.map(pid => ({ socketId: pid, name: game.playerProfiles?.[pid]?.name || (players && players[pid]?.name), isBot: isBotPlayer(pid) })), winningPids);
 }
 
-// src/coordinators/dostKazigiCoordinator.js - Dost Kazığı Oyun Koordinatörü
-// 4 Kişilik Eşli & 3 Kişilik Tekli, Tek/Çift Deste Lobi ve Oyun Yönetimi
-const dostKazigiEngine = require('../engines/dostKazigi.js');
-const dataManager = require('../dataManager');
-const { activeGames } = require('./gameState');
-
 const dostKazigiAfkTimers = {};
 
 function clearDostKazigiAfkTimer(tableId) {
@@ -67,6 +67,7 @@ function startDostKazigiAfkTimer(game, io, players) {
     const delay = isBot ? 1200 : 40000;
 
     dostKazigiAfkTimers[gid] = setTimeout(() => {
+        delete dostKazigiAfkTimers[gid];
         makeDostKazigiAiMove(game, currentPid, isBot, io, players);
     }, delay);
 }
@@ -351,46 +352,17 @@ function handleDostKazigiVoteRematch(game, socketId, vote, io, players) {
     if (allVoted) {
         const anyNo = activePids.some(pid => game.rematchVotes[pid] === 'no');
         if (!anyNo) {
-            // Herkes evet dedi -> Yeni oyun başlat (Bahis bakiyesi doğrulanır ve düşülür, havadan pot basılmaz!)
-            let bet = Math.max(0, Number(game.bet) || 0);
-            let newPot = 0;
             const onlinePlayers = players || (dataManager.serverContext && dataManager.serverContext.players) || {};
-            if (bet > 0) {
-                for (const pid of game.players) {
-                    if (!pid.startsWith('bot_') && !game.disconnectedPlayers?.[pid] && onlinePlayers[pid]) {
-                        const uName = onlinePlayers[pid].name;
-                        const uKey = (dataManager.findUserKey ? dataManager.findUserKey(uName) : null) || uName;
-                        const uData = dataManager.persistentData.users[uKey];
-                        const curMoney = Number.isFinite(Number(uData?.money)) ? Number(uData.money) : 0;
-                        if (curMoney < bet) {
-                            bet = 0;
-                            break;
-                        }
-                    }
-                }
-                if (bet > 0) {
-                    for (const pid of game.players) {
-                        if (!pid.startsWith('bot_') && !game.disconnectedPlayers?.[pid] && onlinePlayers[pid]) {
-                            const uName = onlinePlayers[pid].name;
-                            const uKey = (dataManager.findUserKey ? dataManager.findUserKey(uName) : null) || uName;
-                            const uData = dataManager.persistentData.users[uKey];
-                            if (uData) {
-                                const curMoney = Number.isFinite(Number(uData.money)) ? Number(uData.money) : 0;
-                                uData.money = Math.max(0, curMoney - bet);
-                                onlinePlayers[pid].money = uData.money;
-                                io.to(pid).emit('moneyUpdate', uData.money);
-                                newPot += bet;
-                            }
-                        }
-                    }
-                    dataManager.savePersistentData();
-                }
-            }
+            const betRes = collectRematchBets(game, io, onlinePlayers, {
+                skipDisconnected: true,
+                insufficientOtherMsg: 'Masadaki oyunculardan birinin bakiyesi yeni tur bahsini karşılamaya yetmedi.'
+            });
+            if (!betRes.ok) return;
             const fresh = dostKazigiEngine.startDostKazigiGame(game.players, 1, null, 0, game.deckMode);
             fresh.tableId = game.tableId;
             fresh.baseType = game.baseType;
-            fresh.bet = bet;
-            fresh.pot = newPot;
+            fresh.bet = betRes.bet;
+            fresh.pot = betRes.pot;
             fresh.paidPlayers = { ...game.paidPlayers };
             fresh.spectators = game.spectators;
             fresh.playerProfiles = game.playerProfiles;

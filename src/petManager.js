@@ -486,10 +486,12 @@ function handleRoomChange(ownerId, oldRoom, newRoom) {
  * Sahip yürüdükçe pet ve koruma koordinatlarını günceller
  */
 function updateOwnerPosition(ownerId, x, y) {
-    const pets = getAllPetsByOwnerId(ownerId);
-    if (!pets || pets.length === 0) return;
-
-    pets.forEach(pet => {
+    // O(1) hızlı çıkış: aktif yoldaş/koruma yoksa döngüye girme
+    let hasAny = false;
+    for (const id in activeCompanionPets) {
+        hasAny = true;
+        const pet = activeCompanionPets[id];
+        if (!pet || pet.ownerId !== ownerId) continue;
         let offX = 0, offY = 0;
         if (pet.petType === 'izbandut') {
             let slot = pet.slotIndex || 0;
@@ -501,7 +503,8 @@ function updateOwnerPosition(ownerId, x, y) {
         }
         pet.x = x + offX;
         pet.y = y + offY;
-    });
+    }
+    if (!hasAny) return;
 }
 
 /**
@@ -592,6 +595,17 @@ function handleDisconnect(ownerId) {
     });
 }
 
+function renameOwner(oldName, newName) {
+    if (!oldName || !newName || oldName === newName) return;
+    const oldLower = String(oldName).toLowerCase();
+    for (const pid in activeCompanionPets) {
+        const pet = activeCompanionPets[pid];
+        if (pet && pet.ownerName && pet.ownerName.toLowerCase() === oldLower) {
+            pet.ownerName = newName;
+        }
+    }
+}
+
 module.exports = {
     PET_CONFIGS,
     PET_DURATION_MS,
@@ -611,5 +625,6 @@ module.exports = {
     handleRoomChange,
     updateOwnerPosition,
     handleLogin,
-    handleDisconnect
+    handleDisconnect,
+    renameOwner
 };

@@ -1,14 +1,19 @@
-// Global Oyuncu Cinsiyeti Yardimcisi
+// Global Oyuncu Cinsiyeti Yardimcisi (tek kaynak: wardrobe.js'teki kopya kaldırıldı)
 function getPlayerGender(p) {
-    if (p && p.gender) return p.gender;
-    if (p && p.isFemale !== undefined) return p.isFemale ? 'female' : 'male';
+    if (p) {
+        if (p.gender) return p.gender;
+        if (p.avatar && p.avatar.gender) return p.avatar.gender;
+        if (p.isFemale !== undefined) return p.isFemale ? 'female' : 'male';
+    }
+    if (typeof myId !== 'undefined' && typeof players !== 'undefined' && players && players[myId]) {
+        if (players[myId].gender) return players[myId].gender;
+        if (players[myId].avatar && players[myId].avatar.gender) return players[myId].avatar.gender;
+    }
+    if (typeof myAvatar !== 'undefined' && myAvatar && myAvatar.gender) return myAvatar.gender;
     if (typeof window !== 'undefined') {
         if (window.myGender) return window.myGender;
         if (window.selectedGender) return window.selectedGender;
-    }
-    if (typeof myAvatar !== 'undefined' && myAvatar && myAvatar.gender) return myAvatar.gender;
-    if (typeof players !== 'undefined' && typeof myId !== 'undefined' && players[myId] && players[myId].gender) {
-        return players[myId].gender;
+        if (window.selectedRegisterGender) return window.selectedRegisterGender;
     }
     return 'male';
 }
@@ -57,7 +62,14 @@ var keys = { w: false, a: false, s: false, d: false, shift: false };
 let myUsername = "";
 
 socket.on('loginSuccess', (data) => {
-    try { const loginEl = document.getElementById('loginScreen'); if (loginEl) loginEl.style.display = 'none'; } catch(e) {}
+    try {
+        if (window.LoginScene && typeof window.LoginScene.dismiss === 'function') {
+            window.LoginScene.dismiss();
+        } else {
+            const loginEl = document.getElementById('loginScreen');
+            if (loginEl) loginEl.style.display = 'none';
+        }
+    } catch(e) {}
     if (typeof checkMobileDeviceHUD === 'function') checkMobileDeviceHUD(); // Kumanda giriş ekranında gizliydi, şimdi göster
     if (window.LazyLoader && typeof window.LazyLoader.startIdlePreload === 'function') {
         window.LazyLoader.startIdlePreload();
@@ -348,10 +360,27 @@ document.addEventListener('DOMContentLoaded', () => {
 socket.on('currentPlayers', (serverPlayers) => {
     let oldMe = (typeof myId !== 'undefined' && players && players[myId]) ? players[myId] : null;
     players = serverPlayers || {};
+    window.players = players;
     myId = socket.id;
     window.myId = socket.id;
     if (!players[myId] && oldMe) {
         players[myId] = oldMe;
+    }
+    // Eski odadan kalan konusma baloncugu ve emoji zamanlayicilarini temizle
+    if (typeof activeChatBubbles !== 'undefined' && activeChatBubbles) {
+        for (const pid of Object.keys(activeChatBubbles)) {
+            if (!players[pid]) {
+                if (Array.isArray(activeChatBubbles[pid])) {
+                    activeChatBubbles[pid].forEach(b => { if (b && b.timer) clearTimeout(b.timer); });
+                }
+                delete activeChatBubbles[pid];
+            }
+        }
+    }
+    if (typeof activePlayerEmojis !== 'undefined' && activePlayerEmojis) {
+        for (const pid of Object.keys(activePlayerEmojis)) {
+            if (!players[pid]) delete activePlayerEmojis[pid];
+        }
     }
     if (players[myId]) {
         lastEmittedX = players[myId].x;
@@ -633,6 +662,37 @@ function changeRoom(newRoom, targetSpawn, skipEmit) {
         warnHouseEditActive();
         return;
     }
+    const oldRoom = currentRoom;
+    const loginEl = document.getElementById('loginScreen');
+    const isOnLogin = !!(loginEl && loginEl.style.display !== 'none');
+
+    // Kadife perde aktifken: önce eski harita bozulmadan perde tam kapanır,
+    // yeni haritanın lazy scripti o sırada arka planda iner ve ancak tam karanlıkta oda/çerçeve değişir!
+    if (!isOnLogin && oldRoom && oldRoom !== newRoom && window.BazaarLayout && typeof window.BazaarLayout.runRoomTransition === 'function') {
+        setGameCursor('default');
+        roomTransitionCooldownUntil = Date.now() + 1800;
+        if (typeof keys !== 'undefined') {
+            keys.w = false; keys.a = false; keys.s = false; keys.d = false;
+        }
+        targetWalkPos = null;
+        if (typeof myId !== 'undefined' && players && players[myId]) {
+            players[myId].isMoving = false;
+        }
+        const preloadPromise = (window.LazyLoader && typeof window.LazyLoader.loadForRoom === 'function')
+            ? window.LazyLoader.loadForRoom(newRoom)
+            : null;
+        window.BazaarLayout.runRoomTransition(
+            newRoom,
+            () => _applyRoomChange(newRoom, targetSpawn, skipEmit, true),
+            preloadPromise
+        );
+        return;
+    }
+
+    _applyRoomChange(newRoom, targetSpawn, skipEmit, false);
+}
+
+function _applyRoomChange(newRoom, targetSpawn, skipEmit, usedOverlay) {
     let oldRoom = currentRoom;
     if (oldRoom !== newRoom) setGameCursor('default'); // önceki mekândan kalan el imleci takılı kalmasın
     if (window.AppEvents) {
@@ -652,7 +712,7 @@ function changeRoom(newRoom, targetSpawn, skipEmit) {
     if (typeof window.renderGardenQuickTray === 'function') {
         window.renderGardenQuickTray();
     }
-    roomTransitionFadeAlpha = 0.95; // Sinematik mekan geçiş kararması (Fade in)
+    roomTransitionFadeAlpha = usedOverlay ? 0 : 0.95; // Geçiş perdesi aktifse çift kararma yapma
     // Dinamik Ekran Büyütme (ClientRoomRegistry üzerinden merkezi kontrol: Geniş ekran 1000x625, Klasik 800x500)
     if (canvas) {
         const isWide = window.ClientRoomRegistry
@@ -732,7 +792,7 @@ function changeRoom(newRoom, targetSpawn, skipEmit) {
                 spawnPos = roomMap[oldRoom] || roomMap.default;
             } else if (newRoom.startsWith("house_")) {
                 let isGardenRoom = newRoom.endsWith('_garden') || newRoom.includes('_garden') || newRoom === 'house_ornek_garden';
-                spawnPos = isGardenRoom ? { x: 330, y: 380 } : { x: 400, y: 400 };
+                spawnPos = isGardenRoom ? { x: 390, y: 205 } : { x: 400, y: 400 };
             } else {
                 spawnPos = { x: 400, y: 300 };
             }
@@ -1133,328 +1193,7 @@ socket.on('gameError', (msg) => {
     }
 });
 
-function resetAllTableUIs() {
-    window.isSpectating = false;
-    window.currentActiveTableId = null;
-    window.currentActiveTableBet = 0;
-    if (window.leaveTableVoiceChat) window.leaveTableVoiceChat();
-    const lobbyBotBtn = document.getElementById('lobbyAddBotBtn');
-    if (lobbyBotBtn) lobbyBotBtn.style.display = 'none';
-    if (turnTimerInterval) { clearInterval(turnTimerInterval); turnTimerInterval = null; }
-    const tContainer = document.getElementById('turnTimerContainer');
-    if (tContainer) tContainer.style.display = 'none';
-    const gModal = document.getElementById('gameModal');
-    if (gModal) {
-        gModal.style.display = 'none';
-        gModal.style.transform = 'translate(-50%, -50%)';
-        gModal.style.left = '50%';
-        gModal.style.top = '50%';
-        gModal.style.animation = '';
-    }
-    const xoxModal = document.getElementById('xoxModal');
-    if (xoxModal) xoxModal.style.display = 'none';
-    const amiralModal = document.getElementById('amiralBattiModal');
-    if (amiralModal) amiralModal.style.display = 'none';
-    const chessModal = document.getElementById('chessModal');
-    if (chessModal) chessModal.style.display = 'none';
-    const bArea = document.getElementById('billiardArea');
-    if (bArea) bArea.style.display = 'none';
-    const batakArea = document.getElementById('batakArea');
-    if (batakArea) batakArea.style.display = 'none';
-    const tavlaArea = document.getElementById('tavlaArea');
-    if (tavlaArea) tavlaArea.style.display = 'none';
-    const okeyArea = document.getElementById('okey101Area');
-    if (okeyArea) okeyArea.style.display = 'none';
-    const dkArea = document.getElementById('dostKazigiArea');
-    if (dkArea) dkArea.style.display = 'none';
-    const banner = document.getElementById('spectatorBanner');
-    if (banner) banner.style.display = 'none';
-    if (window.closeVoidHandModal) window.closeVoidHandModal();
-    const bOverlay = document.getElementById('billiardRematchOverlay');
-    if (bOverlay) bOverlay.style.display = 'none';
-    const batakYazboz = document.getElementById('batakYazbozModal');
-    if (batakYazboz) batakYazboz.style.display = 'none';
-    const fundsModal = document.getElementById('insufficientFundsModal');
-    if (fundsModal) fundsModal.style.display = 'none';
-    const leaveModal = document.getElementById('gameLeaveConfirmModal');
-    if (leaveModal) leaveModal.style.display = 'none';
-    const tavlaOrientModal = document.getElementById('tavlaOrientationModal');
-    if (tavlaOrientModal) tavlaOrientModal.style.display = 'none';
-    clearMinimizedGame();
-}
-window.resetAllTableUIs = resetAllTableUIs;
-
-// Alta alınan pencere "game-minimized" sınıfıyla gizlenir: hamle güncellemeleri display değerini
-// yeniden açsa da oyuncu "Büyüt" diyene kadar pencere geri gelmez.
-function clearMinimizedGame() {
-    document.querySelectorAll('.game-minimized').forEach(el => el.classList.remove('game-minimized'));
-    const dock = document.getElementById('minimizedGameDock');
-    if (dock) {
-        dock.style.display = 'none';
-        dock.classList.remove('my-turn');
-    }
-    window.activeMinimizedGame = null;
-}
-window.clearMinimizedGame = clearMinimizedGame;
-
-window.activeMinimizedGame = null;
-
-function getOpenGameModal() {
-    const isOpen = (el) => !!el && el.style.display !== 'none' && el.style.display !== '' && !el.classList.contains('game-minimized');
-    if (isOpen(document.getElementById('xoxModal'))) return { id: 'xoxModal', type: 'flex', name: '❌ XOX Düellosu' };
-    if (isOpen(document.getElementById('amiralBattiModal'))) return { id: 'amiralBattiModal', type: 'flex', name: '⚓ Amiral Battı' };
-    if (isOpen(document.getElementById('chessModal'))) return { id: 'chessModal', type: 'flex', name: '♟️ Satranç' };
-    const game = document.getElementById('gameModal');
-    if (isOpen(game)) {
-        const titleEl = document.getElementById('modalTitle');
-        const title = (titleEl && titleEl.innerText) ? titleEl.innerText.trim() : '🎮 Oyun Masası';
-        return { id: 'gameModal', type: (game.style.display === 'flex' ? 'flex' : 'block'), name: title };
-    }
-    return null;
-}
-window.getOpenGameModal = getOpenGameModal;
-
-function minimizeCurrentGame() {
-    const openGame = getOpenGameModal();
-    if (!openGame) return;
-
-    window.activeMinimizedGame = openGame;
-    if (window.Okey101_3D && window.Okey101_3D.isActive()) {
-        window.Okey101_3D.hide();
-    }
-    const modalEl = document.getElementById(openGame.id);
-    if (modalEl) modalEl.classList.add('game-minimized');
-
-    const dock = document.getElementById('minimizedGameDock');
-    const dockTitle = document.getElementById('minimizedGameTitle');
-    if (dockTitle) dockTitle.innerText = openGame.name;
-    if (dock) dock.style.display = 'flex';
-
-    if (typeof showFloatingToast === 'function') {
-        showFloatingToast(`🎮 ${openGame.name} alta alındı.`);
-    }
-}
-window.minimizeCurrentGame = minimizeCurrentGame;
-
-function restoreMinimizedGame() {
-    const minimized = window.activeMinimizedGame;
-    clearMinimizedGame();
-
-    if (minimized) {
-        const modalEl = document.getElementById(minimized.id);
-        if (modalEl) {
-            modalEl.style.display = minimized.type || 'flex';
-        }
-        const okeyArea = document.getElementById('okey101Area');
-        if (window.Okey101_3D && window.Okey101_3D.isPreferred3D() && okeyArea && okeyArea.style.display !== 'none') {
-            window.Okey101_3D.enable3D();
-        }
-    } else {
-        const gModal = document.getElementById('gameModal');
-        if (gModal && window.currentActiveTableId) {
-            gModal.style.display = 'block';
-        }
-    }
-}
-window.restoreMinimizedGame = restoreMinimizedGame;
-
-// Oyun alttayken sıra oyuncuya gelirse küçük panel bunu söyler
-(function watchMinimizedGameTurn() {
-    const isMine = (d) => {
-        if (d.gameOver || d.isSpectator) return false;
-        if (typeof d.myTurn === 'boolean') return d.myTurn;
-        if (typeof d.isMyTurn === 'boolean') return d.isMyTurn;
-        if (d.turn && d.playerColors) return d.playerColors[socket.id] === d.turn;
-        return !!(d.players && d.players[d.turnIndex] === socket.id);
-    };
-    const TURN_EVENTS = new Set(['okey101Update', 'batakUpdate', 'dostKazigiUpdate', 'tavlaUpdate', 'billiardUpdate', 'xoxUpdate', 'amiralUpdate', 'chessUpdate']);
-    // onAny: XOX, Satranç ve Amiral dosyaları geç yüklenirken socket.off ile bu olayların dinleyicilerini siliyor
-    socket.onAny((ev, data) => {
-        if (!window.activeMinimizedGame || !data || !TURN_EVENTS.has(ev)) return;
-        const dock = document.getElementById('minimizedGameDock');
-        if (!dock) return;
-        const mine = isMine(data);
-        if (mine && !dock.classList.contains('my-turn') && window.playSound) window.playSound('chatPop');
-        dock.classList.toggle('my-turn', mine);
-    });
-})();
-
-function promptLeaveCurrentGame() {
-    const leaveModal = document.getElementById('gameLeaveConfirmModal');
-    if (leaveModal) {
-        leaveModal.style.display = 'flex';
-    }
-}
-window.promptLeaveCurrentGame = promptLeaveCurrentGame;
-
-function closeLeaveConfirmModal() {
-    const leaveModal = document.getElementById('gameLeaveConfirmModal');
-    if (leaveModal) {
-        leaveModal.style.display = 'none';
-    }
-}
-window.closeLeaveConfirmModal = closeLeaveConfirmModal;
-
-function confirmLeaveCurrentGame() {
-    closeLeaveConfirmModal();
-
-    if (window.activeMinimizedGame) {
-        const modalEl = document.getElementById(window.activeMinimizedGame.id);
-        if (modalEl) modalEl.style.display = 'none';
-    }
-    clearMinimizedGame();
-
-    if (typeof closeXoxModal === 'function') closeXoxModal();
-    if (typeof closeAmiralBattiModal === 'function') closeAmiralBattiModal();
-
-    leaveCurrentTable();
-}
-window.confirmLeaveCurrentGame = confirmLeaveCurrentGame;
-
-function closeTopmostGeneralModal() {
-    const isVisible = (id) => {
-        const el = document.getElementById(id);
-        return el && el.style.display !== 'none' && el.style.display !== '';
-    };
-
-    // Başka pencerenin üstüne açılanlar önce kapanır
-    if (isVisible('houseBuyConfirmModal')) { if (typeof closeHouseConfirmModal === 'function') closeHouseConfirmModal(); return true; }
-    if (isVisible('slotPaytableModal')) { if (typeof toggleSlotPaytable === 'function') toggleSlotPaytable(); return true; }
-    if (isVisible('miningShopModal')) { if (window.miningClient) window.miningClient.closeMiningShopModal(); return true; }
-    if (isVisible('wardrobeModal')) { if (typeof closeWardrobe === 'function') closeWardrobe(); return true; }
-    if (isVisible('itemInventoryModal')) { if (typeof closeItemInventoryModal === 'function') closeItemInventoryModal(); return true; }
-    if (isVisible('profilePanelModal')) { closeProfilePanelModal(); return true; }
-    if (isVisible('playerInteractionModal')) { if (typeof closePlayerInteractionModal === 'function') closePlayerInteractionModal(); return true; }
-    if (isVisible('dressingRoomModal')) { if (typeof dressingEscape === 'function') dressingEscape(); return true; }
-    if (isVisible('placesDropdownMenu')) { if (typeof togglePlacesMenu === 'function') togglePlacesMenu(); return true; }
-    if (isVisible('emoteDropdownMenu')) { if (typeof toggleEmoteMenu === 'function') toggleEmoteMenu(); return true; }
-    if (isVisible('sendMoneyModal')) { if (typeof closeSendMoneyModal === 'function') closeSendMoneyModal(); return true; }
-    if (isVisible('giftItemModal')) { if (typeof closeGiftItemModal === 'function') closeGiftItemModal(); return true; }
-    if (isVisible('onlinePlayersModal')) { if (typeof closeOnlinePlayersModal === 'function') closeOnlinePlayersModal(); return true; }
-    if (isVisible('friendsListModal')) { if (typeof closeFriendsListModal === 'function') closeFriendsListModal(); return true; }
-    if (isVisible('dailyQuestsModal')) { if (typeof closeDailyQuestsModal === 'function') closeDailyQuestsModal(); return true; }
-    if (isVisible('realEstateModal')) { if (typeof closeRealEstateModal === 'function') closeRealEstateModal(); return true; }
-    if (isVisible('maketInspectModal')) { if (typeof closeMaketInspectModal === 'function') closeMaketInspectModal(); return true; }
-    if (isVisible('furnitureMarketModal')) { if (typeof closeFurnitureMarketModal === 'function') closeFurnitureMarketModal(); return true; }
-    if (isVisible('housingPortalModal')) { if (typeof closeHousingPortalModal === 'function') closeHousingPortalModal(); return true; }
-    if (isVisible('tableSelectModal')) { if (typeof closeTableSelectModal === 'function') closeTableSelectModal(); return true; }
-    if (isVisible('leaderboardModal')) { if (typeof closeLeaderboard === 'function') closeLeaderboard(); return true; }
-    if (isVisible('petShopModal')) { if (typeof closePetShopModal === 'function') closePetShopModal(); return true; }
-    if (isVisible('adminPanelModal')) { if (typeof closeAdminPanel === 'function') closeAdminPanel(); return true; }
-    if (isVisible('claimGuestModal')) { if (typeof closeClaimGuestModal === 'function') closeClaimGuestModal(); return true; }
-    if (isVisible('changePasswordModal')) { if (typeof closeChangePasswordModal === 'function') closeChangePasswordModal(); return true; }
-    if (isVisible('settingsModal')) { if (typeof closeSettingsModal === 'function') closeSettingsModal(); return true; }
-    if (isVisible('mysteryBoxRewardModal')) { if (typeof closeMysteryBoxRewardModal === 'function') closeMysteryBoxRewardModal(); return true; }
-    if (isVisible('ganyanKuponModal')) { if (typeof closeGanyanKuponModal === 'function') closeGanyanKuponModal(); return true; }
-    if (isVisible('blackjackModal')) { if (typeof closeBlackjackModal === 'function') closeBlackjackModal(); return true; }
-    if (isVisible('rouletteModal')) { if (typeof closeRouletteModal === 'function') closeRouletteModal(); return true; }
-    if (isVisible('slotModal')) { if (typeof closeSlotModal === 'function') closeSlotModal(); return true; }
-    if (isVisible('kiraathaneBarModal')) { if (typeof closeKiraathaneBarModal === 'function') closeKiraathaneBarModal(); return true; }
-    if (isVisible('cocktailBarModal')) { if (typeof closeCocktailBarModal === 'function') closeCocktailBarModal(); return true; }
-    if (isVisible('nargileMenuModal')) { if (typeof closeNargileMenuModal === 'function') closeNargileMenuModal(); return true; }
-    if (isVisible('batakYazbozModal')) { if (typeof closeBatakYazbozModal === 'function') closeBatakYazbozModal(); return true; }
-    if (isVisible('okey101YazbozModal')) { if (typeof closeYazbozModal === 'function') closeYazbozModal(); return true; }
-    if (isVisible('vipClubEntryModal')) { if (typeof closeVipClubEntryModal === 'function') closeVipClubEntryModal(); return true; }
-    if (isVisible('tekinsizTekinModal')) { if (typeof closeTekinsizTekinModal === 'function') closeTekinsizTekinModal(); return true; }
-
-    // Diğer pencereler: kimliği "xyzModal", kapatma işlevi "closeXyzModal" olanlar
-    const others = ['animalCostumeBoutiqueModal', 'avmDirectoryModal', 'avmElevatorModal', 'badgeLevelSystemModal',
-        'barberStudioModal', 'billboardAdModal', 'botanicMarketModal', 'botanicSupplierModal',
-        'editMottoModal', 'fishingResultModal', 'furniturePlacementModal', 'ganyanWinModal', 'grantMicModal', 'horseRentalModal', 'isgSafetyShopModal', 'kulturBillboardModal',
-        'kulturBufeModal', 'kulturGiseModal', 'lemonadeStandModal', 'moodPickerModal', 'stageInviteModal', 'starCaddeInspectModal', 'stageQueueModal',
-        'tavlaOrientationModal', 'updatesModal'];
-    for (const id of others) {
-        const closeFn = window['close' + id.charAt(0).toUpperCase() + id.slice(1)];
-        if (typeof closeFn === 'function' && isVisible(id)) { closeFn(); return true; }
-    }
-
-    return false;
-}
-window.closeTopmostGeneralModal = closeTopmostGeneralModal;
-
-function closeGameModalOnly() {
-    minimizeCurrentGame();
-}
-window.closeGameModalOnly = closeGameModalOnly;
-
-function leaveCurrentTable() {
-    if (socket) {
-        if (window.currentActiveTableId) {
-            socket.emit('closeTable', { tableId: window.currentActiveTableId });
-        }
-        socket.emit('leaveTable');
-    }
-    window.currentActiveTableId = null;
-    resetAllTableUIs();
-    if (typeof showFloatingToast === 'function') {
-        showFloatingToast('🚪 Masadan ayrıldınız.');
-    }
-}
-window.leaveCurrentTable = leaveCurrentTable;
-
-socket.on('opponentLeft', (data) => {
-    let msg = (data && data.message) ? data.message : "Rakip masadan ayrıldı";
-    if (typeof showSocialNotificationToast === 'function') {
-        showSocialNotificationToast('⚠️', 'Masa Kapatıldı', msg);
-    } else if (typeof showFloatingToast === 'function') {
-        showFloatingToast(`⚠️ ${msg}`);
-    }
-    resetAllTableUIs();
-});
-
-socket.on('tableLeft', () => {
-    window.currentActiveTableId = null;
-    resetAllTableUIs();
-});
-
-socket.on('tableClosed', (data) => {
-    let closedId = typeof data === 'object' ? data?.tableId : data;
-    if (!closedId || (window.currentActiveTableId && window.currentActiveTableId === closedId)) {
-        window.currentActiveTableId = null;
-        resetAllTableUIs();
-    }
-    const tableSelectModal = document.getElementById('tableSelectModal');
-    if (tableSelectModal && tableSelectModal.style.display === 'flex' && window.currentSelectedBaseType && socket) {
-        socket.emit('requestTableOptions', window.currentSelectedBaseType);
-    }
-});
-
-socket.on('kiraathaneDrinkCleared', () => {
-    if (typeof players !== 'undefined' && typeof myId !== 'undefined' && players[myId]) {
-        players[myId].heldItem = 'none';
-    }
-    if (typeof showFloatingToast === 'function') {
-        showFloatingToast('☕ Kıraathane içecekleri sadece o mekana özeldir, masada bırakıldı.');
-    }
-});
-
-socket.on('insufficientFundsWarning', (data) => {
-    const modal = document.getElementById('insufficientFundsModal');
-    const msgEl = document.getElementById('insufficientFundsMsg');
-    if (msgEl && data && data.message) {
-        msgEl.innerText = data.message;
-    }
-    if (modal) modal.style.display = 'flex';
-    if (window.playSound) window.playSound('denied');
-});
-
-function closeInsufficientFundsModal() {
-    const modal = document.getElementById('insufficientFundsModal');
-    if (modal) modal.style.display = 'none';
-    leaveCurrentTable();
-}
-window.closeInsufficientFundsModal = closeInsufficientFundsModal;
-
-function goToFreeTables() {
-    const modal = document.getElementById('insufficientFundsModal');
-    if (modal) modal.style.display = 'none';
-    leaveCurrentTable();
-    if (typeof showSocialNotificationToast === 'function') {
-        showSocialNotificationToast('🆓', 'Ücretsiz Masalar', 'Masa menüsünden 0 TL bahisli ücretsiz masaları seçebilirsiniz.');
-    }
-}
-window.goToFreeTables = goToFreeTables;
-
+// Oyun masası modalları, küçültme/büyütme, ESC ve masa çıkışı public/js/core/tableModalManager.js'e ayrıldı.
 
 // --- 7. MOUSE VE HOVER TAKİBİ (SIFIR DESYNC VE TAM ZOOM HİZALAMASI) ---
 let canvasMouseX = -1, canvasMouseY = -1;
@@ -1962,7 +1701,7 @@ canvas.addEventListener('touchstart', (e) => {
 }, { passive: false });
 
 // Mekana / Kapıya / Koridora Tıklayınca Yürüyüp Öyle Geçiş Yapma Motoru
-function navigatePlayerToDoor(targetDoorX, targetDoorY, targetRoom, onReachAction) {
+function navigatePlayerToDoor(targetDoorX, targetDoorY, targetRoom, onReachAction, waypoints) {
     if (typeof myId === 'undefined' || !players[myId]) {
         if (onReachAction) onReachAction();
         else if (targetRoom && typeof changeRoom === 'function') changeRoom(targetRoom);
@@ -1980,12 +1719,27 @@ function navigatePlayerToDoor(targetDoorX, targetDoorY, targetRoom, onReachActio
         return;
     }
 
+    // Opsiyonel ara durak noktaları (engellerin etrafından kapı önüne pürüzsüz yaklaşma)
+    let route = [];
+    if (Array.isArray(waypoints) && waypoints.length > 0) {
+        for (let i = 0; i < waypoints.length; i++) {
+            const wp = waypoints[i];
+            if (wp && typeof wp.x === 'number' && typeof wp.y === 'number') {
+                route.push({ x: wp.x, y: wp.y });
+            }
+        }
+    }
+    route.push({ x: targetDoorX, y: targetDoorY });
+    const first = route.shift();
+
     targetWalkPos = {
-        x: targetDoorX,
-        y: targetDoorY,
+        x: first.x,
+        y: first.y,
+        waypoints: route,
         targetRoom: targetRoom,
         onReach: onReachAction,
-        isVenueDoor: true
+        isVenueDoor: true,
+        _stuckFrames: 0
     };
 
     if (!tapRipples) tapRipples = [];
@@ -2357,10 +2111,23 @@ const MOVEMENT_EMIT_INTERVAL_MS = 38; // ~26 Hz (Ağı şişirmeyen, mükemmel p
 const _playerSortPool = []; // Sıfır Garbage Collection (GC) derinlik sıralama havuzu
 const _entitySortPool = []; // Sıfır Garbage Collection (GC) Oyuncu ve Pet Birleşik Derinlik Havuzu
 
+let _cachedLoginEl = null;
+const _loginElRef = () => (_cachedLoginEl && _cachedLoginEl.isConnected) ? _cachedLoginEl : (_cachedLoginEl = document.getElementById('loginScreen'));
+
 function gameLoop(timestamp) {
     requestAnimationFrame(gameLoop);
     let now = performance.now();
-    let dt = lastGameLoopTime ? Math.min((now - lastGameLoopTime) / 1000, 0.1) : 0.016;
+    // Giriş ekranı veya tam ekran 3D Okey açıkken arkada 60 FPS 2D dünya çizimini duraklat (CPU/GPU %50 tasarruf)
+    const loginEl = _loginElRef();
+    const isLoginVisible = !!(loginEl && loginEl.style.display !== 'none');
+    const is3DOkeyOpen = !!(window.Okey101_3D && typeof window.Okey101_3D.isActive === 'function' && window.Okey101_3D.isActive());
+    if (isLoginVisible || is3DOkeyOpen) {
+        lastGameLoopTime = now;
+        return;
+    }
+    const rawDtMs = lastGameLoopTime ? (now - lastGameLoopTime) : 16;
+    if (window.PerfMonitor && window.PerfMonitor.active) window.PerfMonitor.recordFrame(rawDtMs);
+    let dt = Math.min(rawDtMs / 1000, 0.1);
     lastGameLoopTime = now;
 
     // Kamera Takibi ve Yumuşak Enterpolasyon (Lerp)
@@ -2565,19 +2332,35 @@ function gameLoop(timestamp) {
             let tdx = targetWalkPos.x - p.x;
             let tdy = targetWalkPos.y - p.y;
             let dist = Math.hypot(tdx, tdy);
-            let reachLimit = targetWalkPos.isSeatTarget ? 18 : 4.5;
+            let hasMoreWaypoints = Array.isArray(targetWalkPos.waypoints) && targetWalkPos.waypoints.length > 0;
+            let reachLimit = hasMoreWaypoints ? 10 : (targetWalkPos.isSeatTarget ? 18 : 4.5);
             if (dist < reachLimit) {
-                let pendingRoom = targetWalkPos.targetRoom;
-                let pendingAction = targetWalkPos.onReach;
-                targetWalkPos = null;
-                moveDx = 0;
-                moveDy = 0;
-                p.vx = 0;
-                p.vy = 0;
-                if (pendingAction) {
-                    pendingAction();
-                } else if (pendingRoom && typeof changeRoom === 'function') {
-                    changeRoom(pendingRoom);
+                if (hasMoreWaypoints) {
+                    let nextWp = targetWalkPos.waypoints.shift();
+                    targetWalkPos.x = nextWp.x;
+                    targetWalkPos.y = nextWp.y;
+                    targetWalkPos._stuckFrames = 0;
+                    tdx = targetWalkPos.x - p.x;
+                    tdy = targetWalkPos.y - p.y;
+                    dist = Math.hypot(tdx, tdy);
+                    if (dist > 0.01) {
+                        let stepDist = Math.min(speed, dist);
+                        moveDx = (tdx / dist) * stepDist;
+                        moveDy = (tdy / dist) * stepDist;
+                    }
+                } else {
+                    let pendingRoom = targetWalkPos.targetRoom;
+                    let pendingAction = targetWalkPos.onReach;
+                    targetWalkPos = null;
+                    moveDx = 0;
+                    moveDy = 0;
+                    p.vx = 0;
+                    p.vy = 0;
+                    if (pendingAction) {
+                        pendingAction();
+                    } else if (pendingRoom && typeof changeRoom === 'function') {
+                        changeRoom(pendingRoom);
+                    }
                 }
             } else {
                 let stepDist = Math.min(speed, dist);
@@ -2649,6 +2432,8 @@ function gameLoop(timestamp) {
                 }
             }
 
+            let prevPosX = p.x;
+            let prevPosY = p.y;
             let nextX = p.x + activeVx * timeScale;
             let nextY = p.y + activeVy * timeScale;
 
@@ -2678,28 +2463,6 @@ function gameLoop(timestamp) {
                 }
             }
 
-            // Eğer tıklayarak yürüme sırasında tam duvara veya köşeye çarpıp iki eksende de ilerleyemiyorsa rotayı sonlandır
-            if (targetWalkPos && colX && colY) {
-                if (targetWalkPos.isSeatTarget && targetWalkPos.onReach) {
-                    let seatDist = Math.hypot(targetWalkPos.x - p.x, targetWalkPos.y - p.y);
-                    if (seatDist <= 48) {
-                        let act = targetWalkPos.onReach;
-                        targetWalkPos = null;
-                        p.vx = 0;
-                        p.vy = 0;
-                        act();
-                    } else {
-                        targetWalkPos = null;
-                        p.vx = 0;
-                        p.vy = 0;
-                    }
-                } else {
-                    targetWalkPos = null;
-                    p.vx = 0;
-                    p.vy = 0;
-                }
-            }
-
             // Eğer oyuncu halihazırda bir mobilya/engel içindeyse (örneğin sandalyeden yeni kalktıysa):
             // Çıkış adımına izin vererek kitlenmeyi tamamen önle
             let isStuckInObstacle = checkWorldCollision(p.x, p.y);
@@ -2709,6 +2472,41 @@ function gameLoop(timestamp) {
             } else {
                 if (!colX) p.x = nextX;
                 if (!colY) p.y = nextY;
+            }
+
+            // Tıklayarak yürüme sırasında (tek eksen dahil) duvara dayanıp ilerleyememe durumunu yakala
+            if (targetWalkPos) {
+                let movedStep = Math.hypot(p.x - prevPosX, p.y - prevPosY);
+                if (movedStep < 0.15) {
+                    targetWalkPos._stuckFrames = (targetWalkPos._stuckFrames || 0) + 1;
+                    if (targetWalkPos._stuckFrames > 12) {
+                        if (targetWalkPos.isSeatTarget && targetWalkPos.onReach) {
+                            let seatDist = Math.hypot(targetWalkPos.x - p.x, targetWalkPos.y - p.y);
+                            if (seatDist <= 48) {
+                                let act = targetWalkPos.onReach;
+                                targetWalkPos = null;
+                                p.vx = 0;
+                                p.vy = 0;
+                                act();
+                            } else {
+                                targetWalkPos = null;
+                                p.vx = 0;
+                                p.vy = 0;
+                            }
+                        } else if (Array.isArray(targetWalkPos.waypoints) && targetWalkPos.waypoints.length > 0) {
+                            let nextWp = targetWalkPos.waypoints.shift();
+                            targetWalkPos.x = nextWp.x;
+                            targetWalkPos.y = nextWp.y;
+                            targetWalkPos._stuckFrames = 0;
+                        } else {
+                            targetWalkPos = null;
+                            p.vx = 0;
+                            p.vy = 0;
+                        }
+                    }
+                } else {
+                    targetWalkPos._stuckFrames = 0;
+                }
             }
         } else {
             walkCycle = 0; // Durduğunda adım döngüsünü sıfırla (idle netliği)

@@ -103,6 +103,76 @@
 
             // 3) Üst hacim kubbesi + katmanlı tutam silüeti + perçem
             this._drawCrownAndBangs(ctx, rig, h, item, pal);
+
+            // 4) Özel imza eklentileri (Topuz, İkili Kuyruk, Başörtüsü, Alevli Saç)
+            this._drawSignatureExtras(ctx, rig, h, item, pal);
+        }
+
+        static _drawSignatureExtras(ctx, rig, h, item, pal) {
+            const v = h.view;
+            if (item.topBun) {
+                const bx = v === 'side' ? h.cx - h.rx * 0.25 : h.cx;
+                const by = -h.ry * 1.18;
+                const bun = c => c.ellipse(bx, by, h.rx * 0.36, h.ry * 0.30, 0, 0, Math.PI * 2);
+                this._paintShape(ctx, rig, bun, pal, 0.65);
+                if (item.chopsticks) {
+                    ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 0.85;
+                    ctx.beginPath();
+                    ctx.moveTo(bx - h.rx * 0.52, by + h.ry * 0.16); ctx.lineTo(bx + h.rx * 0.52, by - h.ry * 0.22);
+                    ctx.moveTo(bx - h.rx * 0.44, by - h.ry * 0.18); ctx.lineTo(bx + h.rx * 0.48, by + h.ry * 0.16);
+                    ctx.stroke();
+                }
+            }
+            if (item.twinTails && v !== 'side') {
+                const sw = (h.sway || 0) * h.rx * 0.18;
+                const drawTail = (dir) => {
+                    const rx = h.cx + dir * h.rx * 1.08;
+                    const tPath = c => {
+                        c.moveTo(rx, -0.25 * h.ry);
+                        c.quadraticCurveTo(rx + dir * h.rx * 0.45, 0.45 * h.ry, rx + dir * h.rx * 0.22 + sw, h.botY + 0.55 * h.ry);
+                        c.quadraticCurveTo(rx - dir * h.rx * 0.10 + sw, 0.65 * h.ry, rx - dir * h.rx * 0.12, -0.05 * h.ry);
+                        c.closePath();
+                    };
+                    this._paintShape(ctx, rig, tPath, pal, 0.65);
+                    if (item.ribbonColor) {
+                        ctx.fillStyle = item.ribbonColor;
+                        ctx.beginPath(); ctx.arc(rx, -0.20 * h.ry, h.rx * 0.15, 0, Math.PI * 2); ctx.fill();
+                    }
+                };
+                drawTail(-1);
+                drawTail(1);
+            }
+            if (item.hijab) {
+                // Başörtüsü alt boyun/çene örtüsü
+                const wrap = c => {
+                    c.moveTo(h.cx - h.rx * 1.06, -0.15 * h.ry);
+                    c.quadraticCurveTo(h.cx - h.rx * 1.08, h.botY * 1.15, h.cx, h.botY * 1.24);
+                    c.quadraticCurveTo(h.cx + h.rx * 1.08, h.botY * 1.15, h.cx + h.rx * 1.06, -0.15 * h.ry);
+                    c.lineTo(h.cx + h.rx * 0.88, -0.10 * h.ry);
+                    c.quadraticCurveTo(h.cx + h.rx * 0.84, h.botY * 0.88, h.cx, h.botY * 0.94);
+                    c.quadraticCurveTo(h.cx - h.rx * 0.84, h.botY * 0.88, h.cx - h.rx * 0.88, -0.10 * h.ry);
+                    c.closePath();
+                };
+                this._paintShape(ctx, rig, wrap, pal, 0.68);
+            }
+            if (item.flaming) {
+                // Canlı alev alan ateş tutamları
+                const t = Date.now() / 160;
+                for (let i = -2; i <= 2; i++) {
+                    const fx = h.cx + i * h.rx * 0.34;
+                    const fl = (0.36 + Math.abs(Math.sin(t + i * 1.3)) * 0.24) * h.ry;
+                    ctx.fillStyle = (i % 2 === 0) ? '#f97316' : '#ef4444';
+                    ctx.beginPath();
+                    ctx.moveTo(fx - h.rx * 0.22, -h.ry * 0.88);
+                    ctx.quadraticCurveTo(fx + Math.sin(t + i) * 1.4, -h.ry * 1.08 - fl, fx + h.rx * 0.22, -h.ry * 0.88);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath();
+                    ctx.arc(fx, -h.ry * 0.98 - fl * 0.35, h.rx * 0.10, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
         }
 
         // ======================================================================

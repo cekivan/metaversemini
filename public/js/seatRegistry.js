@@ -354,16 +354,91 @@ const STATIC_ROOM_SEATS = {
 const MAX_SIT_DIST = 62;
 const MAX_SIT_DIST_SQ = MAX_SIT_DIST * MAX_SIT_DIST; // 3844
 
-// Sedirde (izometrik) oturulacak nokta; E tuşu ve tıklama aynı yeri verir
+// Yerel 2:1 izometrik (lx, ly) noktasını rot (0=SE, 1=SW, 2=NW, 3=NE) eksenine döndürür
+function _houseIsoOffset(lx, ly, rot) {
+    const r = (((rot || 0) % 4) + 4) % 4;
+    let u, v;
+    if (r === 0) { u = ly; v = -lx; }
+    else if (r === 1) { u = lx; v = ly; }
+    else if (r === 2) { u = -ly; v = lx; }
+    else { u = -lx; v = -ly; }
+    return { dx: Math.round(u - v), dy: Math.round((u + v) * 0.5) };
+}
+
+// Sedirde (izometrik) oturulacak nokta; furnitureDrawers.js'deki gerçek sırtlık/minder geometrisiyle %100 eşli
+// Sedir rot 0: sırtlık NE -> oturuş SW ('down-left') | rot 1: NW -> SE ('down-right')
+// Sedir rot 2: sırtlık SW -> oturuş NE ('up-right')  | rot 3: SE -> NW ('up-left')
 function getSedirSeat(item, rot, px, py) {
-    const along = (rot === 1 || rot === 3) ? -1 : 1;
+    const r = (((rot || 0) % 4) + 4) % 4;
+    const along = (r === 1 || r === 3) ? -1 : 1;
     const t = Math.max(-0.7, Math.min(0.7, ((px - item.x) + along * (py - item.y) * 2) / 48));
     return {
         x: Math.round(item.x + t * 20),
-        y: Math.round(item.y + (rot < 2 ? 4 : -4) + along * t * 10),
-        facing: ['down-right', 'down-left', 'up-left', 'up-right'][rot],
+        y: Math.round(item.y + (r < 2 ? 4 : -8) + along * t * 10),
+        facing: ['down-left', 'down-right', 'up-right', 'up-left'][r],
         label: 'Otantik Şark Sediri'
     };
+}
+
+// Tüm oturulabilir ev mobilyalarının K4C ve 2:1 izometrik çizimlerle eşleşen tek kaynaklı koltuk hesabı
+function getHouseFurnitureSeat(item, rot, px, py) {
+    const r = (((rot || 0) % 4) + 4) % 4;
+    const FWD = ['down-right', 'down-left', 'up-left', 'up-right']; // +ly yönü
+    const BACK = ['up-left', 'up-right', 'down-right', 'down-left']; // -ly yönü (masaya/ekrana/tuşa dönük)
+
+    if (item.id === 'sedir') {
+        return getSedirSeat(item, r, px, py);
+    }
+    if (item.id === 'berjer') {
+        const off = _houseIsoOffset(0, 3, r);
+        return {
+            x: item.x + off.dx,
+            y: item.y + (r < 2 ? 4 : -10) + Math.round(off.dy * 0.5),
+            facing: FWD[r],
+            label: 'Lüks Deri Berjer'
+        };
+    }
+    if (item.id === 'bilgisayar') {
+        const off = _houseIsoOffset(0, 16, r);
+        return {
+            x: item.x + off.dx,
+            y: item.y + off.dy + 2,
+            facing: BACK[r],
+            label: 'Çalışma Koltuğu'
+        };
+    }
+    if (item.id === 'piyano') {
+        const off = _houseIsoOffset(0, 22, r);
+        return {
+            x: item.x + off.dx,
+            y: item.y + off.dy + 3,
+            facing: BACK[r],
+            label: 'Piyano Taburesi'
+        };
+    }
+    if (item.id === 'yemek_masasi') {
+        // 4 izometrik sandalyeden oyuncuya/tıklamaya en yakın olanı seç
+        const chairs = [
+            { lx: -12, ly: -17, facing: FWD[r] },
+            { lx: 12, ly: -17, facing: FWD[r] },
+            { lx: -12, ly: 17, facing: BACK[r] },
+            { lx: 12, ly: 17, facing: BACK[r] }
+        ];
+        let best = null, bestD2 = Infinity;
+        for (let c = 0; c < chairs.length; c++) {
+            const ch = chairs[c];
+            const off = _houseIsoOffset(ch.lx, ch.ly, r);
+            const sx = item.x + off.dx;
+            const sy = item.y + off.dy;
+            const d2 = (px - sx) * (px - sx) + (py - sy) * (py - sy);
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                best = { x: sx, y: sy, facing: ch.facing, label: 'Yemek Sandalyesi' };
+            }
+        }
+        return best;
+    }
+    return null;
 }
 
 /**
@@ -404,56 +479,16 @@ function findNearestSittableSeat() {
 
         for (let i = 0; i < house.furniture.length; i++) {
             let item = house.furniture[i];
-            let cat = catTable[item.id] || { w: 60, h: 50 };
             let rot = (((item.rotation !== undefined ? item.rotation : item.rot) || 0) % 4 + 4) % 4;
-            let isTransposed = (rot === 1 || rot === 3);
-            let effW = isTransposed ? cat.h : cat.w;
-            let effH = isTransposed ? cat.w : cat.h;
-            let left = item.x - effW / 2;
-            let right = item.x + effW / 2;
-            let top = item.y - effH / 2;
-            let bottom = item.y + effH / 2;
+            let seat = getHouseFurnitureSeat(item, rot, p.x, p.y);
+            if (!seat) continue;
 
-            let sitX = item.x;
-            let sitY = item.y;
-            let facing = 'down';
-            let label = 'Mobilya';
-
-            if (item.id === 'sedir') {
-                ({ x: sitX, y: sitY, facing, label } = getSedirSeat(item, rot, p.x, p.y));
-            } else if (item.id === 'berjer') {
-                let dirs = ['down', 'right', 'up', 'left'];
-                facing = dirs[rot];
-                label = 'Berjer';
-            } else if (item.id === 'bilgisayar') {
-                let dirs = ['up', 'left', 'down', 'right'];
-                let offX = [0, 16, 0, -16][rot];
-                let offY = [16, 0, -16, 0][rot];
-                sitX = item.x + offX;
-                sitY = item.y + offY;
-                facing = dirs[rot];
-                label = 'Çalışma Koltuğu';
-            } else if (item.id === 'piyano') {
-                sitX = item.x;
-                sitY = item.y + 18;
-                facing = 'up';
-                label = 'Piyano Taburesi';
-            } else if (item.id === 'yemek_masasi') {
-                let isTop = (p.y < item.y);
-                sitX = p.x < item.x ? item.x - 20 : item.x + 20;
-                sitY = isTop ? item.y - 18 : item.y + 18;
-                facing = isTop ? 'down' : 'up';
-                label = 'Yemek Sandalyesi';
-            } else {
-                continue;
-            }
-
-            let dx = p.x - sitX;
-            let dy = p.y - sitY;
+            let dx = p.x - seat.x;
+            let dy = p.y - seat.y;
             let d2 = dx * dx + dy * dy;
             if (d2 < minDistSq) {
                 minDistSq = d2;
-                bestSeat = { x: sitX, y: sitY, facing: facing, label: label, dist: Math.sqrt(d2) };
+                bestSeat = { x: seat.x, y: seat.y, facing: seat.facing, label: seat.label, dist: Math.sqrt(d2) };
             }
         }
         return bestSeat;
@@ -542,65 +577,35 @@ function findSeatAtCoordinates(worldX, worldY, maxRadius = 36) {
         let bestSeat = null;
         let minDistSq = maxRadius * maxRadius;
 
+        const isGardenHouse = (typeof window.isCurrentlyInGardenHouse === 'function' && window.isCurrentlyInGardenHouse());
         for (let i = 0; i < house.furniture.length; i++) {
             let item = house.furniture[i];
             let cat = catTable[item.id] || { w: 60, h: 50 };
             let rot = (((item.rotation !== undefined ? item.rotation : item.rot) || 0) % 4 + 4) % 4;
-            let isIso = (cat.isIsometric || item.id === 'sedir');
-            let isTransposed = !isIso && (rot === 1 || rot === 3);
-            let effW = isTransposed ? cat.h : cat.w;
-            let effH = isTransposed ? cat.w : (isIso ? (cat.isoH || 64) : cat.h);
+            let seat = getHouseFurnitureSeat(item, rot, worldX, worldY);
+            if (!seat) continue;
+
+            let effW = cat.w || 64;
+            let effH = cat.isoH || cat.h || 60;
+            let elev = (isGardenHouse && typeof window.getGardenHouseElevationOffset === 'function')
+                ? window.getGardenHouseElevationOffset(item.x, item.y - 21) : 0;
+            let drawY = item.y - elev;
             let left = item.x - effW / 2;
             let right = item.x + effW / 2;
-            let top = item.y - effH / 2;
-            let bottom = item.y + effH / 2;
+            let top = drawY - effH / 2;
+            let bottom = drawY + effH / 2;
 
             let isInside = (worldX >= left - 8 && worldX <= right + 8 && worldY >= top - 8 && worldY <= bottom + 8);
-
-            let sitX = item.x;
-            let sitY = item.y;
-            let facing = 'down';
-            let label = 'Mobilya';
-
-            if (item.id === 'sedir') {
-                ({ x: sitX, y: sitY, facing, label } = getSedirSeat(item, rot, worldX, worldY));
-            } else if (item.id === 'berjer') {
-                let dirs = ['down', 'right', 'up', 'left'];
-                facing = dirs[rot];
-                label = 'Berjer';
-            } else if (item.id === 'bilgisayar') {
-                let dirs = ['up', 'left', 'down', 'right'];
-                let offX = [0, 16, 0, -16][rot];
-                let offY = [16, 0, -16, 0][rot];
-                sitX = item.x + offX;
-                sitY = item.y + offY;
-                facing = dirs[rot];
-                label = 'Çalışma Koltuğu';
-            } else if (item.id === 'piyano') {
-                sitX = item.x;
-                sitY = item.y + 18;
-                facing = 'up';
-                label = 'Piyano Taburesi';
-            } else if (item.id === 'yemek_masasi') {
-                let isTop = (worldY < item.y);
-                sitX = worldX < item.x ? item.x - 20 : item.x + 20;
-                sitY = isTop ? item.y - 18 : item.y + 18;
-                facing = isTop ? 'down' : 'up';
-                label = 'Yemek Sandalyesi';
-            } else {
-                continue;
-            }
-
             if (isInside) {
-                return { x: sitX, y: sitY, facing: facing, label: label };
+                return { x: seat.x, y: seat.y, facing: seat.facing, label: seat.label };
             }
 
-            let dx = worldX - sitX;
-            let dy = worldY - sitY;
+            let dx = worldX - seat.x;
+            let dy = worldY - (seat.y - elev);
             let d2 = dx * dx + dy * dy;
             if (d2 < minDistSq) {
                 minDistSq = d2;
-                bestSeat = { x: sitX, y: sitY, facing: facing, label: label };
+                bestSeat = { x: seat.x, y: seat.y, facing: seat.facing, label: seat.label };
             }
         }
         if (bestSeat) return bestSeat;

@@ -4,6 +4,7 @@ const batak4Engine = require('../engines/batak4.js');
 const dataManager = require('../dataManager');
 const { handleTableGameEndXP } = require('../utils/levelSystem');
 const { activeGames } = require('./gameState');
+const { processRematchVote } = require('./rematchHelper');
 
 const batakAfkTimers = {};
 
@@ -20,6 +21,7 @@ function startBatakAfkTimer(game, io, players) {
     let delay = isBot ? 1200 : 40000;
 
     batakAfkTimers[gid] = setTimeout(() => {
+        delete batakAfkTimers[gid];
         makeBatakAiMove(game, currentPid, isBot, io, players);
     }, delay);
 }
@@ -353,74 +355,19 @@ function finalizeBatakSet(game, engine, io, players) {
 }
 
 function handleBatakVoteRematch(game, pid, vote, io, players) {
-    if (!game || !game.setEnded || activeGames[game.tableId] !== game || !game.players.includes(pid)) return;
-    if (!game.rematchVotes) game.rematchVotes = {};
-    game.rematchVotes[pid] = !!vote;
-
-    let pName = game.playerProfiles[pid]?.name || (players[pid] ? players[pid].name : "Oyuncu");
-
-    let votePayload = {
-        playerId: pid,
-        playerName: pName,
-        agreed: !!vote,
-        votes: game.rematchVotes,
-        totalPlayers: game.players.length
-    };
-    game.players.forEach(p => io.to(p).emit('batakRematchStatus', votePayload));
-    if (game.spectators) game.spectators.forEach(s => io.to(s).emit('batakRematchStatus', votePayload));
-
-    let allAgreed = game.players.every(p => game.rematchVotes[p]);
-    if (allAgreed) {
-        let bet = game.bet || 0;
-        if (bet > 0) {
-            let brokePlayers = [];
-            game.players.forEach(p => {
-                if (!p.startsWith('bot_') && players[p]) {
-                    let uName = players[p].name;
-                    let curMoney = (dataManager.persistentData.users[uName]?.money !== undefined)
-                        ? dataManager.persistentData.users[uName].money
-                        : (players[p].money || 0);
-                    if (curMoney < bet) {
-                        brokePlayers.push({ pid: p, name: uName, money: curMoney });
-                    }
-                }
-            });
-
-            if (brokePlayers.length > 0) {
-                let warningMsg = "Paranız bu masada oynamaya yetmiyor isterseniz ücretsiz masalara geçiş yapabilirsiniz.";
-                brokePlayers.forEach(bp => {
-                    io.to(bp.pid).emit('insufficientFundsWarning', {
-                        message: warningMsg,
-                        requiredBet: bet,
-                        currentMoney: bp.money
-                    });
-                    io.to(bp.pid).emit('systemMessage', `⚠️ ${warningMsg}`);
-                });
-                game.players.filter(p => !brokePlayers.some(bp => bp.pid === p)).forEach(otherPid => {
-                    io.to(otherPid).emit('systemMessage', `⚠️ Masadaki oyunculardan birinin bakiyesi yeni set bahsini karşılamaya yetmedi.`);
-                });
-                game.rematchVotes = {};
-                return;
-            }
-
-            let newPot = 0;
-            game.players.forEach(p => {
-                if (!p.startsWith('bot_') && players[p]) {
-                    let uName = players[p].name;
-                    let uKey = dataManager.findUserKey(uName) || uName;
-                    let uData = dataManager.persistentData.users[uKey];
-                    if (uData) {
-                        const curM = Number.isFinite(Number(uData.money)) ? Number(uData.money) : 0;
-                        uData.money = Math.max(0, curM - bet);
-                        players[p].money = uData.money;
-                        io.to(p).emit('moneyUpdate', players[p].money);
-                        newPot += bet;
-                    }
-                }
-            });
-            dataManager.savePersistentData();
-            game.pot = newPot;
-        }
+    const res = processRematchVote({
+        game,
+        pid,
+        vote,
+        io,
+        players,
+        activeGames,
+        statusEvent: 'batakRematchStatus',
+        allowPredicate: (g) => !!g.setEnded,
+        insufficientOtherMsg: 'Masadaki oyunculardan birinin bakiyesi yeni set bahsini karşılamaya yetmedi.'
+    });
+    if (!res.ready) return;
+    {
 
         // Yeni set başlat
         game.currentSet = (game.currentSet || 1) + 1;

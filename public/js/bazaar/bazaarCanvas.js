@@ -52,12 +52,17 @@
             return ctxProto.setTransform.call(ctx, a * s, b * s, c * s, d * s, e * s, f * s);
         };
         ctx.resetTransform = () => ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage = function (img, ...a) {
+        ctx.drawImage = function (img, a0, a1, a2, a3, a4, a5, a6, a7) {
             const q = img && img._sharp ? img._sharp.s : 0;
-            if (!q) return ctxProto.drawImage.call(ctx, img, ...a);
-            if (a.length === 2) return ctxProto.drawImage.call(ctx, img, a[0], a[1], img.width, img.height);
-            if (a.length === 8) { a[0] *= q; a[1] *= q; a[2] *= q; a[3] *= q; }
-            return ctxProto.drawImage.call(ctx, img, ...a);
+            const n = arguments.length;
+            if (!q) {
+                if (n === 3) return ctxProto.drawImage.call(ctx, img, a0, a1);
+                if (n === 5) return ctxProto.drawImage.call(ctx, img, a0, a1, a2, a3);
+                return ctxProto.drawImage.call(ctx, img, a0, a1, a2, a3, a4, a5, a6, a7);
+            }
+            if (n === 3) return ctxProto.drawImage.call(ctx, img, a0, a1, img.width, img.height);
+            if (n === 5) return ctxProto.drawImage.call(ctx, img, a0, a1, a2, a3);
+            return ctxProto.drawImage.call(ctx, img, a0 * q, a1 * q, a2 * q, a3 * q, a4, a5, a6, a7);
         };
         canvas._sharp.apply = apply;
         apply();
@@ -82,6 +87,9 @@
     function measure(now) {
         const ms = now - last;
         last = now;
+        const loginEl = document.getElementById('loginScreen');
+        if (loginEl && loginEl.style.display !== 'none') { sum = count = 0; return; }
+        if (window.Okey101_3D && typeof window.Okey101_3D.isActive === 'function' && window.Okey101_3D.isActive()) { sum = count = 0; return; }
         if (settled || now < quietUntil || ms <= 0 || ms > 250) return;
         sum += ms;
         if (++count < 90) return;
@@ -97,12 +105,35 @@
         }
     }
 
+    let pendingScale = null;
+    let pendingSince = 0;
+    let hasInitScale = false;
+
     // Her karede bazaarLayout çağırır; pixelsPerUnit: bir oyun biriminin ekranda kapladığı CSS pikseli
     function tick(pixelsPerUnit) {
         if (!main) return;
-        measure(performance.now());
-        const want = Math.ceil(pixelsPerUnit * (window.devicePixelRatio || 1) / STEP) * STEP;
-        setScale(Math.max(1, Math.min(limit, want)));
+        const now = performance.now();
+        measure(now);
+        const want = Math.max(1, Math.min(limit, Math.ceil(pixelsPerUnit * (window.devicePixelRatio || 1) / STEP) * STEP));
+        if (!hasInitScale) {
+            hasInitScale = true;
+            setScale(want);
+            return;
+        }
+        if (want === scale) {
+            pendingScale = null;
+            return;
+        }
+        // Zoom/pencere sürüklenirken ara adımlarda bgCache sürekli silinmesin (140ms kararlı kalınca uygula)
+        if (pendingScale !== want) {
+            pendingScale = want;
+            pendingSince = now;
+            return;
+        }
+        if (now - pendingSince >= 140) {
+            pendingScale = null;
+            setScale(want);
+        }
     }
 
     const el = document.getElementById('gameCanvas');

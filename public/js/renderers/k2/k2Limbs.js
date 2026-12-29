@@ -342,8 +342,9 @@
                 drawArmShaft();
             }
 
-            // Kol Saati (Klasik 2 & Karakter 2 Özel Saati)
-            if (watchId && watchId !== 'none' && !isFar) {
+            // Kol Saati (Klasik 2 & Karakter 2 Özel Saati): önden ve arkadan yalnızca sol bilekte
+            const isWatchArm = facing === 'down' ? shoulderX > 0 : (facing === 'up' ? shoulderX < 0 : true);
+            if (watchId && watchId !== 'none' && !isFar && isWatchArm) {
                 if (typeof drawClassic2Watch === 'function') {
                     drawClassic2Watch(ctx, 0, wristY - 0.8, watchId);
                 }
@@ -468,7 +469,8 @@
                 ctx.fillRect(-foreW * 0.5, fLen - 1.6, foreW, 1.2);
             }
 
-            if (watchId && watchId !== 'none' && !isFar && typeof drawClassic2Watch === 'function') {
+            const isWatchArm = facing === 'down' ? shoulderX > 0 : (facing === 'up' ? shoulderX < 0 : true);
+            if (watchId && watchId !== 'none' && !isFar && isWatchArm && typeof drawClassic2Watch === 'function') {
                 drawClassic2Watch(ctx, 0, fLen - 0.7, watchId);
             }
 

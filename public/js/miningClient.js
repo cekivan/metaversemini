@@ -351,16 +351,23 @@
         ctx.restore();
     }
 
+    function syncDiamondBalance(val) {
+        if (val === undefined || val === null) return;
+        const num = Number(val) || 0;
+        state.diamonds = num;
+        if (window.EconomyManager && typeof window.EconomyManager.setDiamonds === 'function') {
+            window.EconomyManager.setDiamonds(num);
+        } else {
+            window.myDiamonds = num;
+            const diamondEl = document.getElementById('myDiamonds');
+            if (diamondEl) diamondEl.textContent = num.toLocaleString('tr-TR');
+        }
+    }
+
     /**
-     * HUD (Üst Bar) Güncellemesi: Elmas ve Kazma Süresi
+     * HUD (Üst Bar) Güncellemesi: Kazma Süresi (Elmas bakiyesi EconomyManager üzerinden tek kaynak yönetilir)
      */
     function updateHUD() {
-        // 1. Elmas Bakiyesi
-        const diamondEl = document.getElementById('myDiamonds');
-        if (diamondEl) {
-            diamondEl.textContent = state.diamonds || 0;
-        }
-
         // 2. Kazma Süre Sayacı
         const badgeEl = document.getElementById('pickaxeTimerBadge');
         const textEl = document.getElementById('pickaxeTimerText');
@@ -585,19 +592,30 @@
                 }
             }, true);
 
-            // Fare Gezinme (Hover)
+            // Fare Gezinme (Hover) — önbellekli rect ile her pikselde layout reflow önlenir
+            let cachedRect = null;
+            let cachedRectAt = 0;
+            const invalidateMineRect = () => { cachedRect = null; };
+            window.addEventListener('resize', invalidateMineRect, { passive: true });
+            window.addEventListener('bazaar:layout', invalidateMineRect);
+
             gameCanvas.addEventListener('mousemove', (e) => {
                 if (typeof currentRoom !== 'undefined' && currentRoom === 'mine_cave') {
-                    const rect = gameCanvas.getBoundingClientRect();
-                    const scaleX = gameCanvas.width / rect.width;
-                    const scaleY = gameCanvas.height / rect.height;
-                    const mx = (e.clientX - rect.left) * scaleX;
-                    const my = (e.clientY - rect.top) * scaleY;
+                    const now = performance.now();
+                    if (!cachedRect || (now - cachedRectAt) > 400 || !cachedRect.width) {
+                        cachedRect = gameCanvas.getBoundingClientRect();
+                        cachedRectAt = now;
+                    }
+                    if (!cachedRect.width || !cachedRect.height) return;
+                    const scaleX = gameCanvas.width / cachedRect.width;
+                    const scaleY = gameCanvas.height / cachedRect.height;
+                    const mx = (e.clientX - cachedRect.left) * scaleX;
+                    const my = (e.clientY - cachedRect.top) * scaleY;
 
                     const hNode = state.nodes.find(n => Math.hypot(mx - n.x, my - n.y) < 40);
                     state.hoveredNodeId = hNode ? hNode.id : -1;
                 }
-            });
+            }, { passive: true });
         }
 
         // Socket Olayları
@@ -664,7 +682,7 @@
             // Kazı Ödülü Geldi
             socket.on('mine_drop_result', (data) => {
                 if (data.ores) state.ores = data.ores;
-                if (data.diamonds !== undefined) state.diamonds = data.diamonds;
+                if (data.diamonds !== undefined) syncDiamondBalance(data.diamonds);
                 updateHUD();
 
                 const node = state.nodes.find(n => n.id === data.nodeId);

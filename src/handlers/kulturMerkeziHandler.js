@@ -256,11 +256,26 @@ function finishPerformance(io, players, reason = 'manual') {
     startIntermission(io, players);
 }
 
-// Oyuncu sahne salonundan çıkarken çağrılır (roomRegistry): sahnedeyse gösterisi biter
+// Oyuncu sahne salonundan çıkarken çağrılır (roomRegistry): sahnedeyse gösterisi biter, seyirci listeleri temizlenir
 function handleHallExit(io, players, socketId) {
     if (kulturState.currentPerformance && kulturState.currentPerformance.performerId === socketId) {
         finishPerformance(io, players, 'left_hall');
     }
+    const p = players && players[socketId];
+    if (!p || !p.name) return;
+    const uname = p.name;
+    const lower = uname.toLowerCase();
+    let changed = false;
+    if (kulturState.activeLighters.delete(uname)) changed = true;
+    const rIdx = kulturState.raisedHands.findIndex(u => String(u).toLowerCase() === lower);
+    if (rIdx !== -1) { kulturState.raisedHands.splice(rIdx, 1); changed = true; }
+    const mIdx = kulturState.unmutedAudienceMembers.findIndex(u => String(u).toLowerCase() === lower);
+    if (mIdx !== -1) { kulturState.unmutedAudienceMembers.splice(mIdx, 1); changed = true; }
+    if (kulturState.currentPerformance && Array.isArray(kulturState.currentPerformance.invitedGuests)) {
+        const gIdx = kulturState.currentPerformance.invitedGuests.findIndex(u => String(u).toLowerCase() === lower);
+        if (gIdx !== -1) { kulturState.currentPerformance.invitedGuests.splice(gIdx, 1); changed = true; }
+    }
+    if (changed) broadcastKulturState(io);
 }
 
 function findOnlinePlayer(players, name) {
@@ -430,13 +445,14 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
             return;
         }
 
-        const target = data.targetUsername;
-        const idx = kulturState.unmutedAudienceMembers.indexOf(target);
+        const targetLower = data.targetUsername.trim().toLowerCase();
+        const idx = kulturState.unmutedAudienceMembers.findIndex(u => String(u).toLowerCase() === targetLower);
         if (idx !== -1) {
+            const removedName = kulturState.unmutedAudienceMembers[idx];
             kulturState.unmutedAudienceMembers.splice(idx, 1);
             broadcastKulturState(io);
-            io.to('kultur_merkezi_sahne').emit('micRevoked', { targetUsername: target });
-            io.to('kultur_merkezi_sahne').emit('systemMessage', `🔇 ${callerName}, ${target}'ın mikrofonunu geri aldı ve susturdu.`);
+            io.to('kultur_merkezi_sahne').emit('micRevoked', { targetUsername: removedName });
+            io.to('kultur_merkezi_sahne').emit('systemMessage', `🔇 ${callerName}, ${removedName}'ın mikrofonunu geri aldı ve susturdu.`);
         }
     });
 
@@ -695,35 +711,41 @@ function registerKulturMerkeziHandlers(io, socket, players, helpers) {
         socket.emit('systemMessage', `🎟️ "${res.title}" için VIP bilet satın aldınız! Giriş kapısından geçebilirsiniz.`);
         broadcastKulturState(io);
     });
+}
 
-    // 16. Oyuncu Bağlantısı Koptuğunda
-    socket.on('disconnect', () => {
-        if (players[socket.id]) {
-            const username = players[socket.id].name;
-            // Sıradaysa çıkar
-            const qIdx = kulturState.queue.findIndex(q => q.socketId === socket.id);
-            if (qIdx !== -1) {
-                kulturState.queue.splice(qIdx, 1);
-                onQueueChanged(io, players);
-            }
+function handleKulturDisconnect(io, players, socketId) {
+    if (!players || !players[socketId]) return;
+    const username = players[socketId].name;
+    // Sıradaysa çıkar
+    const qIdx = kulturState.queue.findIndex(q => q.socketId === socketId);
+    if (qIdx !== -1) {
+        kulturState.queue.splice(qIdx, 1);
+        onQueueChanged(io, players);
+    }
 
-            // Sahnedeyse bitir
-            if (kulturState.currentPerformance && kulturState.currentPerformance.performerId === socket.id) {
-                finishPerformance(io, players, 'disconnect');
-            }
+    // Sahnedeyse bitir
+    if (kulturState.currentPerformance && kulturState.currentPerformance.performerId === socketId) {
+        finishPerformance(io, players, 'disconnect');
+    }
 
-            kulturState.activeLighters.delete(username);
-            const rIdx = kulturState.raisedHands.indexOf(username);
-            if (rIdx !== -1) kulturState.raisedHands.splice(rIdx, 1);
-            const mIdx = kulturState.unmutedAudienceMembers.indexOf(username);
-            if (mIdx !== -1) kulturState.unmutedAudienceMembers.splice(mIdx, 1);
-        }
-    });
+    const lower = String(username || '').toLowerCase();
+    let changed = false;
+    if (kulturState.activeLighters.delete(username)) changed = true;
+    const rIdx = kulturState.raisedHands.findIndex(u => String(u).toLowerCase() === lower);
+    if (rIdx !== -1) { kulturState.raisedHands.splice(rIdx, 1); changed = true; }
+    const mIdx = kulturState.unmutedAudienceMembers.findIndex(u => String(u).toLowerCase() === lower);
+    if (mIdx !== -1) { kulturState.unmutedAudienceMembers.splice(mIdx, 1); changed = true; }
+    if (kulturState.currentPerformance && Array.isArray(kulturState.currentPerformance.invitedGuests)) {
+        const iIdx = kulturState.currentPerformance.invitedGuests.findIndex(u => String(u).toLowerCase() === lower);
+        if (iIdx !== -1) { kulturState.currentPerformance.invitedGuests.splice(iIdx, 1); changed = true; }
+    }
+    if (changed) broadcastKulturState(io);
 }
 
 module.exports = {
     registerKulturMerkeziHandlers,
     handleHallExit,
+    handleKulturDisconnect,
     INTERMISSION_MS,
     kulturState,
     BUFFET_ITEMS,

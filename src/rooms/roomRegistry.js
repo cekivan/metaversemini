@@ -42,7 +42,8 @@ function canEnterRoom(newRoom, pObj, dataManager = null) {
     // VİP Club Seviye 2 Denetimi
     if (newRoom === 'vip_club') {
         const pLevel = Number(pObj.level) || 1;
-        if (pLevel < 2 && !pObj.isAdmin) {
+        const isAdmin = (dataManager && typeof dataManager.isUserAdmin === 'function') ? dataManager.isUserAdmin(pObj.name) : !!pObj.isAdmin;
+        if (pLevel < 2 && !isAdmin) {
             return { allowed: false, error: '🔒 VİP CLUB\'a girebilmek için en az 2. Seviye (Level 2) olmalısınız!' };
         }
     }
@@ -64,7 +65,7 @@ function canEnterRoom(newRoom, pObj, dataManager = null) {
                 return { allowed: false, error: '🏠 Bu oyuncu bu tipte bir eve sahip değil!' };
             }
             const isOwner = pObj.name && pObj.name.toLowerCase() === ownerKey.toLowerCase();
-            const isStaff = !!(pObj.isAdmin || pObj.isMod);
+            const isStaff = (dataManager && typeof dataManager.isUserStaff === 'function') ? dataManager.isUserStaff(pObj.name) : !!(pObj.isAdmin || pObj.isMod);
             const priv = targetHouse.privacy || 'public';
             if (!isOwner && !isStaff) {
                 if (priv === 'locked') {

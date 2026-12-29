@@ -3452,10 +3452,11 @@
         pCtx.restore();
     }
 
+    let boutiqueRafId = 0;
     function boutiquePreviewLoop() {
-        if (!isBoutiqueModalOpen) return;
+        if (!isBoutiqueModalOpen) { boutiqueRafId = 0; return; }
         drawBoutiqueAvatarPreview();
-        requestAnimationFrame(boutiquePreviewLoop);
+        boutiqueRafId = requestAnimationFrame(boutiquePreviewLoop);
     }
 
     function selectCostumeForPreview(costumeId) {
@@ -3548,7 +3549,8 @@
         const moneyDisplay = document.getElementById('userMoneyDisplay') || document.getElementById('moneyDisplay');
         const boutMoneyEl = document.getElementById('animalBoutiqueUserMoney');
         if (boutMoneyEl) {
-            const curMoney = (typeof myMoney !== 'undefined' ? myMoney : (moneyDisplay ? parseInt(moneyDisplay.innerText) || 0 : 0));
+            const rawTxt = moneyDisplay ? String(moneyDisplay.innerText || '0').replace(/[^\d-]/g, '') : '0';
+            const curMoney = (typeof myMoney !== 'undefined' ? myMoney : (parseInt(rawTxt, 10) || 0));
             boutMoneyEl.innerText = `${curMoney.toLocaleString('tr-TR')} TL`;
         }
 
@@ -3566,11 +3568,13 @@
         setupBoutiquePreviewCanvasDrag();
         switchBoutiqueCategory(activeBoutiqueCategory || 'transformations');
         modal.style.display = 'flex';
-        requestAnimationFrame(boutiquePreviewLoop);
+        if (boutiqueRafId) cancelAnimationFrame(boutiqueRafId);
+        boutiqueRafId = requestAnimationFrame(boutiquePreviewLoop);
     }
 
     function closeAnimalCostumeBoutiqueModal() {
         isBoutiqueModalOpen = false;
+        if (boutiqueRafId) { cancelAnimationFrame(boutiqueRafId); boutiqueRafId = 0; }
         const modal = document.getElementById('animalCostumeBoutiqueModal');
         if (modal) modal.style.display = 'none';
     }
