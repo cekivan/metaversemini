@@ -37,26 +37,67 @@
     const EXPRESSIONS = ['mutlu', 'saskin', 'kizgin', 'uzgun', 'goz_kirp'];
     const EMOTES = ['wave', 'clap', 'dance', 'afk'];
 
-    // Renk → [r,g,b]. '#rgb', '#rrggbb' ve 'rgb(...)/rgba(...)' kabul eder.
+    // Renk → [r,g,b] (sınırlı önbellekli — 60 FPS çizimde tekrarlı regex/string tahsisini sıfırlar)
+    const _rgbCache = new Map();
     function rgb(hex) {
-        const s = String(hex || '#f6c8a0').trim();
+        const key = String(hex || '#f6c8a0');
+        const hit = _rgbCache.get(key);
+        if (hit) return hit;
+        const s = key.trim();
         const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-        if (m) return [+m[1], +m[2], +m[3]];
-        let c = s.replace('#', '');
-        if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
-        const n = parseInt(c, 16);
-        return Number.isNaN(n) ? [246, 200, 160] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+        let res;
+        if (m) {
+            res = [+m[1], +m[2], +m[3]];
+        } else {
+            let c = s.replace('#', '');
+            if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
+            const n = parseInt(c, 16);
+            res = Number.isNaN(n) ? [246, 200, 160] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+        }
+        if (_rgbCache.size >= 512) _rgbCache.clear();
+        _rgbCache.set(key, res);
+        return res;
     }
+    const _shadeCache = new Map();
     function shade(hex, amt, alpha) {
+        const key = `${hex || ''}|${amt}|${alpha === undefined ? '' : alpha}`;
+        const hit = _shadeCache.get(key);
+        if (hit !== undefined) return hit;
         const [r, g, b] = rgb(hex);
         const f = v => Math.max(0, Math.min(255, Math.round(v + amt)));
-        return alpha === undefined ? `rgb(${f(r)},${f(g)},${f(b)})` : `rgba(${f(r)},${f(g)},${f(b)},${alpha})`;
+        const res = alpha === undefined ? `rgb(${f(r)},${f(g)},${f(b)})` : `rgba(${f(r)},${f(g)},${f(b)},${alpha})`;
+        if (_shadeCache.size >= 1024) _shadeCache.clear();
+        _shadeCache.set(key, res);
+        return res;
     }
     // Algısal parlaklık (0–1): koyu tende yüz çizgileri koyulaşır, okunur kalır
+    const _darkCache = new Map();
     function isDark(hex) {
-        const [r, g, b] = rgb(hex);
-        return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.45;
+        const key = String(hex || '#f6c8a0');
+        const hit = _darkCache.get(key);
+        if (hit !== undefined) return hit;
+        const [r, g, b] = rgb(key);
+        const res = (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.45;
+        if (_darkCache.size >= 512) _darkCache.clear();
+        _darkCache.set(key, res);
+        return res;
     }
+    const _skinPalCache = new Map();
+    function getSkinPalette(skin) {
+        const key = String(skin || '#f6c8a0');
+        let pal = _skinPalCache.get(key);
+        if (pal) return pal;
+        pal = {
+            base: shade(key, 0), light: shade(key, 22), shadow: shade(key, -30, 1), deep: shade(key, -48),
+            line: shade(key, -92), lineSoft: shade(key, -70),
+            hex: key, far: shade(key, -14), farShadow: shade(key, -40)
+        };
+        if (_skinPalCache.size >= 64) _skinPalCache.clear();
+        _skinPalCache.set(key, pal);
+        return pal;
+    }
+    const _itemPalCache = new Map();
+    const BASE_CLOTH = { top: '#d97757', topShadow: '#b85b3d', bottom: '#3f3a36', bottomShadow: '#2a2623', bottomLine: '#1f1b18', trim: '#f2e3cf', line: '#5a2a18' };
     function hashStr(s) {
         let h = 7;
         const str = String(s || 'k4c');
@@ -115,12 +156,9 @@
     class Karakter4CRenderer {
         static get EXPRESSIONS() { return EXPRESSIONS.slice(); }
         static get EMOTES() { return EMOTES.slice(); }
-        // Eşya çizicilerine verilen yardımcılar
+        // Eşya çizicilerine verilen yardımcılar (tek paylaşımlı nesne — her karede yeniden oluşturulmaz)
         static get util() {
-            return {
-                celN: (ctx, fns, base, shadow, dx, dy) => Karakter4CRenderer._celN(ctx, fns, base, shadow, dx, dy),
-                shade, clamp, addEll
-            };
+            return K4C_UTIL;
         }
 
         static normalize(facing) {
@@ -130,6 +168,10 @@
             const eff = f === 'left' ? 'right' : (f === 'down-left' ? 'down-right' : (f === 'up-left' ? 'up-right' : f));
             const view = eff === 'down' ? 'front' : eff === 'down-right' ? 'frontDiag' : eff === 'right' ? 'side' : eff === 'up-right' ? 'backDiag' : 'back';
             return { facing: f, isLeft, eff, view };
+        }
+
+        static evict(id) {
+            if (this._st && id) this._st.delete(id);
         }
 
         static _motion(id, moving, sprinting, now, isPreview) {
@@ -629,12 +671,7 @@
                         fw1: (f ? 2.1 : 2.4) * lw
                     }
                 },
-                style: {
-                    shade,
-                    cel: (ctx, pathFn, base, shadow, line, dx, dy, lineW) => this._cel(ctx, pathFn, base, shadow, line, dx, dy, lineW),
-                    celN: (ctx, fns, base, shadow, dx, dy) => this._celN(ctx, fns, base, shadow, dx, dy),
-                    lineWidth: 0.75
-                }
+                style: K4C_STYLE
             };
         }
 
@@ -653,13 +690,9 @@
             if (P.floor) pY -= FLOOR_LIFT;
             this._resolveLook(P, options.lookAt);
             const skin = p.skinColor || '#f6c8a0';
-            const pal = {
-                base: shade(skin, 0), light: shade(skin, 22), shadow: shade(skin, -30, 1), deep: shade(skin, -48),
-                line: shade(skin, -92), lineSoft: shade(skin, -70),
-                hex: skin, far: shade(skin, -14), farShadow: shade(skin, -40)
-            };
+            const pal = getSkinPalette(skin);
             const wear = options.showBasewear !== false;
-            const cloth = { top: '#d97757', topShadow: '#b85b3d', bottom: '#3f3a36', bottomShadow: '#2a2623', bottomLine: '#1f1b18', trim: '#f2e3cf', line: '#5a2a18' };
+            const cloth = BASE_CLOTH;
             const eye = p.eyeColor || '#6b4423';
 
             // Evrensel kıyafet katmanı (varsa takım/elbise veya içliğin ilgili parçasının yerini alır)
@@ -859,15 +892,48 @@
         // --- Cel gölge yardımcıları -------------------------------------------------
         // fns: şekil fonksiyonları (beginPath çağırmaz). Hepsinin kesişimi boyanır:
         // önce gölge rengi, sonra sol-üste kaydırılmış kesişim ana renkle → sağ-alt hilal gölgede kalır.
+        // Optimize akış: dev fillRect(-300,-300,600,600) ve ikinci gereksiz clip() kaldırıldı;
+        // doğrudan şekil dolgusu ile matematiksel olarak birebir aynı A ∩ B kesişimi çizilir.
         static _celN(ctx, fns, base, shadow, dx = 1.3, dy = 0.9) {
+            const len = fns.length;
+            if (len === 0) return;
             ctx.save();
-            for (const f of fns) { ctx.beginPath(); f(ctx); ctx.clip(); }
+            if (len === 1) {
+                const f = fns[0];
+                ctx.beginPath();
+                f(ctx);
+                ctx.fillStyle = shadow;
+                ctx.fill();
+                ctx.clip();
+                ctx.translate(-dx, -dy);
+                ctx.beginPath();
+                f(ctx);
+                ctx.fillStyle = base;
+                ctx.fill();
+                ctx.restore();
+                return;
+            }
+            for (let i = 0; i < len - 1; i++) {
+                ctx.beginPath();
+                fns[i](ctx);
+                ctx.clip();
+            }
+            const last = fns[len - 1];
+            ctx.beginPath();
+            last(ctx);
             ctx.fillStyle = shadow;
-            ctx.fillRect(-300, -300, 600, 600);
+            ctx.fill();
+            ctx.clip();
             ctx.translate(-dx, -dy);
-            for (const f of fns) { ctx.beginPath(); f(ctx); ctx.clip(); }
+            for (let i = 0; i < len - 1; i++) {
+                ctx.beginPath();
+                fns[i](ctx);
+                ctx.clip();
+            }
+            ctx.beginPath();
+            last(ctx);
             ctx.fillStyle = base;
-            ctx.fillRect(-300, -300, 600, 600);
+            ctx.fill();
             ctx.restore();
         }
 
@@ -1531,10 +1597,16 @@
 
         // --- Eşyalar (saç / şapka) ----------------------------------------------------
         static _itemPalette(hex) {
-            return {
+            const key = String(hex || '');
+            let pal = _itemPalCache.get(key);
+            if (pal) return pal;
+            pal = {
                 hex, base: shade(hex, 0), shadow: shade(hex, -38), deep: shade(hex, -60), light: shade(hex, 24),
                 line: shade(hex, -95), groove: shade(hex, -34, 0.8), sheen: 'rgba(255, 255, 255, 0.22)'
             };
+            if (_itemPalCache.size >= 128) _itemPalCache.clear();
+            _itemPalCache.set(key, pal);
+            return pal;
         }
 
         static _toHeadContract(P, p) {
@@ -1553,12 +1625,7 @@
                     face: (v === 'front' || v === 'frontDiag' || v === 'side') ? this._faceLayout(v) : null,
                     headPath: c => this._headPath(c, v, f)
                 },
-                style: {
-                    shade,
-                    cel: (ctx, pathFn, base, shadow, line, dx, dy, lineW) => this._cel(ctx, pathFn, base, shadow, line, dx, dy, lineW),
-                    celN: (ctx, fns, base, shadow, dx, dy) => this._celN(ctx, fns, base, shadow, dx, dy),
-                    lineWidth: 0.75
-                }
+                style: K4C_STYLE
             };
         }
 
@@ -2020,6 +2087,19 @@
             ctx.restore();
         }
     }
+
+    const K4C_STYLE = {
+        shade,
+        cel: (ctx, pathFn, base, shadow, line, dx, dy, lineW) => Karakter4CRenderer._cel(ctx, pathFn, base, shadow, line, dx, dy, lineW),
+        celN: (ctx, fns, base, shadow, dx, dy) => Karakter4CRenderer._celN(ctx, fns, base, shadow, dx, dy),
+        lineWidth: 0.75
+    };
+    const K4C_UTIL = {
+        celN: K4C_STYLE.celN,
+        shade,
+        clamp,
+        addEll
+    };
 
     Karakter4CRenderer.headScale = 0.92;          // kafa oranı (08.12.2026 kararı)
     Karakter4CRenderer.cheekStyle = 'soft';       // yanak: hafif allık, parıltı yalnızca mutlu ifadede

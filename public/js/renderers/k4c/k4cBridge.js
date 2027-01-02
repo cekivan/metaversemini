@@ -4,7 +4,7 @@
 (function () {
     'use strict';
 
-    const V = '?v=20261229_rigv2d';
+    const V = '?v=20270102_perf2';
     const FILES = [
         'js/renderers/k4c/karakter4cRenderer.js', 'js/renderers/k4c/k4cItems.js'
     ];
@@ -52,6 +52,100 @@
     const tint = (v) => (v && v !== 'original' && v !== 'none' && typeof v === 'string' && v.startsWith('#')) ? v : null;
     const figures = new WeakMap(); // her karede yeni nesne üretmemek için oyuncu başına bir kopya
 
+    // Duran/AFK uzak K4C oyuncuları için sınırlı LRU offscreen sprite önbelleği:
+    // Kalabalık odada (10-50 oyuncu) sabit duran karakterleri her kare yeniden çizmek yerine
+    // ~160ms aralıkla kademeli yeniler; yürüyüş, emote, konuşma veya kendi karakteri daima canlı 60 FPS çizilir.
+    const SPRITE_W = 96;
+    const SPRITE_H = 108;
+    const SPRITE_OX = 48;
+    const SPRITE_OY = 68;
+    const IDLE_REFRESH_MS = 160;
+    const MAX_IDLE_SPRITES = 48;
+    const idleSpriteCache = new Map(); // id -> { canvas, ctx, key, dpr, drawnAt, relAnchors }
+    const freeSpritePool = [];
+
+    function _hashId(str) {
+        let h = 17;
+        const s = String(str || '');
+        for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) & 0x7fffffff;
+        return h;
+    }
+
+    function _acquireSprite(dpr) {
+        const entry = freeSpritePool.pop() || {
+            canvas: document.createElement('canvas'),
+            ctx: null,
+            key: '',
+            dpr: 0,
+            drawnAt: 0,
+            relAnchors: null
+        };
+        if (!entry.ctx) entry.ctx = entry.canvas.getContext('2d');
+        const pw = Math.round(SPRITE_W * dpr);
+        const ph = Math.round(SPRITE_H * dpr);
+        if (entry.canvas.width !== pw || entry.canvas.height !== ph) {
+            entry.canvas.width = pw;
+            entry.canvas.height = ph;
+        }
+        entry.dpr = dpr;
+        return entry;
+    }
+
+    function evict(id) {
+        if (!id) return;
+        const entry = idleSpriteCache.get(id);
+        if (entry) {
+            idleSpriteCache.delete(id);
+            if (freeSpritePool.length < MAX_IDLE_SPRITES) freeSpritePool.push(entry);
+        }
+        if (window.Karakter4CRenderer && typeof window.Karakter4CRenderer.evict === 'function') {
+            window.Karakter4CRenderer.evict(id);
+        }
+    }
+
+    function clearCache() {
+        for (const entry of idleSpriteCache.values()) {
+            if (freeSpritePool.length < MAX_IDLE_SPRITES) freeSpritePool.push(entry);
+        }
+        idleSpriteCache.clear();
+    }
+
+    function _snapshotRelativeAnchors(anchors) {
+        if (!anchors) return null;
+        const rel = {};
+        for (const k in anchors) {
+            const pt = anchors[k];
+            if (pt && typeof pt.x === 'number' && typeof pt.y === 'number') {
+                rel[k] = { x: pt.x - SPRITE_OX, y: pt.y - SPRITE_OY };
+            }
+        }
+        return rel;
+    }
+
+    function _applyRelativeAnchors(rel, x, y, target) {
+        if (!rel) return null;
+        const out = target || {};
+        for (const k in rel) {
+            const r = rel[k];
+            if (!out[k]) out[k] = { x: x + r.x, y: y + r.y };
+            else { out[k].x = x + r.x; out[k].y = y + r.y; }
+        }
+        return out;
+    }
+
+    function _isIdleCacheable(p, isMoving, isPreview) {
+        if (isPreview || isMoving || !p || !p.id) return false;
+        if (window.myId && p.id === window.myId) return false;
+        if (p.isTalking || p.isSprinting) return false;
+        const act = p.action;
+        if (act && act !== 'sitting' && act !== 'sit_floor' && act !== 'afk') return false;
+        return typeof document !== 'undefined';
+    }
+
+    function _makeIdleKey(f, facing, isSitting, dpr) {
+        return `${dpr}|${facing}|${isSitting ? 1 : 0}|${f.gender}|${f.skinColor}|${f.expression || ''}|${f.action || ''}|${f.outfit || ''}|${f.outfitColor || ''}|${f.hair}|${f.hairColor || ''}|${f.hat}|${f.hatColor || ''}|${f.face}|${f.faceColor || ''}|${f.top}|${f.topColor || ''}|${f.bottom}|${f.bottomColor || ''}|${f.shoes}|${f.shoesColor || ''}`;
+    }
+
     function draw(ctx, x, y, p, facing, isSitting, legSwing, cycle, isMoving, isPreview) {
         const fem = p.gender === 'female' || p.isFemale === true;
         if (!ready()) {
@@ -92,9 +186,50 @@
             sockEng.drawUnder(ctx, x, y, p, preSockets, facing, isPreview, isMoving, isSitting, 'k4c');
         }
 
-        const pose = Karakter4CRenderer.draw(ctx, x, y, f, facing, isSitting, legSwing, cycle, isMoving, isPreview);
-        const anchors = (pose && pose.anchors) ? pose.anchors : null;
-        if (anchors) p._lastAnchors = anchors;
+        let anchors = null;
+        if (_isIdleCacheable(p, isMoving, isPreview)) {
+            const dpr = Math.min(2, (window.SharpCanvas && typeof window.SharpCanvas.scale === 'function') ? window.SharpCanvas.scale() : 1);
+            const key = _makeIdleKey(f, facing, isSitting, dpr);
+            const now = Date.now();
+            let entry = idleSpriteCache.get(p.id);
+            const needsRedraw = !entry || entry.key !== key || entry.dpr !== dpr || (now - entry.drawnAt >= IDLE_REFRESH_MS);
+            if (needsRedraw) {
+                if (!entry) {
+                    if (idleSpriteCache.size >= MAX_IDLE_SPRITES) {
+                        const oldestId = idleSpriteCache.keys().next().value;
+                        evict(oldestId);
+                    }
+                    entry = _acquireSprite(dpr);
+                    // İlk çizimde kademeli zaman ofseti: 50 duran bot aynı karede yenilenmesin
+                    entry.drawnAt = now - (_hashId(p.id) % IDLE_REFRESH_MS);
+                } else {
+                    const pw = Math.round(SPRITE_W * dpr);
+                    const ph = Math.round(SPRITE_H * dpr);
+                    if (entry.canvas.width !== pw || entry.canvas.height !== ph) {
+                        entry.canvas.width = pw;
+                        entry.canvas.height = ph;
+                    }
+                    entry.dpr = dpr;
+                    entry.drawnAt = now;
+                }
+                entry.key = key;
+                const octx = entry.ctx;
+                octx.setTransform(1, 0, 0, 1, 0, 0);
+                octx.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+                octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                const pose = Karakter4CRenderer.draw(octx, SPRITE_OX, SPRITE_OY, f, facing, isSitting, 0, 0, false, false);
+                entry.relAnchors = _snapshotRelativeAnchors(pose && pose.anchors);
+                idleSpriteCache.delete(p.id);
+                idleSpriteCache.set(p.id, entry);
+            }
+            ctx.drawImage(entry.canvas, Math.round(x - SPRITE_OX), Math.round(y - SPRITE_OY), SPRITE_W, SPRITE_H);
+            anchors = _applyRelativeAnchors(entry.relAnchors, x, y, p._lastAnchors);
+            if (anchors) p._lastAnchors = anchors;
+        } else {
+            const pose = Karakter4CRenderer.draw(ctx, x, y, f, facing, isSitting, legSwing, cycle, isMoving, isPreview);
+            anchors = (pose && pose.anchors) ? pose.anchors : null;
+            if (anchors) p._lastAnchors = anchors;
+        }
 
         // 2. Gövdeden sonra çizilen eklentiler (kol saati + ön/yan el eşyaları + arkadan sırt çantası)
         if (sockEng && anchors) {
@@ -103,5 +238,5 @@
         return true;
     }
 
-    window.K4CAvatar = { SLOT, ITEMS, ready, load, isK4C, defaults, draw };
+    window.K4CAvatar = { SLOT, ITEMS, ready, load, isK4C, defaults, draw, evict, clearCache };
 })();

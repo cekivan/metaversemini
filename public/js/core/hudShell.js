@@ -87,7 +87,7 @@
             }
             if (!av.shoes) av.shoes = av.isFemale ? 'shoes_k2_chunky_sneaker' : 'shoes_k2_skate_pro';
             if (!av.hair || av.hair === 'none') av.hair = av.isFemale ? 'hair_k2_hime_cut' : 'hair_k2_fade_pompadour';
-        } else {
+        } else if (av.model !== 'k4c') { // K4C'de boş alan "kendi parçasını giy" demektir
             if (!av.shirt && !av.outfit) {
                 av.shirt = av.color || (av.isFemale ? 'dress_pink' : '#3b82f6');
                 av.shirtColor = av.shirt;

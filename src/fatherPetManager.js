@@ -3,7 +3,31 @@
 const activeFatherPets = {};   // username -> petObject
 const petMoneyTimers = {};     // username -> Timeout
 const petExpireTimers = {};    // username -> Timeout
-const petTalkIntervals = {};   // username -> Interval
+let centralFatherTalkTimer = null;
+const FATHER_TALK_INTERVAL_MS = 120000;
+
+function ensureCentralFatherTalkTimer() {
+    if (centralFatherTalkTimer) return;
+    centralFatherTalkTimer = setInterval(() => {
+        const names = Object.keys(activeFatherPets);
+        if (names.length === 0) {
+            clearInterval(centralFatherTalkTimer);
+            centralFatherTalkTimer = null;
+            return;
+        }
+        const now = Date.now();
+        for (let i = 0; i < names.length; i++) {
+            const uname = names[i];
+            const pet = activeFatherPets[uname];
+            if (!pet) continue;
+            if (pet.nextTalkAt && now >= pet.nextTalkAt) {
+                pet.nextTalkAt = now + FATHER_TALK_INTERVAL_MS;
+                triggerRandomFatherTalk(uname);
+            }
+        }
+    }, 15000);
+    if (typeof centralFatherTalkTimer.unref === 'function') centralFatherTalkTimer.unref();
+}
 
 let ioRef = null;
 let playersRef = null;
@@ -190,10 +214,9 @@ function spawnFatherPet(ownerId) {
         giveFatherPocketMoney(username);
     }, 30000);
 
-    // 2. PERİYODİK BABA SÖZLERİ (Her 2 dakikada bir tatlı bir baba tavsiyesi)
-    petTalkIntervals[username] = setInterval(() => {
-        triggerRandomFatherTalk(username);
-    }, 120000);
+    // 2. PERİYODİK BABA SÖZLERİ (Tek merkezi zamanlayıcı üzerinden her 2 dakikada bir)
+    pet.nextTalkAt = Date.now() + FATHER_TALK_INTERVAL_MS;
+    ensureCentralFatherTalkTimer();
 
     // 3. ZAMANLAYICI: 15 DAKİKA SONRA VEDA VE DESPAWN
     petExpireTimers[username] = setTimeout(() => {
@@ -267,7 +290,7 @@ function giveFatherPocketMoney(ownerIdOrName) {
         // Mekandaki herkese babanın konuşma balonu
         ioRef.to(player.room).emit('fatherPetSpeak', {
             petId: pet.id,
-            ownerId: ownerId,
+            ownerId: currentOwnerId,
             speech: pet.speech
         });
     }
@@ -289,10 +312,6 @@ function despawnFatherPet(key, reason = "") {
     if (petMoneyTimers[username]) {
         clearTimeout(petMoneyTimers[username]);
         delete petMoneyTimers[username];
-    }
-    if (petTalkIntervals[username]) {
-        clearInterval(petTalkIntervals[username]);
-        delete petTalkIntervals[username];
     }
     if (petExpireTimers[username]) {
         clearTimeout(petExpireTimers[username]);
@@ -420,11 +439,6 @@ function renameOwner(oldName, newName) {
         if (!pet.pocketMoneyGiven) {
             petMoneyTimers[newName] = setTimeout(() => giveFatherPocketMoney(newName), 5000);
         }
-    }
-    if (petTalkIntervals[prevKey]) {
-        clearInterval(petTalkIntervals[prevKey]);
-        delete petTalkIntervals[prevKey];
-        petTalkIntervals[newName] = setInterval(() => triggerRandomFatherTalk(newName), 120000);
     }
     if (petExpireTimers[prevKey]) {
         clearTimeout(petExpireTimers[prevKey]);

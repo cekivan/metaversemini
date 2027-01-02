@@ -1,45 +1,85 @@
 // public/js/renderers/wardrobe/universalRigAdapter.js
 // Hibrit Evrensel İskelet Adaptörü (UniversalRigV2)
-// Karakter 1 (classic_2) ve Karakter 2 (karakter_2 / K2) modellerinin kendi özgün çizimlerini
-// hiç bozmadan, desteklemedikleri karşı-model / mağaza / K4C kıyafetlerini Evrensel Motorlar
+// Karakter 2 (karakter_2 / K2) modelinin kendi özgün çizimlerini hiç bozmadan,
+// desteklemediği karşı-model / mağaza / K4C kıyafetlerini Evrensel Motorlar
 // (GarmentEngine, HairEngine, HatEngine, FaceAccessoryEngine) üzerinden otomatik giydirir.
 (function (global) {
     'use strict';
 
+    const _rgbCache = new Map();
     function _rgb(hex) {
-        const s = String(hex || '#3b82f6').trim();
+        const key = String(hex || '#3b82f6');
+        const hit = _rgbCache.get(key);
+        if (hit) return hit;
+        const s = key.trim();
         const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-        if (m) return [+m[1], +m[2], +m[3]];
-        let c = s.replace('#', '');
-        if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
-        const n = parseInt(c, 16);
-        return Number.isNaN(n) ? [59, 130, 246] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+        let res;
+        if (m) {
+            res = [+m[1], +m[2], +m[3]];
+        } else {
+            let c = s.replace('#', '');
+            if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
+            const n = parseInt(c, 16);
+            res = Number.isNaN(n) ? [59, 130, 246] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+        }
+        if (_rgbCache.size >= 512) _rgbCache.clear();
+        _rgbCache.set(key, res);
+        return res;
     }
 
+    const _shadeCache = new Map();
     function _shade(hex, amt, alpha) {
+        const key = `${hex || ''}|${amt}|${alpha === undefined ? '' : alpha}`;
+        const hit = _shadeCache.get(key);
+        if (hit !== undefined) return hit;
         const [r, g, b] = _rgb(hex);
         const f = v => Math.max(0, Math.min(255, Math.round(v + amt)));
-        return alpha === undefined ? `rgb(${f(r)},${f(g)},${f(b)})` : `rgba(${f(r)},${f(g)},${f(b)},${alpha})`;
+        const res = alpha === undefined ? `rgb(${f(r)},${f(g)},${f(b)})` : `rgba(${f(r)},${f(g)},${f(b)},${alpha})`;
+        if (_shadeCache.size >= 1024) _shadeCache.clear();
+        _shadeCache.set(key, res);
+        return res;
     }
 
     function _celN(ctx, fns, base, shadow, dx = 1.2, dy = 0.9) {
+        const len = fns.length;
+        if (len === 0) return;
         ctx.save();
-        for (let i = 0; i < fns.length; i++) {
+        if (len === 1) {
+            const f = fns[0];
+            ctx.beginPath();
+            f(ctx);
+            ctx.fillStyle = shadow;
+            ctx.fill();
+            ctx.clip();
+            ctx.translate(-dx, -dy);
+            ctx.beginPath();
+            f(ctx);
+            ctx.fillStyle = base;
+            ctx.fill();
+            ctx.restore();
+            return;
+        }
+        for (let i = 0; i < len - 1; i++) {
             ctx.beginPath();
             fns[i](ctx);
             ctx.clip();
         }
+        const last = fns[len - 1];
+        ctx.beginPath();
+        last(ctx);
         ctx.fillStyle = shadow;
-        ctx.fillRect(-120, -120, 240, 240);
-        ctx.save();
+        ctx.fill();
+        ctx.clip();
         ctx.translate(-dx, -dy);
-        ctx.fillStyle = base;
-        for (let i = 0; i < fns.length; i++) {
+        for (let i = 0; i < len - 1; i++) {
             ctx.beginPath();
             fns[i](ctx);
-            ctx.fill();
+            ctx.clip();
         }
-        ctx.restore();
+        ctx.beginPath();
+        last(ctx);
+        ctx.fillStyle = base;
+        ctx.fill();
         ctx.restore();
     }
 
@@ -53,14 +93,6 @@
     }
 
     const SHARED_STYLE = { shade: _shade, cel: _cel, celN: _celN, lineWidth: 0.72 };
-
-    function _viewFromFacing(facing) {
-        const f = (typeof global.normalize8WayFacing === 'function') ? global.normalize8WayFacing(facing) : (facing || 'down');
-        const isLeft = (f === 'left' || f === 'down-left' || f === 'up-left');
-        const eff = f === 'left' ? 'right' : (f === 'down-left' ? 'down-right' : (f === 'up-left' ? 'up-right' : f));
-        const view = eff === 'down' ? 'front' : (eff === 'down-right' ? 'frontDiag' : (eff === 'right' ? 'side' : (eff === 'up-right' ? 'backDiag' : 'back')));
-        return { facing: f, eff, isLeft, view };
-    }
 
     function _cleanId(id) {
         if (!id || id === 'none') return '';
@@ -78,65 +110,6 @@
 
     function _tint(v) {
         return (v && v !== 'original' && v !== 'none' && typeof v === 'string' && v.startsWith('#')) ? v : null;
-    }
-
-    // =========================================================================
-    // 1. KARAKTER 1 (CLASSIC_2) HİBRİT ADAPTÖRÜ
-    // =========================================================================
-    const C2_NATIVE_HAIRS = new Set([
-        'hair_long', 'hair_wavy', 'hair_ponytail', 'hair_braids', 'hair_bob',
-        'hair_hijab', 'hair_blonde_curls', 'hair_bun_chopsticks', 'hair_redhead_wavy',
-        'hair_pigtails_ribbon', 'hair_curly_brown'
-    ]);
-    const C2_NATIVE_HATS = new Set([
-        'bere', 'kasket', 'fes', 'cowboy', 'korsan', 'sihirbaz', 'kulaklik',
-        'k2_skater_bucket', 'beret_pink', 'crown'
-    ]);
-    const C2_NATIVE_OUTFITS = new Set([
-        'outfit_c2_gentleman', 'outfit_c2_street_cool', 'outfit_c2_casual_polo', 'outfit_c2_femme_chic',
-        'dress_pink', 'dress_black', 'dress_red', 'dress_emerald', 'dress_lavender', 'dress_bridal',
-        'dress_vintage_polka', 'dress_ocean_blue', 'outfit_goth', 'outfit_business', 'outfit_boho',
-        'outfit_sporty', 'outfit_turtleneck_skirt'
-    ]);
-    const C2_NATIVE_TOPS = new Set(['polo', 'hoodie', 'leather', 'skirt_crop', 'skirt_denim']);
-    const C2_NATIVE_PANTS = new Set([
-        'pants_classic_jeans', 'pants_classic_black', 'pants_classic_beige',
-        'pants_classic_cargo_olive', 'pants_classic_white_skirt'
-    ]);
-    const C2_NATIVE_SHOES = new Set([
-        'sneakers', 'classic', 'boots', 'heels', 'heels_gold', 'boots_thigh_high',
-        'sandals_gladiator', 'flats', 'shoes_k2_high_sneakers', 'shoes_k2_nb_runner'
-    ]);
-    const C2_UNIVERSAL_FACES = new Set(['shadow_stubble_scar', 'cute_blush_freckles', 'goth_eyeliner_heart']);
-
-    function _c2NeedsUniversalOutfit(id) {
-        const k = _cleanId(id);
-        return !!(k && !k.startsWith('costume_') && !C2_NATIVE_OUTFITS.has(k) && global.GarmentCatalog && global.GarmentCatalog.resolveOutfit(k));
-    }
-    function _c2NeedsUniversalTop(id) {
-        const k = _cleanId(id);
-        if (!k || k.startsWith('#') || k.startsWith('vest_reflector_') || C2_NATIVE_TOPS.has(k)) return false;
-        return !!(global.GarmentCatalog && global.GarmentCatalog.resolve('top', k));
-    }
-    function _c2NeedsUniversalPants(id) {
-        const k = _cleanId(id);
-        if (!k || C2_NATIVE_PANTS.has(k)) return false;
-        return !!(global.GarmentCatalog && global.GarmentCatalog.resolve('bottom', k));
-    }
-    function _c2NeedsUniversalShoes(id) {
-        const k = _cleanId(id);
-        if (!k || C2_NATIVE_SHOES.has(k)) return false;
-        return !!(global.GarmentCatalog && global.GarmentCatalog.resolve('shoes', k));
-    }
-    function _c2NeedsUniversalHair(id) {
-        const k = _cleanId(id);
-        if (!k || C2_NATIVE_HAIRS.has(k)) return false;
-        return !!(global.HairCatalog && global.HairCatalog.resolve(k));
-    }
-    function _c2NeedsUniversalHat(id) {
-        const k = _cleanId(id);
-        if (!k || k.startsWith('baret_') || C2_NATIVE_HATS.has(k)) return false;
-        return !!(global.HatEngine && global.HatEngine.resolve(k));
     }
 
     function _makeHeadContract(rx, ry, view, female, hasHat) {
@@ -170,76 +143,8 @@
         };
     }
 
-    function _makeClassic2BodyRig(facing, isFemale, isSitting, legSwing, armSwing) {
-        const info = _viewFromFacing(facing);
-        const v = info.view;
-        const sideish = (v === 'side');
-        const sy = -8.0, hy = 7.5, wy = 0.5;
-        const sW = sideish ? 4.8 : (isFemale ? 6.6 : 7.6);
-        const wW = sideish ? 4.4 : (isFemale ? 5.2 : 6.6);
-        const hW = sideish ? 4.8 : (isFemale ? 6.8 : 7.0);
-        const d = {
-            cx: 0, nx: 0, nb: 2.2,
-            sL: sW, sR: sW, wL: wW, wR: wW, hL: hW, hR: hW,
-            lobes: [{ x: -3.2, y: hy }, { x: 3.2, y: hy }]
-        };
-        const torsoPath = c => {
-            c.moveTo(-sW, sy + 1);
-            c.lineTo(sW, sy + 1);
-            c.quadraticCurveTo(wW, wy, hW, hy + 1.5);
-            c.quadraticCurveTo(0, hy + 2.8, -hW, hy + 1.5);
-            c.quadraticCurveTo(-wW, wy, -sW, sy + 1);
-            c.closePath();
-        };
-        const sw = legSwing || 0;
-        const makeLeg = (hx, dir) => {
-            if (isSitting) {
-                const fwd = v === 'front' ? 0 : 4.5;
-                return {
-                    hip: { x: hx, y: hy },
-                    knee: { x: hx + fwd * 0.7, y: hy + 4.2 },
-                    ankle: { x: hx + fwd, y: hy + 8.5 },
-                    lift: 0, footA: 0, soleShow: 0
-                };
-            }
-            const dx = (v === 'side' || v === 'frontDiag' || v === 'backDiag') ? dir * sw * 0.75 : 0;
-            const dy = (v === 'front' || v === 'back') ? dir * sw * 0.35 : 0;
-            return {
-                hip: { x: hx, y: hy },
-                knee: { x: hx + dx * 0.55, y: hy + 6.2 + dy * 0.4 },
-                ankle: { x: hx + dx, y: 19.8 + dy },
-                lift: Math.max(0, -dy * 0.2), footA: 0, soleShow: 0
-            };
-        };
-        const makeArm = (sx, ang) => {
-            const a = isSitting ? 0.28 : (ang || 0);
-            const el = { x: sx + Math.sin(a) * 5.2, y: sy + 2.0 + Math.cos(a) * 5.2 };
-            const ha = { x: el.x + Math.sin(a * 0.8) * 4.8, y: el.y + Math.cos(a * 0.8) * 4.8 };
-            return { sh: { x: sx, y: sy + 2.0 }, elbow: el, hand: ha };
-        };
-        const hipOff = sideish ? 1.0 : 3.2;
-        const shOff = sideish ? 1.2 : (isFemale ? 7.6 : 8.6);
-        return {
-            info,
-            rig: {
-                view: v, isLeft: info.isLeft, female: isFemale, sit: !!isSitting, floor: false,
-                bones: {
-                    legs: { far: makeLeg(-hipOff, -1), near: makeLeg(hipOff, 1) },
-                    arms: { far: makeArm(-shOff, -(armSwing || 0)), near: makeArm(shOff, armSwing || 0) }
-                },
-                body: {
-                    sy, hy, wy, bx: 0, thighLen: 6.4, shinLen: 6.2, footScale: 0.96,
-                    torsoDims: d, torsoPath,
-                    legW: { tw0: 4.8, tw1: 3.8, sw0: 3.8, sw1: 3.0 },
-                    armW: { cap: 3.6, uw0: 3.2, uw1: 2.8, fw0: 2.7, fw1: 2.3 }
-                },
-                style: SHARED_STYLE
-            }
-        };
-    }
-
     // =========================================================================
-    // 2. KARAKTER 2 (K2) HİBRİT ADAPTÖRÜ (Mevcut K2 çizimlerine dokunmaz!)
+    // KARAKTER 2 (K2) HİBRİT ADAPTÖRÜ (Mevcut K2 çizimlerine dokunmaz!)
     // =========================================================================
     const K2_NATIVE_OUTFITS = new Set([
         'dress_k2_cyber_street', 'dress_k2_goth_grunge', 'dress_k2_scarlet_gala',
@@ -362,87 +267,6 @@
     // DIŞA AÇIK HİBRİT API
     // =========================================================================
     const UniversalRigAdapter = {
-        // --- Karakter 1 (classic_2) ---
-        resolveClassic2Garments(p) {
-            if (!p || !global.GarmentCatalog || !global.GarmentEngine) return null;
-            const outId = p.outfit;
-            let outfitSpec = _c2NeedsUniversalOutfit(outId) ? global.GarmentCatalog.resolveOutfit(outId, _tint(p.outfitColor)) : null;
-            let top = outfitSpec ? outfitSpec.top : (_c2NeedsUniversalTop(p.shirt || p.color) ? global.GarmentCatalog.resolve('top', p.shirt || p.color, _tint(p.shirtColor)) : null);
-            let bottom = outfitSpec ? outfitSpec.bottom : (_c2NeedsUniversalPants(p.pants) ? global.GarmentCatalog.resolve('bottom', p.pants, _tint(p.pantsColor)) : null);
-            let shoes = _c2NeedsUniversalShoes(p.shoes) ? global.GarmentCatalog.resolve('shoes', p.shoes, _tint(p.shoesColor)) : null;
-            if (!top && !bottom && !shoes) return null;
-            return { top, bottom, shoes, isOutfit: !!outfitSpec };
-        },
-
-        drawClassic2BodyLayer(ctx, pX, pY, p, facing, isFemale, isSitting, legSwing, armSwing, garments, layer) {
-            if (!garments || !global.GarmentEngine) return false;
-            const { info, rig } = _makeClassic2BodyRig(facing, isFemale, isSitting, legSwing, armSwing);
-            const eng = global.GarmentEngine;
-            ctx.save();
-            ctx.translate(pX, pY);
-            if (info.isLeft) ctx.scale(-1, 1);
-            if (layer === 'farArm' && garments.top) {
-                eng.drawArmSleeve(ctx, rig, rig.bones.arms.far, garments.top, true);
-            } else if (layer === 'legs') {
-                if (garments.bottom) {
-                    eng.drawLegBottom(ctx, rig, rig.bones.legs.far, garments.bottom, true);
-                    eng.drawLegBottom(ctx, rig, rig.bones.legs.near, garments.bottom, false);
-                }
-                if (garments.shoes) {
-                    eng.drawShoe(ctx, rig, rig.bones.legs.far, garments.shoes, true);
-                    eng.drawShoe(ctx, rig, rig.bones.legs.near, garments.shoes, false);
-                }
-            } else if (layer === 'torso') {
-                if (garments.bottom) eng.drawPelvisBottom(ctx, rig, garments.bottom);
-                if (garments.top) eng.drawTorsoTop(ctx, rig, garments.top);
-            } else if (layer === 'nearArm' && garments.top) {
-                eng.drawArmSleeve(ctx, rig, rig.bones.arms.near, garments.top, false);
-                eng.drawShoulderBlend(ctx, rig, rig.bones.arms.near, garments.top);
-            }
-            ctx.restore();
-            return true;
-        },
-
-        drawClassic2HeadAccessory(ctx, headX, headY, p, facing, isFemale, kind, part) {
-            const info = _viewFromFacing(facing);
-            const headRig = _makeHeadContract(10.0, 10.0, info.view, isFemale, !!(p && p.hat && p.hat !== 'none'));
-            if (kind === 'hair') {
-                if (!_c2NeedsUniversalHair(p && p.hair) || !global.HairEngine) return false;
-                const item = global.HairCatalog.resolve(_cleanId(p.hair), _tint(p.hairColor));
-                if (!item) return false;
-                ctx.save();
-                ctx.translate(headX, headY);
-                if (info.isLeft) ctx.scale(-1, 1);
-                global.HairEngine.drawHair(ctx, headRig, item, part || 'over');
-                ctx.restore();
-                return true;
-            }
-            if (kind === 'hat') {
-                if (!_c2NeedsUniversalHat(p && p.hat) || !global.HatEngine) return false;
-                const item = global.HatEngine.resolve(_cleanId(p.hat), _tint(p.hatColor));
-                if (!item) return false;
-                ctx.save();
-                ctx.translate(headX, headY);
-                if (info.isLeft) ctx.scale(-1, 1);
-                global.HatEngine.draw(ctx, headRig, item);
-                ctx.restore();
-                return true;
-            }
-            if (kind === 'face') {
-                const fId = _cleanId(p && p.face);
-                if (!C2_UNIVERSAL_FACES.has(fId) || !global.FaceAccessoryEngine) return false;
-                const item = global.FaceAccessoryEngine.resolve(fId, _tint(p.faceColor));
-                if (!item) return false;
-                ctx.save();
-                ctx.translate(headX, headY);
-                if (info.isLeft) ctx.scale(-1, 1);
-                global.FaceAccessoryEngine.draw(ctx, headRig, item, item.layer);
-                ctx.restore();
-                return true;
-            }
-            return false;
-        },
-
         // --- Karakter 2 (K2) ---
         resolveK2Garments(p) {
             if (!p || !global.GarmentCatalog || !global.GarmentEngine) return null;

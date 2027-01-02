@@ -3,6 +3,7 @@ const fs = require('fs');
 const mongoose = require('mongoose');
 const config = require('./config');
 const User = require('./models/User');
+const databaseGate = require('./databaseGate');
 const { createDirtyStore } = require('./db/dirtyProxy');
 const { createAuthService, hashPassword, verifyPassword, MIN_NEW_PASSWORD_LENGTH } = require('./services/authService');
 const { createQuestService } = require('./services/questService');
@@ -132,21 +133,24 @@ function escapeRegex(str) {
 }
 
 // --- 2. MONGOOSE İLE VERİ TABANINA ASENKRON ANLIK KAYIT ---
+// Kalıcı olarak kaydedildiyse true; veritabanı kullanılırken yazılamadıysa false döner
 async function saveUserData(username, updateFields = null) {
-    if (!username) return;
+    if (!username) return false;
     const uKey = findUserKey(username) || username;
     if (updateFields && persistentData.users[uKey]) {
         Object.assign(persistentData.users[uKey], updateFields);
     }
     // Sahiplenilmemiş geçici misafir hesapları diske / MongoDB'ye yazılmaz
     if (persistentData.users[uKey] && persistentData.users[uKey].isGuest) {
-        return;
+        return false;
     }
     const isPartial = !!updateFields;
     const dataToSave = updateFields || (persistentData.users[uKey] ? unwrapProxy(persistentData.users[uKey]) : null);
-    if (!dataToSave) return;
+    if (!dataToSave) return false;
 
+    let saved = !databaseGate.isInUse(); // Veritabanı kullanılmıyorsa yerel kayıt yeterlidir
     if (mongoose.connection.readyState === 1) {
+        saved = false;
         const versionSnapshot = dirtyVersions.get(uKey) || 0;
         try {
             const updateDoc = { ...dataToSave };
@@ -161,6 +165,7 @@ async function saveUserData(username, updateFields = null) {
                 { $set: updateDoc },
                 { upsert: true }
             );
+            saved = true;
             // Kısmi güncelleme (updateFields) diğer kirli alanları silmemelidir; tam kayıtta yalnızca yazım sırasında yeni değişiklik olmadıysa temizle
             if (!isPartial && (dirtyVersions.get(uKey) || 0) === versionSnapshot) {
                 dirtyUsers.delete(uKey);
@@ -174,6 +179,7 @@ async function saveUserData(username, updateFields = null) {
     try {
         scheduleDiskBackup();
     } catch (_) { }
+    return saved;
 }
 
 // Toplu kayıtlar sırayla yazılır: biri sürerken gelen istekler tek bir sonraki kayıtta birleşir.

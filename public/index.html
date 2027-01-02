@@ -3323,7 +3323,7 @@
 
         <!-- Para satırının altındaki küçük düğmeler: ses, topluluk, hesap kaydetme, yönetim -->
         <div class="bz-extra" id="bzExtra">
-            <button id="mmGuestClaimBtn" type="button" class="bz-mini bz-wide" style="display: none;" onclick="openClaimGuestModal()" title="Misafir hesabını yeni nick ve şifre ile kalıcı yap"><span>💾</span><span>Hesabı Kaydet</span></button>
+            <button id="mmGuestClaimBtn" type="button" class="bz-mini bz-wide" style="display: none;" onclick="openClaimGuestModal()" title="Misafir hesabını yeni nick ve şifre ile kalıcı yap"><span>💾</span><span class="bz-claim-text"><span class="bz-claim-long">Hesabı </span>Kaydet</span></button>
             <button id="adminPanelNavBtn" type="button" class="bz-mini" style="display: none;" onclick="openAdminPanel()" title="Yönetim Paneli" aria-label="Yönetim Paneli">👑</button>
             <div class="bz-social">
                 <button id="socialDropdownBtn" type="button" class="bz-mini" onclick="toggleSocialMenu(event)" title="Topluluk" aria-label="Topluluk"><span>👥</span><span id="onlinePlayersCountBadge" class="bz-count">1</span><span id="friendRequestsBadge" class="bz-alert" style="display: none;">0</span></button>
@@ -3601,13 +3601,13 @@
                     <span style="font-size: 12px; color: #cbd5e1;">Olası Kazanç: <b id="ganyanPossibleWinText" style="color: #34d399; font-size: 14px;">110 TL</b></span>
                 </div>
                 <div style="display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap;">
-                    <button type="button" onclick="setGanyanBetPreset(20)" style="flex: 1; padding: 6px; background: #1e293b; border: 1px solid #475569; color: white; border-radius: 6px; font-weight: 800; font-size: 11px; cursor: pointer;">20</button>
                     <button type="button" onclick="setGanyanBetPreset(50)" style="flex: 1; padding: 6px; background: #1e293b; border: 1px solid #475569; color: white; border-radius: 6px; font-weight: 800; font-size: 11px; cursor: pointer;">50</button>
                     <button type="button" onclick="setGanyanBetPreset(100)" style="flex: 1; padding: 6px; background: #1e293b; border: 1px solid #475569; color: white; border-radius: 6px; font-weight: 800; font-size: 11px; cursor: pointer;">100</button>
                     <button type="button" onclick="setGanyanBetPreset(250)" style="flex: 1; padding: 6px; background: #1e293b; border: 1px solid #475569; color: white; border-radius: 6px; font-weight: 800; font-size: 11px; cursor: pointer;">250</button>
                     <button type="button" onclick="setGanyanBetPreset(500)" style="flex: 1; padding: 6px; background: #1e293b; border: 1px solid #475569; color: white; border-radius: 6px; font-weight: 800; font-size: 11px; cursor: pointer;">500</button>
+                    <button type="button" onclick="setGanyanBetPreset(1000)" style="flex: 1; padding: 6px; background: #1e293b; border: 1px solid #475569; color: white; border-radius: 6px; font-weight: 800; font-size: 11px; cursor: pointer;">1000</button>
                 </div>
-                <input type="number" id="ganyanBetInput" value="50" min="10" step="10" oninput="updatePossibleWinPreview()" style="width: 100%; box-sizing: border-box; padding: 10px; background: #0f172a; border: 1px solid #38bdf8; border-radius: 8px; color: #facc15; font-size: 15px; font-weight: 900; text-align: center;">
+                <input type="number" id="ganyanBetInput" value="50" min="50" max="50000" step="10" oninput="updatePossibleWinPreview()" style="width: 100%; box-sizing: border-box; padding: 10px; background: #0f172a; border: 1px solid #38bdf8; border-radius: 8px; color: #facc15; font-size: 15px; font-weight: 900; text-align: center;">
             </div>
 
             <!-- Yatır Butonu -->
@@ -4922,6 +4922,9 @@
         window.socket = socket;
     </script>
     <script src="js/core/roomManifest.js?v=20261229_v16"></script>
+    <script src="js/core/roomRenderRegistry.js?v=20270102_mod1"></script>
+    <script src="js/core/uiNotifications.js?v=20270102_mod2"></script>
+    <script src="js/renderers/isoPrimitives.js?v=20270102_mod2"></script>
     <script src="js/economyPrices.js?v=5"></script>
     <script src="js/economyManager.js?v=20261108"></script>
     <script src="js/audio.js?v=4"></script>
@@ -4939,7 +4942,7 @@
     <script src="js/renderers/wardrobe/hatEngine.js?v=20261229_rigv2d"></script>
     <script src="js/renderers/wardrobe/faceAccessoryEngine.js?v=20261229_rigv2d"></script>
     <script src="js/renderers/wardrobe/socketAttachmentEngine.js?v=20261229_rigv2d"></script>
-    <script src="js/renderers/wardrobe/universalRigAdapter.js?v=20261229_rigv2d"></script>
+    <script src="js/renderers/wardrobe/universalRigAdapter.js?v=20270102_perf1"></script>
     <script src="js/renderers/karakter2Renderer.js?v=20261229_rigv2d"></script>
     <script src="js/renderers/k2/k2Fx.js?v=20261204_walk4"></script>
     <script src="js/renderers/k2/k2Limbs.js?v=20261228_carsi1"></script>
@@ -4958,16 +4961,18 @@
     <script src="js/renderers/zombieCostumeRenderer.js?v=3"></script>
     <script src="js/renderers/zeusThunderboltRenderer.js?v=1"></script>
     <script src="js/zeusLightningEngine.js?v=20261203"></script>
-    <script src="js/avatarRenderer.js?v=20261228_carsi1"></script>
+    <script src="js/avatarRenderer.js?v=20270102_mod1"></script>
+    <script src="js/renderers/classic1Renderer.js?v=20270102_mod1"></script>
     <script src="js/renderers/heldItemsRenderer.js?v=20261108"></script>
-    <script src="js/wardrobe.js?v=20261228_carsi1"></script>
+    <script src="js/wardrobeCatalog.js?v=20270102_mod1"></script>
+    <script src="js/wardrobe.js?v=20270102_mod1"></script>
     <script src="js/lazyLoader.js?v=20261229_v16"></script>
-    <script src="js/renderers/k4c/k4cBridge.js?v=20261229_v16"></script>
+    <script src="js/renderers/k4c/k4cBridge.js?v=20270102_perf2"></script>
     <script src="js/bazaar/bazaarItemArt.js?v=20261228_opt2"></script>
     <script src="js/dressingRoom.js?v=20261228_opt2"></script>
     <script src="js/renderers/tableDrawers.js?v=20261108"></script>
-    <script src="js/bazaar/bazaarCanvas.js?v=20261228_opt1"></script>
-    <script src="js/worldRenderer.js?v=20261228_opt1"></script>
+    <script src="js/bazaar/bazaarCanvas.js?v=20270102_perf2"></script>
+    <script src="js/worldRenderer.js?v=20270102_mod1"></script>
     <script src="js/isgSecurityClient.js?v=20261108_bal"></script>
     <script src="js/miningClient.js?v=202611011825"></script>
     <script src="js/botanicClient.js?v=20261108_bal"></script>
@@ -4984,10 +4989,13 @@
     <script src="js/mobileControls.js?v=20261228_carsi1"></script>
     <script src="js/badgeConfig.js?v=20261109_concept_a_v2"></script>
     <script src="js/badgeView.js?v=20261109_v3"></script>
-    <script src="js/social.js?v=20261228_carsi1"></script>
+    <script src="js/social.js?v=20270102_mod2"></script>
+    <script src="js/socialBadges.js?v=20270102_mod2"></script>
+    <script src="js/socialBag.js?v=20270102_mod2"></script>
     <script src="js/levelClient.js?v=20261109_concept_a_v2"></script>
     <script src="js/onlinePlayers.js?v=20261228_carsi1"></script>
-    <script src="js/housing.js?v=20261222_fix1"></script>
+    <script src="js/housing.js?v=20270102_mod1"></script>
+    <script src="js/renderers/housingRenderer.js?v=20270102_mod1"></script>
     <script src="js/billboardAd.js?v=20261203"></script>
     <script src="js/cocktailBar.js?v=2"></script>
     <script src="js/kiraathaneBar.js?v=1"></script>
@@ -5001,7 +5009,7 @@
     <script src="js/worldRadar.js?v=20261228_carsi1"></script>
     <script src="js/onboardingQuestHud.js?v=20261228_opt2"></script>
     <script src="js/core/hudShell.js?v=20261228_opt1"></script>
-    <script src="js/main.js?v=20261229_v17"></script>
+    <script src="js/main.js?v=20270102_perf2"></script>
     <script src="js/core/tableModalManager.js?v=20261229_v1"></script>
     <script src="js/core/perfMonitor.js?v=20261229_v1"></script>
     <script src="js/core/sessionResume.js?v=20261225_1"></script>

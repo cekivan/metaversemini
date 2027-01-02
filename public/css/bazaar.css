@@ -251,7 +251,11 @@ body:not(.bz-side) .bz-only-side { display: none; }
    ========================================================================== */
 .bz-tall { --bz-above-dock: 164px; }
 .bz-tall .bz-me, .bz-tall .bz-top { top: 18px; }
-.bz-tall .bz-loc { left: 14px; top: 84px; min-height: 34px; padding: 0 9px; font-size: 12.5px; max-width: calc(100% - 170px); }
+.bz-tall .bz-loc { left: 14px; top: 84px; min-height: 34px; padding: 0 9px; font-size: 12.5px; max-width: calc(100% - 195px); }
+/* Misafirde "Kaydet" düğmesi aynı satırda: mekan adı ona yer açar */
+.bz-tall:has(#mmGuestClaimBtn:not([style*="none"])) .bz-loc { max-width: calc(100% - 232px); }
+.bz-tall .bz-claim-long { display: none; }
+@media (max-width: 359px) { .bz-tall .bz-claim-text { display: none; } .bz-tall:has(#mmGuestClaimBtn:not([style*="none"])) .bz-loc { max-width: calc(100% - 180px); } }
 .bz-tall .bz-loc-name { max-width: 112px; }
 .bz-tall .bz-buffs { top: 126px; }
 .bz-tall .bz-top { gap: 6px; }
@@ -657,6 +661,9 @@ body:not(.bz-side) .bz-only-side { display: none; }
     top: 66px;
     padding: 7px 18px 8px;
 }
+.bz-tall .bz-room-banner { top: 128px; }
+.bz-tall.bz-goal-on .bz-room-banner { top: 206px; }
+.bz-side .bz-room-banner { top: 110px; }
 .bz-tall .bz-rb-title,
 .bz-side .bz-rb-title { font-size: 15.5px; }
 @media (prefers-reduced-motion: reduce) {

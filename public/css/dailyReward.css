@@ -38,12 +38,17 @@
     -webkit-backdrop-filter: blur(22px);
     border-radius: 24.5px;
     padding: 18px 20px 16px;
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+    box-sizing: border-box;
     color: #f8fafc;
     display: flex;
     flex-direction: column;
     position: relative;
-    overflow: hidden;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
 }
+#dailyRewardModal .dr-prism-card > * { flex: none; }
 
 #dailyRewardModal .dr-prism-card::before {
     content: "";
@@ -568,6 +573,28 @@
         justify-content: center;
         text-align: center;
     }
+}
+
+@media (max-width: 345px) {
+    #dailyRewardModal .dr-prism-tag { padding: 5px 8px; font-size: 9.5px; letter-spacing: 0; }
+    #dailyRewardModal .dr-header { gap: 5px; }
+}
+
+/* Yan tutulan telefon: kristal solda, ödül ve düğme sağda */
+@media (max-height: 480px) and (orientation: landscape) {
+    #dailyRewardModal { padding: 8px; }
+    #dailyRewardModal .dr-dialog.dr-compact-dialog { max-width: 600px; border-radius: 20px; }
+    #dailyRewardModal .dr-prism-card { padding: 10px 16px; border-radius: 18.5px; }
+    #dailyRewardModal .dr-header { margin-bottom: 8px; }
+    #dailyRewardModal .dr-close-btn { width: 40px; height: 40px; font-size: 15px; }
+    #dailyRewardModal .dr-week-strip { margin-bottom: 10px; }
+    #dailyRewardModal .dr-today-card { display: grid; grid-template-columns: 130px 1fr; column-gap: 14px; }
+    #dailyRewardModal .dr-chest-wrapper { grid-row: 1 / span 3; align-self: center; justify-self: center; margin: 0; }
+    #dailyRewardModal .dr-today-meta { margin-bottom: 6px; }
+    #dailyRewardModal .dr-rewards-chips { margin-bottom: 8px; }
+    #dailyRewardModal .dr-reward-chip { padding: 7px 10px; }
+    #dailyRewardModal .dr-btn { padding: 11px 14px; }
+    #dailyRewardModal .dr-tomorrow-teaser { margin-top: 8px; padding-top: 7px; }
 }
 
 /* KUTLAMA PARÇACIK CANVASI */

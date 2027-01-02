@@ -108,13 +108,28 @@
     let pendingScale = null;
     let pendingSince = 0;
     let hasInitScale = false;
+    let lastCrowdCheck = 0;
+    let crowdCap = MAX_SCALE;
+
+    function getCrowdCap(now) {
+        if (now - lastCrowdCheck >= 350) {
+            lastCrowdCheck = now;
+            const map = window.players;
+            let n = 0;
+            if (map) { for (const k in map) n++; }
+            // Kalabalık odada piksel dolgu yükünü %44-%61 düşürür; 15 altı odada tam 2x keskinlik korunur
+            crowdCap = n >= 35 ? 1.25 : (n >= 15 ? 1.5 : MAX_SCALE);
+        }
+        return crowdCap;
+    }
 
     // Her karede bazaarLayout çağırır; pixelsPerUnit: bir oyun biriminin ekranda kapladığı CSS pikseli
     function tick(pixelsPerUnit) {
         if (!main) return;
         const now = performance.now();
         measure(now);
-        const want = Math.max(1, Math.min(limit, Math.ceil(pixelsPerUnit * (window.devicePixelRatio || 1) / STEP) * STEP));
+        const cap = Math.min(limit, getCrowdCap(now));
+        const want = Math.max(1, Math.min(cap, Math.ceil(pixelsPerUnit * (window.devicePixelRatio || 1) / STEP) * STEP));
         if (!hasInitScale) {
             hasInitScale = true;
             setScale(want);

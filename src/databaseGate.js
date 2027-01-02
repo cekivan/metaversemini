@@ -5,11 +5,15 @@ const RETRY_MS = 5000;
 
 let ready = true; // Veritabanı kullanılmıyorsa (yerel/test) giriş hep açıktır; connectUntilReady başlayınca kapanır
 
+let inUse = false; // Oyun veritabanıyla mı çalışıyor (yerel/test modunda false kalır)
+
 function isReady() { return ready; }
+function isInUse() { return inUse; }
 function markReady() { ready = true; }
 
 // connect() başarılıysa true döner; false dönerse ya da hata atarsa RETRY_MS sonra yeniden denenir
 async function connectUntilReady(connect, { retryMs = RETRY_MS, onRetry = () => { } } = {}) {
+    inUse = true;
     ready = false;
     for (let attempt = 1; ; attempt++) {
         let error = null;
@@ -23,4 +27,4 @@ async function connectUntilReady(connect, { retryMs = RETRY_MS, onRetry = () => 
     }
 }
 
-module.exports = { NOT_READY_MESSAGE, RETRY_MS, isReady, markReady, connectUntilReady };
+module.exports = { NOT_READY_MESSAGE, RETRY_MS, isReady, isInUse, markReady, connectUntilReady };

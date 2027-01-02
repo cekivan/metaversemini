@@ -143,6 +143,44 @@ test('Blackjack: "kal" ve taşma masayı kilitlemez, el ödeme aşamasına ulaş
     }
 });
 
+test('Blackjack: "kal" deyip kopan oyuncu varken diğerleri batarsa kasa yine de kart çeker', async () => {
+    await reset();
+    const { blackjackTable: table } = require('../src/handlers/blackjackHandler');
+    const card = rank => ({ suit: '♠', rank, color: 'black', id: rank });
+    await until(() => table.state === 'WAITING', 'masa boşalması');
+    for (const i of [0, 1]) {
+        players[id(i)].room = 'dedenin_yeri';
+        fire(i, 'blackjack_join');
+        fire(i, 'blackjack_sit', { seatIndex: i });
+    }
+    await until(() => table.state === 'BETTING', 'bahis aşaması');
+    for (const i of [0, 1]) fire(i, 'blackjack_place_bet', { amount: 100 });
+    await until(() => table.state === 'DEALING' && table.dealerHand.length === 2, 'dağıtım');
+    table.seats.slice(0, 2).forEach(s => { s.cards = [card('10'), card('8')]; s.score = 18; s.status = 'PLAYING'; });
+    table.dealerHand = [card('10'), card('6')];
+    table.shoe.push(card('5'), card('10')); // önce 10 (oyuncu batar), sonra 5 (kasa 21 yapar)
+    fire(1, 'blackjack_leave'); // bahsi masada kalır, otomatik durur
+    assert.strictEqual(table.seats[1].disconnected, true);
+    await until(() => table.activeTurnSeatIndex === 0, 'oyuncu sırası');
+    fire(0, 'blackjack_hit');
+    assert.strictEqual(table.seats[0].status, 'BUSTED');
+    await until(() => table.state === 'PAYOUT', 'ödeme');
+    assert.strictEqual(table.dealerHand.length, 3);
+    assert.strictEqual(table.seats[1].result, 'LOSS');
+    assert.strictEqual(user(1).money, 9900);
+});
+
+test('Evdeki slot: 1. seviye oyuncudan da ev sahibine %5 komisyon gider', async () => {
+    await reset();
+    user(1).houses = { garden: { type: 'garden', furniture: [{ id: 'slot_machine', x: 1, y: 1, rotation: 0 }] } };
+    user(1).house = user(1).houses.garden;
+    players[id(0)].room = `house_${players[id(1)].name}_garden`;
+    user(0).level = 1;
+    user(0).totalXP = 0;
+    fire(0, 'slot_spin', { betAmount: 1000 });
+    assert.strictEqual(user(1).money, 10050);
+});
+
 test('Bilinmeyen içecek ve bozuk veriler parayı bozmaz', async () => {
     await reset();
     const events = ['buyDrink', 'barDrinkBuy', 'buyHouse', 'buyItem', 'playerAction', 'buyTeaForPlayer', 'equipPropItem', 'createNewTable', 'joinTable', 'sendFriendRequest', 'getProfileDetails'];
@@ -285,15 +323,12 @@ test('Limonata yalnızca standı olan evde satılır; görünmezlik süresiz ku�
     user(1).houses = { garden: { type: 'garden', furniture: [] } };
     user(1).house = user(1).houses.garden;
     players[id(0)].room = `house_${seller}_garden`;
-    // Seviye 1 hesap limonata standından para aktaramaz; Seviye 3 ile stand kuruluyken alabilir
-    user(0).level = 3;
+    // Limonata standı 3. seviye transfer kuralına girmez (25.12.2026 kararı): 1. seviye de alabilir
+    user(0).level = 1;
+    user(0).totalXP = 0;
     fire(0, 'buyLemonadeFromStand', { owner: seller });
     assert.strictEqual(user(0).money, 10000);
     user(1).houses.garden.furniture.push({ id: 'meyve_arabasi', x: 1, y: 1, rotation: 0 });
-    user(0).level = 1;
-    fire(0, 'buyLemonadeFromStand', { owner: seller });
-    assert.strictEqual(user(0).money, 10000);
-    user(0).level = 3;
     fire(0, 'buyLemonadeFromStand', { owner: seller });
     assert.strictEqual(user(0).money, 9985);
     assert.strictEqual(user(1).money, 10015);

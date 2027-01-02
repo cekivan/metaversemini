@@ -84,15 +84,17 @@
     }
 
     // ==============================================================
-    // 2. İZOMETRİK ÇİZİM & MATEMATİK YARDIMCILARI
+    // 2. İZOMETRİK ÇİZİM & MATEMATİK YARDIMCILARI (IsoPrimitives ortak modülü)
     // ==============================================================
     function shadeHex(hex, k) {
+        if (window.IsoPrimitives) return window.IsoPrimitives.shadeHex(hex, k);
         const n = parseInt(String(hex).replace('#', ''), 16);
         const f = c => Math.max(0, Math.min(255, Math.round(k >= 0 ? c + (255 - c) * k : c * (1 + k))));
         return `rgb(${f((n >> 16) & 255)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
     }
 
     function fillPoly(ctx, pts, fill, stroke, lw) {
+        if (window.IsoPrimitives) return window.IsoPrimitives.fillPoly(ctx, pts, fill, stroke, lw);
         ctx.beginPath();
         ctx.moveTo(pts[0].x, pts[0].y);
         for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
@@ -109,6 +111,7 @@
     }
 
     function drawContactShadow(ctx, cx, cy, rx, ry) {
+        if (window.IsoPrimitives) return window.IsoPrimitives.drawContactShadow(ctx, cx, cy, rx, ry, 0.34, 0.74);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
         ctx.beginPath(); ctx.ellipse(cx, cy, rx + 4, ry + 2, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = 'rgba(0, 0, 0, 0.74)';

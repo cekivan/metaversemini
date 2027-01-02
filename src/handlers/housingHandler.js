@@ -4,7 +4,6 @@ const config = require('../config');
 const dataManager = require('../dataManager');
 const User = require('../models/User');
 const { checkRateLimit, getOwn } = require('../utils/securityUtils');
-const { canTransferMoney, TRANSFER_LEVEL_MESSAGE } = require('../utils/transferRules');
 
 const gramophonePlayingRooms = {};
 let _housesDbCache = null;
@@ -399,11 +398,6 @@ function registerHousingHandlers(io, socket, players) {
 
         if (buyerKey.toLowerCase() === ownerKey.toLowerCase()) {
             socket.emit('gameError', "Kendi limonata standınızdan limonata satın alamazsınız!");
-            return;
-        }
-
-        if (!canTransferMoney(buyerData)) {
-            socket.emit('gameError', TRANSFER_LEVEL_MESSAGE);
             return;
         }
 

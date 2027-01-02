@@ -44,12 +44,13 @@ function openDressingRoomModal() {
     dressingAvatar.isFemale = dressingIsFemale();
     dressingAvatar.id = window.myId || 'preview_self';
     dressingAvatar.model = normalizeAvatarModel(dressingAvatar.model);
-    if (!dressingAvatar.outfit) {
+    const isK4C = dressingAvatar.model === 'k4c'; // K4C'de boş alan "kendi parçasını giy" demektir
+    if (!dressingAvatar.outfit && !isK4C) {
         const base = dressingDefaults();
         if (!dressingAvatar.shirt) dressingAvatar.shirt = dressingAvatar.color || base.shirt;
         if (!dressingAvatar.pants) dressingAvatar.pants = base.pants;
     }
-    if (!dressingAvatar.shoes) dressingAvatar.shoes = 'sneakers';
+    if (!dressingAvatar.shoes) dressingAvatar.shoes = isK4C ? 'none' : 'sneakers';
     if (!dressingAvatar.k4c) dressingAvatar.k4c = window.K4CAvatar.defaults(dressingIsFemale());
     window.K4CAvatar.load().then(() => {
         if (isDressingRoomOpen) drawDressingAvatar();

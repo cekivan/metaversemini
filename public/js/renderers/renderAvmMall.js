@@ -1142,12 +1142,14 @@
     };
 
     function shadeHex(hex, k) {
+        if (window.IsoPrimitives) return window.IsoPrimitives.shadeHex(hex, k);
         const n = parseInt(String(hex).replace('#', ''), 16);
         const f = c => Math.max(0, Math.min(255, Math.round(k >= 0 ? c + (255 - c) * k : c * (1 + k))));
         return `rgb(${f((n >> 16) & 255)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
     }
 
     function fillQuad(ctx, a, b, c, d, fill) {
+        if (window.IsoPrimitives) return window.IsoPrimitives.fillQuad(ctx, a, b, c, d, fill);
         ctx.fillStyle = fill;
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
         ctx.fill();

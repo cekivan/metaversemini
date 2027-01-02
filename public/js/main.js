@@ -382,6 +382,9 @@ socket.on('currentPlayers', (serverPlayers) => {
             if (!players[pid]) delete activePlayerEmojis[pid];
         }
     }
+    if (window.K4CAvatar && typeof window.K4CAvatar.clearCache === 'function') {
+        window.K4CAvatar.clearCache();
+    }
     if (players[myId]) {
         lastEmittedX = players[myId].x;
         lastEmittedY = players[myId].y;
@@ -394,6 +397,12 @@ socket.on('playerDisconnected', (id) => {
     delete players[id];
     delete activeChatBubbles[id];
     delete activePlayerEmojis[id];
+    if (window.K4CAvatar && typeof window.K4CAvatar.evict === 'function') {
+        window.K4CAvatar.evict(id);
+    }
+    if (typeof Karakter2Renderer !== 'undefined' && Karakter2Renderer.playerMotionStates) {
+        Karakter2Renderer.playerMotionStates.delete(id);
+    }
 });
 // Toplu yürüyüş paketi: [kimlik, x, y, bayraklar (1: yürüyor, 2: koşuyor), yön, ...]
 socket.on('playersMoved', (moves) => {
@@ -1043,62 +1052,7 @@ socket.on('zombieAnimationUpdate', (data) => {
     }
 });
 
-// --- 5.7 TUR SÜRESİ GERİ SAYIM ÇUBUĞU ---
-let turnTimerInterval = null;
-function startTurnTimer(durationSec, leftSec = durationSec) {
-    const container = document.getElementById('turnTimerContainer');
-    const bar = document.getElementById('turnTimerBar');
-    if (!container || !bar) return;
-
-    container.style.display = 'block';
-    bar.style.transition = 'none';
-    bar.style.width = '100%';
-    bar.style.backgroundColor = '#22c55e';
-    bar.classList.remove('timer-urgent-pulse');
-
-    if (turnTimerInterval) clearInterval(turnTimerInterval);
-
-    let totalMs = (durationSec || 30) * 1000;
-    let start = Date.now() - Math.max(0, totalMs - (leftSec || durationSec || 30) * 1000);
-    let lastTickSec = -1;
-
-    turnTimerInterval = setInterval(() => {
-        let elapsed = Date.now() - start;
-        let leftMs = Math.max(0, totalMs - elapsed);
-        let leftRatio = Math.max(0, leftMs / totalMs);
-        let leftSec = Math.ceil(leftMs / 1000);
-        bar.style.width = (leftRatio * 100) + '%';
-
-        if (leftSec <= 7 && leftSec > 0) {
-            bar.style.backgroundColor = '#ef4444';
-            bar.classList.add('timer-urgent-pulse');
-            if (leftSec !== lastTickSec) {
-                lastTickSec = leftSec;
-                if (window.playSound) window.playSound('tick');
-            }
-        } else if (leftRatio > 0.5) {
-            bar.style.backgroundColor = '#22c55e';
-            bar.classList.remove('timer-urgent-pulse');
-        } else if (leftRatio > 0.25) {
-            bar.style.backgroundColor = '#f59e0b';
-            bar.classList.remove('timer-urgent-pulse');
-        } else {
-            bar.style.backgroundColor = '#ef4444';
-        }
-
-        if (leftRatio <= 0) {
-            bar.classList.remove('timer-urgent-pulse');
-            clearInterval(turnTimerInterval);
-            turnTimerInterval = null;
-        }
-    }, 100);
-}
-
-function stopTurnTimer() {
-    if (turnTimerInterval) { clearInterval(turnTimerInterval); turnTimerInterval = null; }
-    const container = document.getElementById('turnTimerContainer');
-    if (container) container.style.display = 'none';
-}
+// --- 5.7 TUR SÜRESİ GERİ SAYIM ÇUBUĞU: public/js/core/uiNotifications.js ---
 
 // --- 6. OYUN BAŞLATMA VE LOBİ ---
 socket.on('startGame', (gameType) => {
@@ -1234,79 +1188,7 @@ function getCanvasEventCoords(e) {
 }
 window.getCanvasEventCoords = getCanvasEventCoords;
 
-// --- JAMMER VE OYUN İÇİ NON-POPUP BİLDİRİM YÖNETİCİSİ ---
-let jammerTimerInterval = null;
-
-function showGameNotificationText(msg, durationMs = 5000) {
-    const bar = document.getElementById('gameNotificationTextBar');
-    const content = document.getElementById('gameNotificationTextContent');
-    if (!bar || !content) return;
-    content.innerHTML = msg;
-    bar.style.display = 'block';
-    bar.style.opacity = '1';
-    bar.style.transform = 'translateX(-50%) translateY(0)';
-    if (window._gameNotifTimeout) clearTimeout(window._gameNotifTimeout);
-    window._gameNotifTimeout = setTimeout(() => {
-        bar.style.opacity = '0';
-        bar.style.transform = 'translateX(-50%) translateY(-10px)';
-        setTimeout(() => { bar.style.display = 'none'; }, 400);
-    }, durationMs);
-}
-window.showGameNotificationText = showGameNotificationText;
-
-// Birçok modül (gardırop, botanik, pet shop, nargile, yol tabelaları...) bu adları çağırıyor.
-// Metin HTML olarak basılmasın diye kaçışlanır.
-function showGameNotification(msg) {
-    const holder = document.createElement('div');
-    holder.textContent = String(msg == null ? '' : msg);
-    showGameNotificationText(holder.innerHTML, 3500);
-}
-window.showGameNotification = showGameNotification;
-window.showNotification = showGameNotification;
-
-function openJammerBlockedModal(expiresAt) {
-    window.myJammerExpiresAt = expiresAt;
-    const modal = document.getElementById('jammerBlockedModal');
-    const timerEl = document.getElementById('jammerCountdownTimer');
-    if (!modal) return;
-    modal.style.display = 'flex';
-
-    if (jammerTimerInterval) clearInterval(jammerTimerInterval);
-
-    function updateJammerTimer() {
-        const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
-        const min = Math.floor(remaining / 60);
-        const sec = remaining % 60;
-        if (timerEl) {
-            timerEl.textContent = `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-        }
-        if (remaining <= 0) {
-            clearInterval(jammerTimerInterval);
-            jammerTimerInterval = null;
-            window.myJammerExpiresAt = 0;
-            closeJammerBlockedModal();
-            showGameNotificationText("✅ Sinyaliniz yeniden bağlandı! Konuşabilir ve mikrofon kullanabilirsiniz.");
-        }
-    }
-    updateJammerTimer();
-    jammerTimerInterval = setInterval(updateJammerTimer, 1000);
-
-    // Mikrofonu ve sesli sohbeti derhal sonlandır
-    if (typeof leaveTableVoiceChat === 'function') {
-        leaveTableVoiceChat();
-    }
-}
-window.openJammerBlockedModal = openJammerBlockedModal;
-
-function closeJammerBlockedModal() {
-    if (typeof jammerTimerInterval !== 'undefined' && jammerTimerInterval) {
-        clearInterval(jammerTimerInterval);
-        jammerTimerInterval = null;
-    }
-    const modal = document.getElementById('jammerBlockedModal');
-    if (modal) modal.style.display = 'none';
-}
-window.closeJammerBlockedModal = closeJammerBlockedModal;
+// --- JAMMER VE OYUN İÇİ NON-POPUP BİLDİRİM YÖNETİCİSİ: public/js/core/uiNotifications.js ---
 
 canvas.addEventListener('mousemove', (e) => {
     let coords = getCanvasEventCoords(e);
@@ -2163,69 +2045,9 @@ function gameLoop(timestamp) {
         ctx.scale(activeRoomZoom.k, activeRoomZoom.k);
     }
 
-    // 1. Ortamı Çiz
-    if (currentRoom === "kafe") {
-        if (typeof drawOyunSalonuEnvironment === 'function') {
-            drawOyunSalonuEnvironment();
-        } else {
-            drawCafeEnvironment();
-        }
-    } else if (currentRoom === "sahil") {
-        if (typeof drawBeachEnvironment === 'function') drawBeachEnvironment();
-    } else if (currentRoom === "nargile_cafe") {
-        if (typeof drawNargileCafeEnvironment === 'function') drawNargileCafeEnvironment();
-    } else if (currentRoom === "market") {
-        if (typeof drawMarketEnvironment === 'function') drawMarketEnvironment();
-    } else if (currentRoom === "ganyan") {
-        if (typeof drawGanyanEnvironment === 'function') drawGanyanEnvironment();
-    } else if (currentRoom === "cadde") {
-        if (typeof drawCaddeEnvironment === 'function') drawCaddeEnvironment();
-    } else if (currentRoom === "dedenin_yeri") {
-        if (typeof drawDedeninYeriEnvironment === 'function') drawDedeninYeriEnvironment();
-    } else if (currentRoom === "emlakci") {
-        if (typeof drawEmlakciEnvironment === 'function') drawEmlakciEnvironment();
-    } else if (currentRoom === "dostlar_kiraathanesi") {
-        if (typeof drawDostlarKiraathanesiEnvironment === 'function') drawDostlarKiraathanesiEnvironment();
-    } else if (currentRoom === "sanalika_cadde") {
-        if (typeof drawSanalikaCaddeEnvironment === 'function') drawSanalikaCaddeEnvironment();
-    } else if (currentRoom === "star_caddesi") {
-        if (typeof drawStarCaddesiEnvironment === 'function') drawStarCaddesiEnvironment();
-    } else if (currentRoom === "meydanv2") {
-        if (typeof drawMeydanV2Environment === 'function') drawMeydanV2Environment();
-    } else if (currentRoom === "meydan_neon") {
-        if (typeof drawMeydanNeonEnvironment === 'function') drawMeydanNeonEnvironment();
-    } else if (currentRoom === "sahilv2") {
-        if (typeof drawSahilV2Environment === 'function') drawSahilV2Environment();
-    } else if (currentRoom === "sahil_yolu") {
-        if (typeof drawSahilYoluEnvironment === 'function') drawSahilYoluEnvironment();
-    } else if (currentRoom === "cadde2") {
-        if (typeof drawCadde2Environment === 'function') drawCadde2Environment();
-    } else if (currentRoom === "vip_club") {
-        if (typeof drawVipClubEnvironment === 'function') drawVipClubEnvironment();
-    } else if (currentRoom === "optika" || currentRoom === "optik") {
-        if (typeof drawOptikaEnvironment === 'function') drawOptikaEnvironment(ctx, now);
-    } else if (currentRoom === 'mine_cave') {
-        if (typeof drawMineCaveEnvironment === 'function') drawMineCaveEnvironment();
-    } else if (currentRoom === 'botanic_shop') {
-        if (typeof drawBotanicShopEnvironment === 'function') drawBotanicShopEnvironment();
-    } else if (currentRoom === 'pet_shop') {
-        if (typeof drawPetShopInteriorEnvironment === 'function') drawPetShopInteriorEnvironment();
-    } else if (currentRoom === "kultur_merkezi_lobi") {
-        if (typeof drawKulturLobiEnvironment === 'function') drawKulturLobiEnvironment();
-    } else if (currentRoom === "kultur_merkezi_sahne") {
-        if (typeof drawKulturSahneEnvironment === 'function') drawKulturSahneEnvironment();
-    } else if (currentRoom === "kultur_merkezi_kulis") {
-        if (typeof drawKulturKulisEnvironment === 'function') drawKulturKulisEnvironment();
-    } else if (currentRoom === "kultur_merkezi_sinema") {
-        if (typeof drawKulturSinemaEnvironment === 'function') drawKulturSinemaEnvironment();
-    } else if (currentRoom === "avm_kat1") {
-        if (typeof drawAvmMallEnvironment === 'function') drawAvmMallEnvironment('avm_kat1');
-    } else if (currentRoom === "avm_kat2") {
-        if (typeof drawAvmMallEnvironment === 'function') drawAvmMallEnvironment('avm_kat2');
-    } else if (currentRoom && currentRoom.startsWith("avm_magaza_")) {
-        if (typeof drawAvmShopEnvironment === 'function') drawAvmShopEnvironment(currentRoom);
-    } else if (currentRoom.startsWith("house_")) {
-        if (typeof drawHouseEnvironment === 'function') drawHouseEnvironment();
+    // 1. Ortamı Çiz (Merkezi RoomRenderRegistry üzerinden)
+    if (window.RoomRenderRegistry && typeof window.RoomRenderRegistry.drawEnvironment === 'function') {
+        window.RoomRenderRegistry.drawEnvironment(currentRoom, ctx, now);
     } else {
         drawStreetEnvironment();
     }
@@ -2804,44 +2626,7 @@ function gameLoop(timestamp) {
     }
 }
 
-// --- OYUN İÇİ UYARI / BİLGİLENDİRME POP-UP SİSTEMİ (TARAYICI ALERT YERİNE) ---
-function showInGameAlert(message, title = 'Bildirim', icon = '⚠️', btnText = 'Tamam', callback = null) {
-    const modal = document.getElementById('inGameAlertModal');
-    if (!modal) {
-        console.warn("inGameAlertModal bulunamadı:", message);
-        return;
-    }
-    const iconEl = document.getElementById('inGameAlertIcon');
-    const titleEl = document.getElementById('inGameAlertTitle');
-    const msgEl = document.getElementById('inGameAlertMessage');
-    const btnEl = document.getElementById('inGameAlertBtn');
-
-    if (iconEl) iconEl.innerText = icon || '⚠️';
-    if (titleEl) titleEl.innerText = title || 'Bildirim';
-    if (msgEl) {
-        const escFn = (typeof window.escapeHtml === 'function') ? window.escapeHtml : (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        msgEl.innerHTML = escFn(message).replace(/\n/g, '<br>');
-    }
-    if (btnEl) btnEl.innerText = btnText || 'Tamam';
-
-    window._inGameAlertCallback = callback;
-    modal.style.display = 'flex';
-}
-window.showInGameAlert = showInGameAlert;
-
-function closeInGameAlert() {
-    const modal = document.getElementById('inGameAlertModal');
-    if (modal) modal.style.display = 'none';
-    if (typeof window._inGameAlertCallback === 'function') {
-        const cb = window._inGameAlertCallback;
-        window._inGameAlertCallback = null;
-        try { cb(); } catch (err) { console.error(err); }
-    }
-    const canvas = document.getElementById('gameCanvas');
-    if (canvas) canvas.focus();
-    window.focus();
-}
-window.closeInGameAlert = closeInGameAlert;
+// --- OYUN İÇİ UYARI / BİLGİLENDİRME POP-UP SİSTEMİ: public/js/core/uiNotifications.js ---
 
 function openAndFocusChat() {
     const sidePanel = document.getElementById('sideChatContainer');

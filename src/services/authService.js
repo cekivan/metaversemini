@@ -142,6 +142,13 @@ function createAuthService({
 }) {
     const pendingGuestClaims = new Set();
 
+    // Şifre değişim sayacı: değişim başlarken ve biterken artar (tek sayı = değişim sürüyor).
+    // Giriş başındaki sayı tekse ya da giriş sürerken değiştiyse eski şifre doğrulanmış olabilir; giriş reddedilir.
+    const passwordVersions = new Map();
+    const passwordVersionOf = (name) => passwordVersions.get(String(name).toLowerCase()) || 0;
+    const bumpPasswordVersion = (name) => passwordVersions.set(String(name).toLowerCase(), passwordVersionOf(name) + 1);
+    const passwordUnchangedSince = (name, version) => version % 2 === 0 && passwordVersionOf(name) === version;
+
     async function loginUser(rawName, password, playersOnline = {}) {
         if (!rawName || typeof rawName !== 'string') {
             return { success: false, message: "❌ Kullanıcı adı boş olamaz!" };
@@ -161,6 +168,7 @@ function createAuthService({
             };
         }
 
+        const passwordVersionAtStart = passwordVersionOf(cleanName);
         let uData = null;
         let existingKey = null;
         let loadedFromMongo = false;
@@ -208,6 +216,9 @@ function createAuthService({
             const isValid = await verifyPasswordAsync(password, uData.auth.hash, uData.auth.salt);
             if (!isValid) {
                 return { success: false, message: "❌ Şifre hatalı!" };
+            }
+            if (!passwordUnchangedSince(cleanName, passwordVersionAtStart)) {
+                return { success: false, message: "⏳ Bu hesabın şifresi az önce değişti. Lütfen tekrar giriş yap." };
             }
             const changedMeanwhile = !!persistentData.users[existingKey] && versionOf(existingKey) !== versionBeforeLoad;
             if (loadedFromMongo && !dirtyUsers.has(existingKey) && !changedMeanwhile) {
@@ -437,6 +448,7 @@ function createAuthService({
             return { success: false, message: "❌ Lütfen tüm şifre alanlarını doldurun!" };
         }
         const cleanName = username.trim();
+        const passwordVersionAtStart = passwordVersionOf(cleanName);
         let uData = null;
         let uKey = null;
 
@@ -475,13 +487,23 @@ function createAuthService({
         }
 
         const { hash, salt } = await hashPasswordAsync(newPassword);
-        uData.auth = { hash, salt };
-
-        if (persistentData.users[uKey]) {
-            persistentData.users[uKey].auth = { hash, salt };
+        if (!passwordUnchangedSince(cleanName, passwordVersionAtStart)) {
+            return { success: false, message: "⏳ Şifren şu anda zaten değiştiriliyor, lütfen birazdan tekrar dene." };
         }
 
-        await saveUserData(uKey, { auth: { hash, salt } });
+        const oldAuth = { hash: uData.auth.hash, salt: uData.auth.salt };
+        bumpPasswordVersion(cleanName);
+        try {
+            const saved = await saveUserData(uKey, { auth: { hash, salt } });
+            if (!saved) {
+                // Kalıcı olmadı: bellekte de eski şifreye dön ki oyuncuya söylenenle gerçek durum aynı olsun
+                const liveUser = persistentData.users[uKey];
+                if (liveUser && liveUser.auth && liveUser.auth.hash === hash) liveUser.auth = oldAuth;
+                return { success: false, message: "❌ Şifren değiştirilemedi, eski şifren geçerli. Lütfen biraz sonra tekrar dene." };
+            }
+        } finally {
+            bumpPasswordVersion(cleanName);
+        }
 
         return { success: true, message: "✅ Şifreniz başarıyla değiştirildi!" };
     }

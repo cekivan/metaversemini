@@ -125,24 +125,37 @@ function getRoomPlayerCounts() {
 }
 
 // Oda doluluğu herkese gider: art arda oda değişimleri tek yayında birleşir
+// Kalabalık sunucuda (40+ çevrimiçi) 1.5 sn birleştirme ile global io.emit trafiğini ~%90 azaltır
 let roomCountsTimer = null;
 function broadcastRoomCounts() {
     if (roomCountsTimer) return;
+    const totalOnline = Object.keys(players).length;
+    const delayMs = totalOnline >= 40 ? 1500 : 200;
     roomCountsTimer = setTimeout(() => {
         roomCountsTimer = null;
         io.emit('roomCountsUpdate', getRoomPlayerCounts());
-    }, 200);
+    }, delayMs);
 }
 
 // Yürüyüş yayını: aynı odadaki adımlar tek pakette toplanır (N oyuncuda N² yerine N paket).
+// Kalabalıkta dinamik aralık (33ms -> 60ms -> 80ms) ile 500 oyuncuda sunucu CPU/bant genişliği korunur.
 // Durma, oturma ve ışınlanma beklemeden 'playerMoved' ile gider; sıraları bu yüzden bozulmaz.
 const MOVE_FLUSH_MS = 33;
 const pendingMoves = new Map(); // socketId -> oda
 let moveFlushTimer = null;
 
+function getAdaptiveMoveFlushMs(room) {
+    const totalOnline = Object.keys(players).length;
+    const roomMembers = room ? io.sockets.adapter.rooms.get(room) : null;
+    const roomCount = roomMembers ? roomMembers.size : 0;
+    if (totalOnline >= 120 || roomCount >= 30) return 80;
+    if (totalOnline >= 40 || roomCount >= 15) return 60;
+    return MOVE_FLUSH_MS;
+}
+
 function queueMove(socketId, room) {
     pendingMoves.set(socketId, room);
-    if (!moveFlushTimer) moveFlushTimer = setTimeout(flushMoves, MOVE_FLUSH_MS);
+    if (!moveFlushTimer) moveFlushTimer = setTimeout(flushMoves, getAdaptiveMoveFlushMs(room));
 }
 
 function flushMoves() {
@@ -166,6 +179,8 @@ let _onlineCountTimer = null;
 function broadcastOnlineCount() {
     broadcastRoomCounts();
     if (_onlineCountTimer) return;
+    const totalOnline = Object.keys(players).length;
+    const delayMs = totalOnline >= 40 ? 1500 : 150;
     _onlineCountTimer = setTimeout(() => {
         _onlineCountTimer = null;
         let count = 0;
@@ -174,7 +189,7 @@ function broadcastOnlineCount() {
             if (p && p.name && !sid.startsWith('bot_') && !p.isBot && !p.name.startsWith('🤖')) count++;
         }
         io.emit('onlineCountUpdate', count);
-    }, 150);
+    }, delayMs);
 }
 
 const helpers = {

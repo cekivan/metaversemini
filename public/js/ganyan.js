@@ -214,8 +214,8 @@ function submitGanyanBet() {
 
     const input = document.getElementById('ganyanBetInput');
     const amount = parseInt(input ? input.value : 0, 10);
-    if (!amount || amount <= 0) {
-        alert("Lütfen geçerli bir bahis tutarı girin.");
+    if (!amount || amount < 50 || amount > 50000) {
+        alert("Bahis tutarı 50 TL ile 50.000 TL arasında olmalıdır.");
         return;
     }
     if (socket) {

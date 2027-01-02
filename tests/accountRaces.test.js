@@ -101,3 +101,76 @@ test('MongoDB: misafirler yazılmaz, toplu kayıtlar üst üste binmez ve son ha
         else delete mongoose.connection.readyState;
     }
 });
+
+// Sahte MongoDB: tek kullanıcı belgesi; yazma davranışı testten verilir
+async function withFakeDb(name, write, run) {
+    const own = Object.getOwnPropertyDescriptor(mongoose.connection, 'readyState');
+    const { findByUsername, updateOne } = User;
+    const copy = o => JSON.parse(JSON.stringify(o));
+    const doc = { username: name, role: 'user', money: 5, auth: dm.hashPassword('eskiSifre') };
+    users[name] = copy(doc);
+    dm.dirtyUsers.delete(name);
+    Object.defineProperty(mongoose.connection, 'readyState', { configurable: true, get: () => 1 });
+    User.findByUsername = async () => copy(doc);
+    User.updateOne = async (_, u) => { await write(); Object.assign(doc, copy(u.$set)); };
+    const matches = (pass) => [doc.auth, users[name].auth].map(a => dm.verifyPassword(pass, a.hash, a.salt));
+    try {
+        await run({ doc, matches });
+    } finally {
+        Object.assign(User, { findByUsername, updateOne });
+        if (own) Object.defineProperty(mongoose.connection, 'readyState', own);
+        else delete mongoose.connection.readyState;
+    }
+}
+
+test('Şifre veritabanına yazılamazsa "değişti" denmez ve eski şifre geçerli kalır', async () => {
+    let fail = true;
+    await withFakeDb('YazmaHatasi', async () => { if (fail) throw new Error('yapay yazma hatası'); }, async ({ matches }) => {
+        const r = await dm.changeUserPassword('YazmaHatasi', 'eskiSifre', 'yeniSifre');
+        assert.strictEqual(r.success, false);
+        assert.match(r.message, /eski şifren geçerli/);
+        assert.deepStrictEqual(matches('eskiSifre'), [true, true]);
+
+        fail = false; // Veritabanı düzelince aynı işlem başarılı olur
+        assert.strictEqual((await dm.changeUserPassword('YazmaHatasi', 'eskiSifre', 'yeniSifre')).success, true);
+        assert.deepStrictEqual(matches('yeniSifre'), [true, true]);
+        assert.strictEqual((await dm.loginUser('YazmaHatasi', 'eskiSifre')).success, false);
+        assert.strictEqual((await dm.loginUser('YazmaHatasi', 'yeniSifre')).success, true);
+    });
+});
+
+test('Veritabanı bağlantısı kopukken şifre değişmiş sayılmaz', async () => {
+    const gate = require('../src/databaseGate');
+    await dm.registerUser('KopukDb', 'eskiSifre');
+    await gate.connectUntilReady(async () => true); // Oyun veritabanıyla açıldı; readyState hâlâ 0 (bağlantı koptu)
+    const r = await dm.changeUserPassword('KopukDb', 'eskiSifre', 'yeniSifre');
+    assert.strictEqual(r.success, false);
+    assert.strictEqual((await dm.loginUser('KopukDb', 'eskiSifre')).success, true);
+});
+
+test('Şifre değişirken eski şifreyle süren giriş kabul edilmez', async () => {
+    let release;
+    const blocked = new Promise(r => { release = r; });
+    await withFakeDb('SifreYarisi', () => blocked, async ({ matches }) => {
+        const change = dm.changeUserPassword('SifreYarisi', 'eskiSifre', 'yeniSifre');
+        while (!dm.verifyPassword('yeniSifre', users.SifreYarisi.auth.hash, users.SifreYarisi.auth.salt)) await wait(5);
+        // Veritabanında hâlâ eski şifre var; giriş onu okur
+        const during = await dm.loginUser('SifreYarisi', 'eskiSifre');
+        assert.strictEqual(during.success, false);
+        // Değişim sürerken başlayıp bittikten sonra sonuçlanan giriş de reddedilir
+        const crossing = dm.loginUser('SifreYarisi', 'eskiSifre');
+        release();
+        assert.strictEqual((await change).success, true);
+        assert.strictEqual((await crossing).success, false);
+        assert.deepStrictEqual(matches('yeniSifre'), [true, true]);
+        assert.strictEqual((await dm.loginUser('SifreYarisi', 'yeniSifre')).success, true);
+    });
+});
+
+test('Aynı anda iki şifre değişikliğinden yalnızca biri uygulanır', async () => {
+    await withFakeDb('CiftDegisim', () => wait(10), async ({ matches }) => {
+        const res = await Promise.all(['birinci1', 'ikinci22'].map(p => dm.changeUserPassword('CiftDegisim', 'eskiSifre', p)));
+        assert.strictEqual(res.filter(r => r.success).length, 1);
+        assert.deepStrictEqual(matches(res[0].success ? 'birinci1' : 'ikinci22'), [true, true]);
+    });
+});

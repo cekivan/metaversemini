@@ -380,9 +380,10 @@ function startDealerTurn(io) {
     blackjackTable.dealerScore = evaluateHand(blackjackTable.dealerHand).total;
     broadcastTableUpdate(io);
 
-    const activeBettors = getActiveBettors();
-    // If all active players busted, dealer doesn't need to draw
-    const allBusted = activeBettors.length > 0 && activeBettors.every(s => s.status === 'BUSTED');
+    // Elin ortasında kopan oyuncunun bahsi hâlâ masada: kasa onun için de kart çekmeli
+    const bettors = blackjackTable.seats.filter(s => (s.socketId || s.disconnected) && s.hasPlacedBet && s.bet > 0);
+    // If all players busted, dealer doesn't need to draw
+    const allBusted = bettors.length > 0 && bettors.every(s => s.status === 'BUSTED');
 
     function dealerStep() {
         if (!allBusted && blackjackTable.dealerScore < 17) {

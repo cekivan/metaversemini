@@ -1,9 +1,29 @@
 // src/petManager.js - Mini Metaverse Evcil Hayvan (Pet) Yöneticisi
 // Kedi, Köpek ve Fare yoldaşlarının sunucu durumunu, 15 dakikalık sürelerini ve takibini yönetir.
 
-const activeCompanionPets = {};   // username -> petObject
-const petExpireTimers = {};       // username -> Timeout
-const petTalkIntervals = {};      // username -> Interval
+const activeCompanionPets = {};   // petId -> petObject
+const petsByOwnerId = new Map();  // ownerId -> Set<petObject> (O(1) hareket güncellemesi için)
+const petExpireTimers = {};       // petId -> Timeout
+const petTalkIntervals = {};      // petId -> Interval
+
+function _indexPetOwner(pet) {
+    if (!pet || !pet.ownerId) return;
+    let set = petsByOwnerId.get(pet.ownerId);
+    if (!set) {
+        set = new Set();
+        petsByOwnerId.set(pet.ownerId, set);
+    }
+    set.add(pet);
+}
+
+function _unindexPetOwner(pet, prevOwnerId) {
+    const oid = prevOwnerId !== undefined ? prevOwnerId : (pet && pet.ownerId);
+    if (!oid) return;
+    const set = petsByOwnerId.get(oid);
+    if (!set) return;
+    set.delete(pet);
+    if (set.size === 0) petsByOwnerId.delete(oid);
+}
 
 let ioRef = null;
 let playersRef = null;
@@ -141,22 +161,21 @@ function getPetsInRoom(roomName) {
 }
 
 function getPetByOwnerId(ownerId) {
-    for (const id in activeCompanionPets) {
-        const pet = activeCompanionPets[id];
-        if (pet && pet.ownerId === ownerId) {
-            return pet;
+    const set = petsByOwnerId.get(ownerId);
+    if (set && set.size > 0) {
+        for (const pet of set) {
+            if (pet && activeCompanionPets[pet.id] === pet) return pet;
         }
     }
     return null;
 }
 
 function getAllPetsByOwnerId(ownerId) {
+    const set = petsByOwnerId.get(ownerId);
+    if (!set || set.size === 0) return [];
     const list = [];
-    for (const id in activeCompanionPets) {
-        const pet = activeCompanionPets[id];
-        if (pet && pet.ownerId === ownerId) {
-            list.push(pet);
-        }
+    for (const pet of set) {
+        if (pet && activeCompanionPets[pet.id] === pet) list.push(pet);
     }
     return list;
 }
@@ -237,6 +256,7 @@ function spawnPermanentBodyguard(ownerId, username) {
     };
 
     activeCompanionPets[petId] = pet;
+    _indexPetOwner(pet);
     const petDTO = toPetDTO(pet);
 
     if (ioRef) {
@@ -297,6 +317,7 @@ function spawnPermanentDoberman(ownerId, username) {
     };
 
     activeCompanionPets[petId] = pet;
+    _indexPetOwner(pet);
     player.activePet = 'doberman';
 
     const petDTO = toPetDTO(pet);
@@ -374,6 +395,7 @@ function spawnPet(ownerId, arg2, arg3) {
     };
 
     activeCompanionPets[petId] = pet;
+    _indexPetOwner(pet);
     player.activePet = petType;
 
     const petDTO = toPetDTO(pet);
@@ -439,6 +461,7 @@ function despawnPet(key, reason = "") {
         delete playersRef[pet.ownerId].activePet;
     }
 
+    _unindexPetOwner(pet);
     delete activeCompanionPets[petId];
 }
 
@@ -483,14 +506,12 @@ function handleRoomChange(ownerId, oldRoom, newRoom) {
 }
 
 /**
- * Sahip yürüdükçe pet ve koruma koordinatlarını günceller
+ * Sahip yürüdükçe pet ve koruma koordinatlarını günceller — O(1) ownerId indeksi
  */
 function updateOwnerPosition(ownerId, x, y) {
-    // O(1) hızlı çıkış: aktif yoldaş/koruma yoksa döngüye girme
-    let hasAny = false;
-    for (const id in activeCompanionPets) {
-        hasAny = true;
-        const pet = activeCompanionPets[id];
+    const set = petsByOwnerId.get(ownerId);
+    if (!set || set.size === 0) return;
+    for (const pet of set) {
         if (!pet || pet.ownerId !== ownerId) continue;
         let offX = 0, offY = 0;
         if (pet.petType === 'izbandut') {
@@ -504,7 +525,6 @@ function updateOwnerPosition(ownerId, x, y) {
         pet.x = x + offX;
         pet.y = y + offY;
     }
-    if (!hasAny) return;
 }
 
 /**
@@ -517,7 +537,11 @@ function handleLogin(socket, username, uData = null) {
     for (const petId in activeCompanionPets) {
         const pet = activeCompanionPets[petId];
         if (pet && pet.ownerName && pet.ownerName.toLowerCase() === targetUser && (pet.isPermanent || (pet.expiresAt ? pet.expiresAt > now : true))) {
-            pet.ownerId = socket.id;
+            if (pet.ownerId !== socket.id) {
+                _unindexPetOwner(pet);
+                pet.ownerId = socket.id;
+                _indexPetOwner(pet);
+            }
             const player = playersRef ? playersRef[socket.id] : null;
             if (player) {
                 pet.room = player.room || 'cadde';
@@ -583,6 +607,7 @@ function handleDisconnect(ownerId) {
             });
         }
         // Süreli petin süresi dolmadıysa hafızada tut; kalıcı VIP petler zaten oyuncu tekrar giriş yaptığında DB'den yeniden doğurulur (RAM sızıntısı önlenir)
+        _unindexPetOwner(pet, ownerId);
         if (!pet.isPermanent && pet.expiresAt && pet.expiresAt > now) {
             pet.ownerId = null;
         } else {
